@@ -1,5 +1,6 @@
 // Datenquellen: Abruf und strenge Prüfung der Antworten. Unerwartetes gilt als Fehler, nie als Wert.
 import { parseCalendar } from './calendar';
+import type { Bar } from './signals';
 
 type Json = any; // eslint-disable-line -- fremde Antworten, werden unten geprüft
 
@@ -40,6 +41,15 @@ export const parsers = {
     const list = Object.entries(kraken(j)).find(([k]) => k !== 'last')?.[1];
     if (!Array.isArray(list)) throw new Error('Kerzen fehlen');
     return list.map((c: Json) => [num(c[0], 1), price(c[1])]);
+  },
+  bars: (j: Json): Bar[] => {
+    const list = Object.entries(kraken(j)).find(([k]) => k !== 'last')?.[1];
+    if (!Array.isArray(list)) throw new Error('Kerzen fehlen');
+    return list.map((c: Json) => {
+      const b = { t: num(c[0], 1), o: price(c[1]), h: price(c[2]), l: price(c[3]), c: price(c[4]), v: num(c[6], 0) };
+      if (b.h < Math.max(b.o, b.c, b.l) || b.l > Math.min(b.o, b.c)) throw new Error('Kerze unmöglich');
+      return b;
+    });
   },
   global: (j: Json): Global => ({
     marketCap: price(j.data.quote.USD.total_market_cap), dominance: pct(j.data.btc_dominance), time: time(j.data.last_updated),
@@ -113,6 +123,9 @@ export const SOURCES = {
   tickerUsd: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=XBTUSD,ETHUSD`, parse: parsers.tickerUsd, every: 25_000, maxAge: 2 * MIN },
   btcCandlesUsd: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTUSD&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
   ethCandlesUsd: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=ETHUSD&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
+  // Für die Signale: volle Kerzen, geladen nur bei offenem Tab und nie auf dem Gerät gespeichert
+  bars1h: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTEUR&interval=60`, parse: parsers.bars, every: 2 * MIN, maxAge: 15 * MIN },
+  bars4h: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTEUR&interval=240`, parse: parsers.bars, every: 2 * MIN, maxAge: 15 * MIN },
   global: { name: 'CoinMarketCap', url: `${CMC}/v1/global-metrics/quotes/latest`, parse: parsers.global, every: 5 * MIN, maxAge: 60 * MIN },
   fearGreed: { name: 'CoinMarketCap', url: `${CMC}/v3/fear-and-greed/latest`, parse: parsers.fearGreed, every: 5 * MIN, maxAge: 60 * MIN },
   altSeason: { name: 'CoinMarketCap', url: `${CMC}/v1/altcoin-season-index/latest`, parse: parsers.altSeason, every: 5 * MIN, maxAge: 60 * MIN },

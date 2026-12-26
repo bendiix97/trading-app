@@ -1,4 +1,4 @@
-import { checkReason, computeTrade, effectiveFees, parseNumber, targetForRule, type TradeInput, type Mode, type Side, type TradeResult } from './calc';
+import { checkReason, computeTrade, effectiveFees, parseNumber, targetForRule, type Fees, type TradeInput, type Mode, type Side, type TradeResult } from './calc';
 import { age, DASH, dec, esc, eur } from './format';
 import { berlinDay, journalLocks, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
@@ -7,6 +7,12 @@ import { get, readLocal, refresh, writeLocal } from './store';
 
 const KEY = 'rechner-v2';
 const KRAKEN_FEES: Record<string, string> = { feeMaker: '0,40', feeTaker: '0,80', feeOpen: '0,02' }; // laut Kraken, unterste Stufe, Stand 26.12.2026
+/** Die im Rechner gespeicherten Gebühren und die Art zu handeln, damit die Signale genauso rechnen. */
+export function savedSettings(): { fees: Fees; spot: boolean } {
+  const s = readLocal<Record<string, string>>(KEY, {});
+  const n = (id: string) => parseNumber(s[id] || KRAKEN_FEES[id]!);
+  return { fees: { entry: n(s.entryOrder === 'limit' ? 'feeMaker' : 'feeTaker'), stop: n('feeTaker'), target: n('feeMaker'), open: n('feeOpen') }, spot: s.mode !== 'margin' };
+}
 const SAVED = ['account', 'riskPct', 'feeMaker', 'feeTaker', 'feeOpen'] as const; // nur auf dem Gerät
 const checksFor = (side: Side) => [
   'Die Marktphase im 4-Stunden-Chart ist klar (Trend oder Seitwärts).',

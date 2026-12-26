@@ -23,6 +23,10 @@ export const currency = {
   set(next: Currency) { chosen = next; writeLocal('waehrung', next); emit(); void refresh(); },
 };
 
+const BARS: readonly string[] = ['bars1h', 'bars4h'];
+let signalsOpen = false;
+export const showSignals = (open: boolean) => { signalsOpen = open; if (open) void refresh(); };
+
 export const onChange = (f: () => void) => void listeners.add(f);
 const emit = () => listeners.forEach((f) => f());
 
@@ -49,7 +53,7 @@ async function load(id: SourceId): Promise<void> {
     s.failed = true;
   }
   s.loading = false;
-  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry).map((i) => [i, state[i].entry])));
+  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !BARS.includes(i)).map((i) => [i, state[i].entry])));
   emit();
 }
 
@@ -58,6 +62,7 @@ export async function refresh(force = false): Promise<void> {
   const now = Date.now();
   const due = ids.filter((id) => {
     const s = state[id];
+    if (BARS.includes(id) && !signalsOpen) return false;
     return !unused(chosen).includes(id) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, SOURCES[id].every, force, now);
   });
   if (!due.length) return;

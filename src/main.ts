@@ -3,14 +3,14 @@ import { mountCalculator } from './calculator';
 import { mountJournal } from './journalView';
 import { renderMarket } from './market';
 import { renderNews } from './news';
-import { moreHtml, rulesHtml, soon } from './more';
+import { moreHtml, rulesHtml } from './more';
 import type { Currency } from './sources';
-import { currency, onChange, refresh } from './store';
+import { renderSignals } from './signalsView';
+import { currency, onChange, refresh, showSignals } from './store';
 
 const TITLES: Record<string, string> = { markt: 'Markt', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender' };
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
 const view = (id: string) => document.getElementById(id)!;
-view('v-signale').innerHTML = soon('Signale', 4, 'Hier prüft die App später dein Regelwerk am echten Chart.');
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
 const showJournal = mountJournal(view('v-journal'));
@@ -30,14 +30,16 @@ paintCurrency();
 const button = view('refresh') as HTMLButtonElement;
 /** Neu zeichnen, ohne aufgeklappte Bereiche zuzuklappen. */
 function redraw(root: HTMLElement, html: string): void {
-  const open = new Set([...root.querySelectorAll('details[open]>summary')].map((s) => s.textContent));
+  const name = (d: Element) => (d as HTMLElement).dataset.k ?? d.querySelector('summary')!.textContent;
+  const open = new Set([...root.querySelectorAll('details[open]')].map(name));
   root.innerHTML = html;
-  root.querySelectorAll('details').forEach((d) => { d.open = open.has(d.querySelector('summary')!.textContent); });
+  root.querySelectorAll('details').forEach((d) => { d.open = open.has(name(d)); });
 }
 function paint(): void {
   if (document.visibilityState === 'hidden') return;
   redraw(view('v-markt'), renderMarket());
   redraw(view('v-news'), renderNews());
+  if (!view('v-signale').hidden) redraw(view('v-signale'), renderSignals());
   updateCalculator();
   view('offline').hidden = navigator.onLine;
 }
@@ -52,6 +54,8 @@ function route(): void {
     a.setAttribute('aria-current', 'page');
     view('pill').style.setProperty('--i', String(i));
   });
+  if (id === 'signale') redraw(view('v-signale'), renderSignals());
+  showSignals(id === 'signale');
   if (id === 'journal') showJournal();
   if (id === 'rechner') updateCalculator();
   scrollTo(0, 0);

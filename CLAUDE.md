@@ -15,8 +15,8 @@
 | 0 | Fragen und Plan | fertig, Entwurf freigegeben |
 | 1 | Grundgerüst mit Leiste, Markt, Rechner, Regelwerk, Hosting | gebaut und getestet; Adresse: https://bendiix97.github.io/trading-app/; auf dem iPhone in Benutzung, Funktion abgenommen |
 | 2 | Journal | fertig, Nutzer hat danach Phase 3 freigegeben |
-| 3 | News & Kalender | gebaut und getestet, Abnahme durch den Nutzer offen |
-| 4 | Signale (erst Teil a, dann Teil b) | offen |
+| 3 | News & Kalender | fertig, Nutzer hat danach Phase 4 freigegeben |
+| 4 | Signale (erst Teil a, dann Teil b) | Teil a gebaut und getestet, Abnahme durch den Nutzer offen; Teil b offen |
 | 5 | Chart-Schule | offen |
 
 ## Datenquellen
@@ -60,4 +60,5 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - Kalender: `scripts/termine.mjs` schreibt `public/data/termine.json` (nicht im Repo) vor jedem Bau, auch alle zwei Stunden per Zeitplan. Fällt eine Quelle aus, bleibt ihr letzter veröffentlichter Stand mit altem Datum. Ampel und Prüfung in `src/calendar.ts`, Anzeige in `src/news.ts`. In der Cloud-Umgebung mit `NODE_USE_ENV_PROXY=1` starten.
 - **Jeden Herbst:** BLS-Termine des nächsten Jahres im Skript ergänzen (amtlicher Jahresplan auf whitehouse.gov). Ohne sie zeigt die Ampel ab Januar 2028 „Unbekannt“.
 - GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Änderung am Code ab. Dann im Reiter „Actions“ wieder einschalten. Nach drei Tagen ohne neue Daten zeigt die Ampel „Unbekannt“.
+- Signale: `src/signals.ts` Regeln (EMA, ATR, Hochs/Tiefs, Marktphase, 6 Bedingungen), `src/signalsView.ts` Anzeige. Die letzte Kerze von Kraken läuft noch und wird immer weggelassen. Kerzen werden nur bei offenem Tab geladen und nie gespeichert.
 - Neue Datenquelle: Adresse auch in der Content-Security-Policy in `index.html` eintragen.
