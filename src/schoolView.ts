@@ -2,6 +2,7 @@
 import { readPiece, type Piece } from './archive';
 import { COINS, type Coin } from './coins';
 import { esc, moneyIn } from './format';
+import { COURSES, training, trainingLine } from './trainingView';
 import { LESSONS, type LessonId, type PracticeId } from './lessons';
 import { rangeTask, tradeTask, trendTask, PRACTICE_FEES, WANTS, type Task } from './practice';
 import { draw, slotOf, type Marks } from './schoolChart';
@@ -28,16 +29,18 @@ function overview(): string {
   const s = score();
   const row = (href: string, title: string, text: string) => `<a class="row lesson" href="#schule-${href}"><span><b>${title}</b><small>${text}</small></span>›</a>`;
   return `${back('mehr', 'Mehr')}
+    ${COURSES.map((c) => `<section class="card"><h2>${c.title}</h2>${row(`training-${c.id}`, 'Training starten', trainingLine(c.id))}${ids.filter((id) => LESSONS[id].course === c.id).map((id) => row(id, LESSONS[id].title, LESSONS[id].short)).join('')}</section>`).join('')}
     <section class="card"><h2>Üben mit echten Kerzen</h2>${(Object.entries(PRACTICE) as [PracticeId, [string, string]][]).map(([id, [t, x]]) => row(`uebung-${id}`, t, s[id] ? `${s[id][0]} von ${s[id][1]} Antworten richtig` : x)).join('')}</section>
-    <section class="card"><h2>Lektionen</h2>${ids.map((id) => row(id, LESSONS[id].title, LESSONS[id].short)).join('')}</section>`;
+    <section class="card"><h2>Lektionen</h2>${ids.filter((id) => !LESSONS[id].course).map((id) => row(id, LESSONS[id].title, LESSONS[id].short)).join('')}</section>`;
 }
 function lesson(id: LessonId): string {
-  const l = LESSONS[id], next = ids[ids.indexOf(id) + 1];
+  const l = LESSONS[id], group = ids.filter((x) => LESSONS[x].course === l.course), next = group[group.indexOf(id) + 1];
   return `${back('schule', 'Chart-Schule')}<h3>${l.title}</h3>
     <section class="card">${l.pictures.map(draw).join('')}<small>Gezeichnetes Beispiel, keine echten Kurse</small></section>
     <section class="card"><ul>${l.points.map((p) => `<li>${p}</li>`).join('')}</ul></section>
     <section class="card rule"><h2>Regel</h2><p>${l.rule}</p></section>
     ${l.practice ? `<a class="button main" href="#schule-uebung-${l.practice}">Üben: ${PRACTICE[l.practice][0]}</a>` : ''}
+    ${l.course && !next ? `<a class="button main" href="#schule-training-${l.course}">Training starten</a>` : ''}
     ${next ? `<a class="button" href="#schule-${next}">Weiter: ${LESSONS[next].title}</a>` : ''}`;
 }
 
@@ -159,6 +162,14 @@ function practice(root: HTMLElement, id: PracticeId): void {
 /** page: leer für die Übersicht, sonst eine Lektion oder „uebung-…“. */
 export function showSchool(root: HTMLElement, page: string): void {
   const exercise = page.startsWith('uebung-') ? page.slice(7) : '';
+  const course = COURSES.find((c) => page === `training-${c.id}`);
+  if (course) {
+    if (root.dataset.page === page && root.childNodes.length) return;
+    open = null;
+    root.dataset.page = page;
+    training(root, course.id);
+    return;
+  }
   if (Object.hasOwn(PRACTICE, exercise)) {
     if (root.dataset.page === page && root.childNodes.length) return; // anderer Tab war offen
     // Zurück aus der Lektion: Die angefangene Aufgabe ist noch da.

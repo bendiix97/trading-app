@@ -1,10 +1,11 @@
 // Lektionen der Chart-Schule. Die Bilder sind gezeichnete Schemas und so beschriftet. Inhalt passend zum Regelwerk in more.ts.
 import { addBar, sketch, type Picture } from './schoolChart';
 import { ema } from './signals';
+import type { Course } from './training';
 
-export type LessonId = 'trend' | 'wechsel' | 'seitwaerts' | 'zonen' | 'pullback' | 'zu-spaet' | 'stop-ziel' | 'ausbruch' | 'fehlausbruch' | 'dreieck' | 'kanal';
+export type LessonId = 'trend' | 'wechsel' | 'seitwaerts' | 'zonen' | 'pullback' | 'zu-spaet' | 'stop-ziel' | 'ausbruch' | 'fehlausbruch' | 'dreieck' | 'kanal' | 'us-start' | 'enger-stop' | 'ampel' | 'tagesausbruch' | 'fester-stop' | 'festes-ziel';
 export type PracticeId = 'trend' | 'trade' | 'range';
-export interface Lesson { title: string; short: string; pictures: Picture[]; points: string[]; rule: string; practice?: PracticeId }
+export interface Lesson { title: string; short: string; pictures: Picture[]; points: string[]; rule: string; practice?: PracticeId; course?: Course } // course: gehört zum Training dieser Strategie
 
 const average = (bars: Picture['bars']) => [{ values: ema(bars.map((b) => b.c), 8), name: 20 as const }];
 const P = 5;
@@ -15,6 +16,12 @@ export const pullbackBars = addBar(addBar(addBar(dip, 52), 50.5), 58);
 const spike = sketch([30, 40, 35, 44, 92], P);
 const plan = addBar(addBar(sketch([20, 46, 34, 74, 48], P), 49), 54);
 const channel = sketch([22, 46, 34, 58, 46, 70, 58, 82, 70], P);
+
+// Bilder für die Lektionen zum Training
+const quiet = sketch([50, 56, 47, 55, 48, 54], 3), usBars = addBar(quiet, 63), usHigh = Math.max(...quiet.slice(8).map((b) => b.h)), usLow = Math.min(...quiet.slice(8).map((b) => b.l));
+const lamp = sketch([70, 48, 56, 34, 44, 38, 62, 56, 84], P);
+const calm = sketch([40, 62, 48, 64, 46, 60, 50, 62], P), high55 = addBar(calm, 70), top55 = Math.max(...calm.map((b) => b.c)), low20 = Math.min(...high55.slice(-15).map((b) => b.c));
+const reach = [...plan, ...sketch([54, 66, 58, 76], P).slice(1)].map((b, i) => ({ ...b, t: i }));
 
 export const LESSONS: Record<LessonId, Lesson> = {
   trend: {
@@ -85,5 +92,41 @@ export const LESSONS: Record<LessonId, Lesson> = {
     pictures: [{ bars: channel, label: 'Aufwärtskanal zwischen zwei parallelen Linien', lines: [[5, 49, 40, 91], [10, 31, 40, 67]], points: [at(3, true, 'obere Linie'), at(6, false, 'untere Linie')] }],
     points: ['Hochs und Tiefs liegen auf zwei Linien, die gleich steil laufen.', 'Steigt der Kanal, ist es ein Aufwärtstrend. Fällt er, ein Abwärtstrend.', 'An der unteren Linie endet oft der Pullback, an der oberen Linie wird der Platz knapp.'],
     rule: 'Handle einen Kanal wie einen Trend: nur in seine Richtung, nach Pullback und Bestätigungskerze.',
+  },
+  'us-start': {
+    title: 'Ausbruch zum US-Start', short: 'Spanne merken, Schluss abwarten', course: 'day',
+    pictures: [{ bars: usBars, label: 'Eine Stunde Spanne, danach schließt eine Kerze darüber', levels: [{ y: usHigh, text: 'US-Hoch', from: 8 }, { y: usLow, text: 'US-Tief', from: 8 }], band: { i: usBars.length - 1, tone: 'up' }, points: [{ i: usBars.length - 1, high: true, text: 'Schluss darüber' }] }],
+    points: ['Spanne: höchster und tiefster Kurs zwischen 14:30 und 15:30 Uhr. Im Sommer ist es 15:30 bis 16:30 Uhr.', 'Long: Danach schließt eine 15-Minuten-Kerze zum ersten Mal am Tag über der Spanne.', 'Short: Sie schließt zum ersten Mal darunter.', 'Stop: 3 übliche Kerzenlängen (ATR) entfernt. Ziel: 1:2 nach Gebühren.', 'Spätestens nach 24 Stunden ist Schluss.'],
+    rule: 'Der Docht zählt nicht, nur der Schlusskurs. Den zweiten Ausbruch in dieselbe Richtung lässt du aus.',
+  },
+  'enger-stop': {
+    title: 'Enger Stop, hohe Gebühren', short: 'Warum der Abstand zählt', course: 'day',
+    pictures: [{ bars: plan, label: 'Zwei Stops, einer nah am Einstieg und einer weit weg', levels: [{ y: 54, text: 'Einstieg' }, { y: 51, text: 'enger Stop', tone: 'down' }, { y: 42, text: 'weiter Stop', tone: 'down' }] }],
+    points: ['Ein- und Ausstieg kosten bei K-Perps zusammen etwa 0,1 % vom Kurs, egal wie weit der Stop liegt.', 'Stop 0,3 % entfernt: Von jedem Verlust ist rund ein Viertel Gebühr.', 'Stop 1,5 % entfernt: Es ist nur noch etwa ein Sechzehntel.'],
+    rule: 'Das Training zeigt vor jedem Trade, wie viel deines Risikos die Gebühren ausmachen.',
+  },
+  ampel: {
+    title: 'Regel 1: Die Bitcoin-Ampel', short: 'Nur handeln, wenn Bitcoin stark ist', course: 'trend',
+    pictures: [{ bars: lamp, label: 'Der Kurs steigt über seinen langen Durchschnitt', averages: [{ values: ema(lamp.map((b) => b.c), 18), name: 50 }], points: [{ i: 5, high: false, text: 'rot' }, { i: lamp.length - 4, high: true, text: 'grün' }] }],
+    points: ['Grün: Bitcoin schließt über seinem Durchschnitt der letzten 200 Tage.', 'Rot: Er schließt darunter. Dann gibt es keinen neuen Trade, auch nicht bei anderen Coins.', 'Ein offener Trade läuft bei Rot weiter bis Stop oder Ziel.'],
+    rule: 'Zuerst immer die Ampel ansehen. Bei Rot ist Warten die richtige Entscheidung.',
+  },
+  tagesausbruch: {
+    title: 'Regel 2: Ausbruch aus 55 Tagen', short: 'Der Einstieg', course: 'trend',
+    pictures: [{ bars: high55, label: 'Eine Tageskerze schließt über allen Schlusskursen der letzten 55 Tage', levels: [{ y: top55, text: '55-Tage-Hoch' }], band: { i: high55.length - 1, tone: 'up' } }],
+    points: ['Gezählt werden nur Schlusskurse. Dochte darüber sind egal.', 'Einstieg: Der Tagesschluss liegt höher als alle Schlusskurse der 55 Tage davor.', 'Gehandelt wird nur Long.', 'Der Tag endet bei Kraken um 1 Uhr nachts, im Sommer um 2 Uhr.'],
+    rule: 'Der Tag muss vorbei sein. Während des Tages zählt der Ausbruch noch nicht.',
+  },
+  'fester-stop': {
+    title: 'Regel 3: Der Stop', short: 'Tiefster Schluss aus 20 Tagen', course: 'trend',
+    pictures: [{ bars: high55, label: 'Der Stop liegt am tiefsten Schlusskurs der letzten 20 Tage', levels: [{ y: low20, text: 'Stop', tone: 'down' }, { y: high55.at(-1)!.c, text: 'Einstieg' }] }],
+    points: ['Suche den tiefsten Schlusskurs der letzten 20 Tage. Dort liegt der Stop.', 'Er ist oft 20 bis 30 % entfernt. Deshalb ist die Menge klein: Mehr als 1 % vom Konto steht nie auf dem Spiel.', 'Mit hohem Hebel kann die Position vorher liquidiert werden.'],
+    rule: 'Der Stop bleibt, wo er ist. Nie weiter weg schieben.',
+  },
+  'festes-ziel': {
+    title: 'Regel 4: Das Ziel', short: '1:2 und Geduld', course: 'trend',
+    pictures: [{ bars: reach, label: 'Das Ziel ist doppelt so weit entfernt wie der Stop', levels: [{ y: 78, text: 'Ziel', tone: 'up' }, { y: 54, text: 'Einstieg' }, { y: 42, text: 'Stop', tone: 'down' }] }],
+    points: ['Das Ziel bringt nach Gebühren doppelt so viel, wie der Stop kostet.', 'Bei 1:2 musst du gut einen von drei Trades gewinnen, um auf null zu kommen.', 'Ein Trade dauert oft Wochen bis Monate. Dazwischen passiert viel, das du aushalten musst.'],
+    rule: 'Nicht früher schließen, nur weil der Kurs ein paar Tage gegen dich läuft.',
   },
 };
