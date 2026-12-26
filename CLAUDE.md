@@ -22,11 +22,28 @@
 | 5 | Chart-Schule | gebaut und getestet, Abnahme durch den Nutzer offen |
 
 ## To-do für später
-- [ ] **Mitteilungen bei 6/6 einschalten** (Dienst ist fertig, Karte in der App bis dahin versteckt). Schritt für Schritt mit dem Nutzer durchgehen:
+- [ ] **Mitteilungen bei 6/6 einschalten** (erst, wenn es Regeln gibt, die im Rückblick etwas taugen; siehe „Rückblick“) (Dienst ist fertig, Karte in der App bis dahin versteckt). Schritt für Schritt mit dem Nutzer durchgehen:
   1. Kostenloses Konto auf https://dash.cloudflare.com/sign-up, eigene Domain überspringen, kein bezahlter Tarif.
   2. „Workers & Pages“, bei „Your subdomain“ auf „Change“: neutraler Name, kein Personenname (die Adresse ist öffentlich).
   3. „Create application“, „GitHub“, nur dieses Repo freigeben. Name `trade-check`, „Build command“ leer, „Deploy command“ `npx wrangler deploy`, dann „Save and Deploy“.
   4. Adresse (`….workers.dev`) in `.env` eintragen, veröffentlichen, auf dem iPhone „Test schicken“ prüfen.
+
+## Rückblick: Wie gut waren die Regeln? (26.12.2026)
+Methode: `checkSetup` auf dem Archiv `public/kerzen/`, Einstieg zum Schlusskurs, danach Stunde für Stunde, was zuerst kommt (Stop vor Ziel, wenn beides in derselben Kerze liegt). Ein Trade gleichzeitig je Coin, Gewinn +2 R, Verlust −1 R nach Gebühren. Termine nicht berücksichtigt. ± ist der Standardfehler.
+
+| Regeln | Gebühren | Trades | Treffer | R pro Trade |
+|---|---|---|---|---|
+| 4 Std. / 1 Std. (in der App), seit März 2022 | keine | 1.102 | 32,9 % | −0,01 ± 0,04 |
+| | Futures 0,05/0,02 % | 983 | 32,1 % | −0,04 ± 0,04 |
+| | Spot, Limit-Einstieg | 422 | 23,2 % | −0,30 ± 0,06 |
+| | Spot, Market-Einstieg | 351 | 21,7 % | −0,35 ± 0,07 |
+| Tag / 4 Std., seit 2020 | keine | 345 | 35,9 % | 0,08 ± 0,08 |
+| | Futures | 325 | 36,6 % | 0,10 ± 0,08 (2. Hälfte −0,04) |
+| | Spot, Limit-Einstieg | 210 | 31,0 % | −0,13 ± 0,10 |
+| | Spot, Market-Einstieg | 187 | 27,8 % | −0,23 ± 0,10 |
+| Woche / Tag, seit 2020 | alle | 34–55 | 32–35 % | −0,02 bis −0,15, zu wenige Trades |
+
+Trendregeln im Tageschart (nur Long, Spot-Market-Gebühren; Kurs über EMA 50/100/200, EMA 20 über 50, EMA 50 über 200, Ausbruch 20/10 und 55/20): Bei Bitcoin und Ethereum teils besser als Halten und meist kleinere Rückgänge, aber immer noch 40–80 %. In der zweiten Hälfte bei Solana alle im Minus. Kein belegter Vorteil. Ändern sich die Regeln, Rückblick neu rechnen und die Karte in `src/signalsView.ts` anpassen.
 
 ## Datenquellen
 Eine Quelle erst einbauen, wenn „kostenlos“, „offiziell“ und „aus dem Browser erreichbar (CORS)“ geprüft sind.

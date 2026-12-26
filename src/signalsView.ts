@@ -94,6 +94,7 @@ export function renderSignals(now = Date.now()): string {
     <div class="dots" aria-hidden="true">${s.conditions.map((c) => `<i class="${c.state}"></i>`).join('')}</div>
     <p>${text}${s.side === 'short' && spot ? ' Short geht nur mit Margin, im Rechner steht „Ohne Hebel“.' : ''}</p>
     <small>Kraken ${pair} · 1-Std.-Kerze bis ${clock(end1, now)} · 4-Std.-Kerze bis ${clock(end4, now)}</small></section>
+  <section class="card warn"><b>6/6 war bisher kein Vorteil</b><p>Im Rückblick gewannen nach 6/6 nur 22 von 100 Trades. Nötig sind 34, um nicht zu verlieren. Im Schnitt gingen 0,35 R pro Trade verloren.</p><small>Eigener Test mit Spot-Gebühren (Market-Einstieg): 351 Trades, alle drei Coins, März 2022 bis Dezember 2026, Kerzen von Kraken Futures, ohne Wirtschaftstermine</small></section>
   <section class="card conditions">${s.conditions.map((c) => `<details data-k="${c.id}"><summary><i class="${c.state}" aria-hidden="true">${ICON[c.state][0]}</i><span>${esc(c.title)}<span class="sr">, ${ICON[c.state][1]}</span></span></summary><p>${esc(c.value)}</p>${c.id === 'confirm' && s.confirm ? `<button type="button" class="button" data-show='${JSON.stringify({ coin: id, ...s.confirm })}'>Im Chart zeigen</button>` : ''}</details>`).join('')}</section>
   ${s.verdict === 'ready' ? `<a class="button main" href="#rechner" data-check="${id}">Im Rechner prüfen</a>` : ''}
   <p class="fine">Das ist keine Empfehlung. Die Entscheidung liegt bei dir.</p>${later}${how}`;
