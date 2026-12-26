@@ -199,3 +199,10 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 .conditions-in .conditions{padding:0}
 .conditions-in .conditions summary::after{width:8px;height:8px}
 .conditions-in .conditions p+p{margin-top:-6px;color:var(--dim);font-size:14px}
+.which{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:12px 16px}
+.which i{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#f7931a;color:#1a1000;font-style:normal;font-size:23px;font-weight:700}
+.which h2{display:block;margin:0;font-size:20px;line-height:1.2}
+.which h2 span{display:block;font-size:14px;color:var(--dim);font-weight:500}
+.which div{margin-left:auto;text-align:right}
+.which strong{font-size:20px;font-variant-numeric:tabular-nums}
+.which small{display:block;margin:0}

@@ -2,9 +2,9 @@ import { age, bigUsd, clock, DASH, dec, esc, eur, signedPct, usd } from './forma
 import { change24h, last24h, SOURCES, type Candle, type SourceId } from './sources';
 import { currency, get, type View } from './store';
 
-const badge = (v: View<SourceId>) => (v.status === 'stale' ? '<span class="badge">veraltet</span>' : '');
+export const badge = (v: View<SourceId>) => (v.status === 'stale' ? '<span class="badge">veraltet</span>' : '');
 /** Quelle und Alter, möglichst kurz. Ältere Werte zeigen zusätzlich die Uhrzeit. */
-function meta(id: SourceId, v: View<SourceId>, now: number): string {
+export function meta(id: SourceId, v: View<SourceId>, now: number): string {
   const src = SOURCES[id].name;
   if (v.time === null) return v.failed && !v.loading ? `${src} · gerade nicht erreichbar` : `${src} · wird geladen …`;
   const when = v.status === 'stale' ? `${clock(v.time, now)}, ${age(v.time, now)}` : age(v.time, now).replaceAll(' ', '\u00a0');

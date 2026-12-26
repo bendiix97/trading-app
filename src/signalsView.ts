@@ -1,6 +1,7 @@
 import { trafficLight } from './calendar';
 import { savedSettings } from './calculator';
 import { clock, DASH, dec, esc, eur } from './format';
+import { badge, meta } from './market';
 import { newsWarning } from './news';
 import { checkSetup, closedBars, HOUR, moves, type Setup } from './signals';
 import { indicators, summarize, type Vote } from './indicators';
@@ -69,7 +70,10 @@ export function renderSignals(now = Date.now()): string {
     if (m.strong) warnings.push(m.strong);
     if (m.tooLate) warnings.push(m.tooLate);
   }
-  const top = warnings.length ? `<section class="card notes"><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></section>` : '';
+  // Der Kurs bleibt immer in Euro, weil auch der geprüfte Chart BTC/EUR ist.
+  const t = get('ticker', now), p = t.data?.btc ?? null;
+  const coin = `<section class="card which ${t.status}"><i aria-hidden="true">₿</i><h2>Bitcoin <span>BTC/EUR</span></h2><div><strong>${p === null ? DASH : eur(p)}</strong>${badge(t)}<small>${meta('ticker', t, now)}</small></div></section>`;
+  const top = coin + (warnings.length ? `<section class="card notes"><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></section>` : '');
 
   const how = `<details class="card help" data-k="how"><summary>So prüft die App</summary>${HOW.map(([k, x]) => `<p><b>${k}:</b> ${x}</p>`).join('')}
     <p>Es zählen nur geschlossene Kerzen. Die Maße sind feste Rechenregeln. Dein eigener Blick auf den Chart kann zu einem anderen Ergebnis kommen.</p></details>`;
