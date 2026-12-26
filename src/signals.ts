@@ -107,7 +107,7 @@ type Money = (n: number) => string;
 const LOOKBACK = 5; // Pullback und Bestätigung müssen in den letzten 5 Stunden liegen
 
 /** h4 und h1 enthalten nur geschlossene Kerzen. news: ist die Kalender-Ampel grün? null = unbekannt. */
-export function checkSetup(h4: Bar[], h1: Bar[], fees: Fees, news: boolean | null, money: Money): Setup {
+export function checkSetup(h4: Bar[], h1: Bar[], fees: Fees, news: boolean | null, money: Money, tick = 1): Setup {
   const m = money;
   const info = marketPhase(h4);
   const { phase, highs, lows, range } = info;
@@ -163,7 +163,7 @@ export function checkSetup(h4: Bar[], h1: Bar[], fees: Fees, news: boolean | nul
     const since = h1.slice(lastSwing ? Math.min(lastSwing.i, from) : from);
     stop = phase === 'range' ? (long ? range!.bottom - 0.25 * info.atr : range!.top + 0.25 * info.atr)
       : long ? Math.min(...since.map((b) => b.l)) - 0.1 * atrH : Math.max(...since.map((b) => b.h)) + 0.1 * atrH;
-    need = targetForRule({ account: 1, riskPct: 1, side, entry: last.c, stop, target: null, fees, mode: long ? 'spot' : 'margin' });
+    need = targetForRule({ account: 1, riskPct: 1, side, entry: last.c, stop, target: null, fees, mode: long ? 'spot' : 'margin', tick });
     const wall = phase === 'range' ? (long ? range!.top : range!.bottom) : long ? info.lastHigh : info.lastLow;
     const free = phase !== 'range' && (long ? wall <= last.c : wall >= last.c);
     const ok = need !== null && (free || (long ? need <= wall : need >= wall));

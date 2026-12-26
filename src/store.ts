@@ -33,6 +33,14 @@ export const signalChoice = {
   set(next: Coin) { coin = next; writeLocal(COIN_KEY, next); emit(); void refresh(); },
 };
 
+let solInCalculator = false;
+export const calculatorCoin = (c: Coin) => { solInCalculator = c === 'sol'; if (solInCalculator) void refresh(); };
+/** Aktueller Euro-Kurs eines Coins samt Quelle und Alter. */
+export function quote(c: Coin, now = Date.now()) {
+  const source = c === 'sol' ? ('tickerSol' as const) : ('ticker' as const), view = get(source, now);
+  return { source, view, price: (view.data as Partial<Record<Coin, number>> | null)?.[c] ?? null };
+}
+
 export const onChange = (f: () => void) => void listeners.add(f);
 const emit = () => listeners.forEach((f) => f());
 
@@ -69,6 +77,7 @@ export async function refresh(force = false): Promise<void> {
   const now = Date.now();
   const due = ids.filter((id) => {
     const s = state[id];
+    if (id === 'tickerSol' && !solInCalculator && !(signalsOpen && coin === 'sol')) return false;
     const only = signalCoin(id);
     if (only && (!signalsOpen || only !== coin)) return false;
     return !unused(chosen).includes(id) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, SOURCES[id].every, force, now);

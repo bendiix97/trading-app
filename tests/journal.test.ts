@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTrade } from '../src/calc';
-import { berlinDay, fromFile, isDay, isTrade, journalLocks, keptRules, merge, monthGoal, resultAt, resultOf, stats, toFile, type Trade } from '../src/journal';
+import { berlinDay, coinOf, fromFile, isDay, isTrade, journalLocks, keptRules, merge, monthGoal, resultAt, resultOf, stats, toFile, type Trade } from '../src/journal';
 
 const fees = { entry: 0.4, stop: 0.8, target: 0.4, open: 0 };
 let n = 0;
@@ -88,6 +88,15 @@ describe('Sicherung', () => {
     }
     expect(isDay('2026-12-26')).toBe(true);
   });
+  it('Coin: alte Trades ohne Angabe sind Bitcoin, unbekannte fallen auf', () => {
+    expect(isTrade(make())).toBe(true);
+    expect(coinOf(make()).symbol).toBe('BTC');
+    expect(isTrade(make({ coin: 'sol' }))).toBe(true);
+    expect(coinOf(make({ coin: 'sol' })).symbol).toBe('SOL');
+    for (const coin of ['doge', '', null, 'toString', ['btc']]) expect(isTrade({ ...make(), coin })).toBe(false);
+    expect(fromFile(toFile(6, [make({ coin: 'eth' })])).trades[0]!.coin).toBe('eth');
+  });
+  it('offener Trade sperrt auch andere Coins', () => expect(journalLocks([make({ coin: 'eth' })], 'uebung', '2026-12-26')).toHaveLength(1));
   it('Laden ergänzt und aktualisiert, löscht aber nie', () => {
     const a = make(), b = make(), c = make();
     const newer = { ...a, updatedAt: a.updatedAt + 100, reason: 'neu' }, older = { ...b, updatedAt: 0.5, reason: 'alt' };

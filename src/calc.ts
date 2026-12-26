@@ -6,6 +6,7 @@ export interface TradeInput {
   account: number | null; riskPct: number | null; side: Side;
   entry: number | null; stop: number | null; target: number | null;
   fees: Fees; minVolume?: number | null; mode?: Mode;
+  tick?: number; // Nachkommastellen für Kurse bei Kraken, sonst 1
   leverage?: number | null; // selbst gewählt, sonst automatisch
 }
 export interface TradeResult {
@@ -47,13 +48,13 @@ const feesBad = (f: Fees) => Object.values(f).some((v) => v === null || v < 0 ||
 export const pct = (f: number | null) => f! / 100;
 const ratio = (n: number) => `1 : ${(Math.floor(n * 100 + EPS) / 100).toFixed(2).replace('.', ',')}`;
 
-/** Kosten beim Einstieg und Verlust am Stop, je BTC und mit Gebühren. */
+/** Kosten beim Einstieg und Verlust am Stop, je Coin und mit Gebühren. */
 export function perCoin(entry: number, stop: number, f: Fees): { openFee: number; loss: number } {
   const openFee = entry * (pct(f.entry) + pct(f.open));
   return { openFee, loss: Math.abs(entry - stop) + openFee + stop * pct(f.stop) };
 }
 
-/** Nächstes Ziel, bei dem nach Gebühren mindestens 1:2 bleibt, auf Krakens Kursschritt von 0,1 gerundet. */
+/** Nächstes Ziel, bei dem nach Gebühren mindestens 1:2 bleibt, auf Krakens Kursschritt gerundet. */
 export function targetForRule(i: TradeInput): number | null {
   const f = effectiveFees(i);
   if (!i.entry || !i.stop || feesBad(f)) return null;
@@ -61,7 +62,8 @@ export function targetForRule(i: TradeInput): number | null {
   if (long ? i.stop >= i.entry : i.stop <= i.entry) return null;
   const { openFee, loss } = perCoin(i.entry, i.stop, f);
   const need = openFee + MIN_CRV * loss;
-  const t = long ? Math.ceil(((i.entry + need) / (1 - pct(f.target))) * 10 - 1e-6) / 10 : Math.floor(((i.entry - need) / (1 + pct(f.target))) * 10 + 1e-6) / 10;
+  const step = 10 ** (i.tick ?? 1);
+  const t = long ? Math.ceil(((i.entry + need) / (1 - pct(f.target))) * step - 1e-6) / step : Math.floor(((i.entry - need) / (1 + pct(f.target))) * step + 1e-6) / step;
   return t > 0 ? t : null;
 }
 
@@ -154,5 +156,5 @@ export function checkReason(text: string): { ok: boolean; message: string } {
   const hit = FOMO_RE.exec(t);
   if (hit) return { ok: false, message: `„${hit[0]}“ klingt nach FOMO. Kein Trade wegen anderer oder aus Angst, etwas zu verpassen.` };
   if (t.length < 10) return { ok: false, message: 'Schreib in einem kurzen Satz, was du im Chart siehst.' };
-  return { ok: true, message: 'Kein FOMO-Wort gefunden. Die App erkennt nur eindeutige Wörter, sei ehrlich zu dir.' };
+  return { ok: true, message: 'Kein FOMO-Wort gefunden. Sei ehrlich zu dir.' };
 }

@@ -66,9 +66,9 @@ export const parsers = {
     value: pct(j.data.value), label: String(j.data.value_classification ?? ''), time: time(j.data.update_time),
   }),
   altSeason: (j: Json): AltSeason => ({ value: pct(j.data.altcoin_index), time: time(j.data.snapshot_time) }),
-  pairInfo: (j: Json): { minVolume: number; marginStop: number } => {
-    const p = kraken(j).XXBTZEUR;
-    return { minVolume: price(p.ordermin), marginStop: price(p.margin_stop) };
+  pairs: (j: Json): Record<Coin, { minVolume: number; marginStop: number }> => {
+    const one = (c: Coin) => { const p = kraken(j)[COINS[c].key]; return { minVolume: price(p.ordermin), marginStop: price(p.margin_stop) }; };
+    return { btc: one('btc'), eth: one('eth'), sol: one('sol') };
   },
 };
 
@@ -151,7 +151,6 @@ function signalSources<C extends Coin>(coin: C) {
 }
 /** Welcher Coin braucht diese Quelle für die Signale? null: Sie wird auch anderswo gebraucht. */
 export function signalCoin(id: string): Coin | null {
-  if (id === 'tickerSol') return 'sol';
   return (/^(btc|eth|sol)(15m|1h|4h|1d|Futures)$/.exec(id)?.[1] as Coin) ?? null;
 }
 /** every: frühestens so oft neu laden. maxAge: danach gilt der Wert als veraltet. */
@@ -168,7 +167,7 @@ export const SOURCES = {
   global: { name: 'CoinMarketCap', url: `${CMC}/v1/global-metrics/quotes/latest`, parse: parsers.global, every: 5 * MIN, maxAge: 60 * MIN },
   fearGreed: { name: 'CoinMarketCap', url: `${CMC}/v3/fear-and-greed/latest`, parse: parsers.fearGreed, every: 5 * MIN, maxAge: 60 * MIN },
   altSeason: { name: 'CoinMarketCap', url: `${CMC}/v1/altcoin-season-index/latest`, parse: parsers.altSeason, every: 5 * MIN, maxAge: 60 * MIN },
-  pairInfo: { name: 'Kraken', url: `${KRAKEN}/AssetPairs?pair=XBTEUR`, parse: parsers.pairInfo, every: 60 * MIN, maxAge: 24 * 60 * MIN },
+  pairs: { name: 'Kraken', url: `${KRAKEN}/AssetPairs?pair=XBTEUR,ETHEUR,SOLEUR`, parse: parsers.pairs, every: 60 * MIN, maxAge: 24 * 60 * MIN },
   // Eigene Datei, die GitHub alle zwei Stunden aus amtlichen Seiten baut (scripts/termine.mjs)
   calendar: { name: 'Kalender', url: './data/termine.json', parse: parseCalendar, every: 10 * MIN, maxAge: 72 * 60 * MIN },
 } as const;

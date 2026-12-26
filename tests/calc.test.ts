@@ -169,3 +169,14 @@ describe('checkReason', () => {
     'erlaubt "%s"', (t) => expect(checkReason(t).ok).toBe(true));
   it('verlangt einen richtigen Grund', () => expect(checkReason('  ok ').ok).toBe(false));
 });
+
+describe('Solana', () => {
+  const sol = { account: 1000, riskPct: 1, side: 'long' as const, mode: 'spot' as const, entry: 56.24, stop: 55, target: null, fees: { entry: 0.8, stop: 0.8, target: 0.4, open: 0 }, tick: 2 };
+  it('Ziel auf den Cent genau und nie unter 1 : 2', () => {
+    const t = targetForRule(sol)!; // von Hand: (56,24 + 0,44992 + 2 × (1,24 + 0,44992 + 0,44)) / 0,996
+    expect(t).toBe(61.2);
+    expect(computeTrade({ ...sol, target: t }).result!.netCrv).toBeGreaterThanOrEqual(2);
+    expect(computeTrade({ ...sol, target: t - 0.01 }).result!.netCrv).toBeLessThan(2);
+  });
+  it('Mindestmenge', () => expect(computeTrade({ ...sol, account: 5, target: 62, minVolume: 0.05 }).errors.join()).toContain('Mindestmenge'));
+});

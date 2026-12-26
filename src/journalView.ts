@@ -1,6 +1,6 @@
 import { parseNumber } from './calc';
 import { age, DASH, dec, esc, eur } from './format';
-import { berlinDay, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
+import { berlinDay, coinOf, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
 
 const sign = (n: number) => (n > 0.004 ? '+' : n < -0.004 ? '−' : '');
@@ -45,12 +45,12 @@ export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
   }
 
   function tradeCard(t: Trade): string {
-    const res = resultOf(t);
+    const res = resultOf(t), coin = coinOf(t);
     const editing = draft?.id === t.id;
     const tags = [t.side === 'long' ? 'Long ↗' : 'Short ↘', t.mode === 'margin' ? `${t.leverage}x` : 'ohne Hebel'];
-    return `<section class="card" data-trade="${t.id}"><h2>${day(t.date)} · ${tags.join(' · ')}<span class="spacer"></span>${
+    return `<section class="card" data-trade="${t.id}"><h2>${coin.name} · ${day(t.date)} · ${tags.join(' · ')}<span class="spacer"></span>${
       res ? `<strong class="${cls(res.r)}">${inR(res.r)}</strong>` : '<span class="badge">offen</span>'}</h2>
-      <div class="levels"><div><small>Einstieg</small>${eur(t.entry, 0)}</div><div><small>Stop</small>${eur(t.stop, 0)}</div><div><small>Ziel</small>${eur(t.target, 0)}</div></div>
+      <div class="levels"><div><small>Einstieg</small>${eur(t.entry, coin.digits)}</div><div><small>Stop</small>${eur(t.stop, coin.digits)}</div><div><small>Ziel</small>${eur(t.target, coin.digits)}</div></div>
       ${res ? `<p>${inR(res.r)} (${sign(res.eur)}${eur(Math.abs(res.eur))}), Ausstieg ${eur(t.exit!.price)} am ${day(t.exit!.date)}</p>
         <p class="${keptRules(t) ? 'up' : 'down'}">${keptRules(t) ? '✓ Regeln eingehalten' : '✕ Regel gebrochen'}</p>${t.exit!.feeling ? `<p>Gefühl: ${esc(t.exit!.feeling)}</p>` : ''}`
         : t.ruleBreak ? '<p class="down">✕ War beim Eintragen gesperrt</p>' : ''}

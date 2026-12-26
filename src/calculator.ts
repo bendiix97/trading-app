@@ -1,19 +1,23 @@
 import { checkReason, computeTrade, effectiveFees, parseNumber, targetForRule, type Fees, type TradeInput, type Mode, type Side, type TradeResult } from './calc';
 import { age, DASH, dec, esc, eur } from './format';
+import { COINS, type Coin, type CoinInfo } from './coins';
 import { berlinDay, journalLocks, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
 import { newsWarning } from './news';
-import { get, readLocal, refresh, writeLocal } from './store';
+import { calculatorCoin, get, quote, readLocal, refresh, writeLocal } from './store';
 
 const KEY = 'rechner-v2';
-const KRAKEN_FEES: Record<string, string> = { feeMaker: '0,40', feeTaker: '0,80', feeOpen: '0,02' }; // laut Kraken, unterste Stufe, Stand 26.12.2026
+const KRAKEN_FEES: Record<string, string> = { feeMaker: '0,40', feeTaker: '0,80' }; // laut Kraken, unterste Stufe, Stand 26.12.2026
+// Der Margin-Zuschlag ist je Coin verschieden, deshalb hat jeder Coin seinen eigenen gespeicherten Satz.
+const OPEN_KEY: Record<Coin, string> = { btc: 'feeOpen', eth: 'feeOpenEth', sol: 'feeOpenSol' };
+const openDefault = (c: Coin) => dec(COINS[c].openFee, 2);
 /** Die im Rechner gespeicherten Gebühren und die Art zu handeln, damit die Signale genauso rechnen. */
-export function savedSettings(): { fees: Fees; spot: boolean } {
+export function savedSettings(coin: Coin): { fees: Fees; spot: boolean } {
   const s = readLocal<Record<string, string>>(KEY, {});
   const n = (id: string) => parseNumber(s[id] || KRAKEN_FEES[id]!);
-  return { fees: { entry: n(s.entryOrder === 'limit' ? 'feeMaker' : 'feeTaker'), stop: n('feeTaker'), target: n('feeMaker'), open: n('feeOpen') }, spot: s.mode !== 'margin' };
+  return { fees: { entry: n(s.entryOrder === 'limit' ? 'feeMaker' : 'feeTaker'), stop: n('feeTaker'), target: n('feeMaker'), open: parseNumber(s[OPEN_KEY[coin]] || openDefault(coin)) }, spot: s.mode !== 'margin' };
 }
-const SAVED = ['account', 'riskPct', 'feeMaker', 'feeTaker', 'feeOpen'] as const; // nur auf dem Gerät
+const SAVED = ['account', 'riskPct', 'feeMaker', 'feeTaker'] as const; // nur auf dem Gerät
 const checksFor = (side: Side) => [
   'Die Marktphase im 4-Stunden-Chart ist klar (Trend oder Seitwärts).',
   'Die Bestätigungskerze im 1-Stunden-Chart ist geschlossen.',
@@ -29,11 +33,12 @@ const LEVERAGES = [0, 2, 3, 4, 5]; // 0 = automatisch
 const field = (id: string, label: string, unit: string, help = '') =>
   `<label class="field"><span>${label}</span><div class="input"><input id="${id}" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-describedby="${id}-echo"><i>${unit}</i></div><em id="${id}-echo"></em>${help ? `<small>${help}</small>` : ''}</label>`;
 
-export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void): () => void {
+export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void): { update: () => void; setCoin: (c: Coin) => void } {
   root.innerHTML = `
+  <div class="switch three coins" role="group" aria-label="Coin wählen">${Object.entries(COINS).map(([id, c]) => `<button type="button" id="coin-${id}">${c.name}</button>`).join('')}</div>
   <section class="card"><details id="checklist" open><summary><span>1. Checkliste<small id="check-count"></small></span></summary><div class="checks">${CHECKS.map((c, i) => `<label class="check"><input type="checkbox" id="check${i}"><span id="check${i}-text">${c}</span></label>`).join('')}</div></details>
     <label class="field"><span>Warum dieser Trade?</span><textarea id="reason" rows="2" maxlength="300" placeholder="Was siehst du im Chart?"></textarea><em id="reason-echo"></em></label></section>
-  <section class="card"><h2>2. Dein Trade (BTC/EUR)</h2>
+  <section class="card"><h2 id="pair"></h2>
     <div class="switch" role="group" aria-label="Hebel"><button type="button" id="spot">Ohne Hebel</button><button type="button" id="margin">Mit Margin</button></div>
     <div class="switch" id="sides" role="group" aria-label="Richtung"><button type="button" id="long">Long ↗</button><button type="button" id="short">Short ↘</button></div>
     <div class="field" id="lev"><span>Hebel</span><div class="switch five" role="group" aria-label="Hebel wählen">${LEVERAGES.map((l) => `<button type="button" id="lev${l}">${l ? `${l}x` : 'Auto'}</button>`).join('')}</div>
@@ -61,6 +66,9 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
   let mode: Mode = saved.mode === 'margin' ? 'margin' : 'spot';
   let kind: Kind = saved.kind === 'echt' ? 'echt' : 'uebung';
   let pending: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'> | null = null;
+  let coin: Coin = Object.hasOwn(COINS, saved.coin ?? '') ? (saved.coin as Coin) : 'btc';
+  const openFees = Object.fromEntries(Object.entries(OPEN_KEY).map(([c, k]) => [c, saved[k] || openDefault(c as Coin)])) as Record<Coin, string>;
+  $('feeOpen').value = openFees[coin];
   let leverage = 0; // wird bewusst nicht gespeichert: jeder Trade startet mit „Auto“
   for (const id of SAVED) $(id).value = saved[id] || (id === 'riskPct' ? '1' : KRAKEN_FEES[id] ?? '');
   let entryOrder = saved.entryOrder === 'limit' ? 'limit' : 'market'; // ohne Wahl gilt die teurere Order
@@ -82,7 +90,9 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
 
   function update(): void {
     const now = Date.now();
-    const spot = mode === 'spot';
+    const spot = mode === 'spot', info = COINS[coin];
+    for (const c of Object.keys(COINS)) $(`coin-${c}`).setAttribute('aria-pressed', String(c === coin));
+    $<HTMLElement>('pair').textContent = `2. Dein Trade (${info.symbol}/EUR)`;
     $('spot').setAttribute('aria-pressed', String(spot));
     $('margin').setAttribute('aria-pressed', String(!spot));
     $('sides').hidden = spot;
@@ -92,33 +102,33 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     checksFor(side).forEach((c, i) => { $<HTMLElement>(`check${i}-text`).textContent = c; });
     $('long').setAttribute('aria-pressed', String(side === 'long'));
     $('short').setAttribute('aria-pressed', String(side === 'short'));
-    const t = get('ticker', now);
+    const { view: t, price } = quote(coin, now);
     const take = $<HTMLButtonElement>('take');
-    take.disabled = t.status !== 'fresh';
-    take.textContent = t.status === 'fresh' ? `Kraken-Kurs übernehmen: ${eur(t.data!.btc)} (${age(t.time!, now)})` : 'Kein aktueller Kraken-Kurs verfügbar';
+    take.disabled = t.status !== 'fresh' || price === null;
+    take.textContent = t.status === 'fresh' && price !== null ? `Kraken-Kurs übernehmen: ${eur(price)} (${age(t.time!, now)})` : 'Kein aktueller Kraken-Kurs verfügbar';
 
-    const pair = get('pairInfo', now);
-    const info = pair.status === 'fresh' ? pair.data : null;
+    const pairs = get('pairs', now);
+    const limits = pairs.status === 'fresh' ? pairs.data![coin] : null;
     const maker = read('feeMaker'), taker = read('feeTaker'), open = read('feeOpen');
     $('limit').setAttribute('aria-pressed', String(entryOrder === 'limit'));
     $('market').setAttribute('aria-pressed', String(entryOrder === 'market'));
     $<HTMLElement>('market').textContent = side === 'long' ? 'Sofort kaufen' : 'Sofort verkaufen';
-    const isDefault = Object.entries(KRAKEN_FEES).every(([id, v]) => (spot && id === 'feeOpen') || parseNumber($(id).value) === parseNumber(v));
+    const isDefault = Object.entries(KRAKEN_FEES).every(([id, v]) => parseNumber($(id).value) === parseNumber(v)) && (spot || open === info.openFee);
     $<HTMLElement>('fee-line').textContent = maker === null || taker === null || (!spot && open === null)
       ? 'Unvollständig, bitte prüfen' : `${isDefault ? 'Pauschal laut Kraken: ' : 'Eigene Sätze: '}Limit ${dec(maker, 4, 0)} % · Sofort ${dec(taker, 4, 0)} %${spot ? '' : ` · Margin ${dec(open!, 4, 0)} %`}`;
     const input: TradeInput = {
       account: read('account'), riskPct: read('riskPct'), side, mode, leverage: leverage || null, entry: read('entry'), stop: read('stop'), target: read('target'),
       fees: { entry: entryOrder === 'limit' ? maker : taker, stop: taker, target: maker, open },
-      minVolume: info?.minVolume ?? null,
+      minVolume: limits?.minVolume ?? null, tick: info.tick,
     };
     const trade = computeTrade(input);
     const need = targetForRule(input);
     $('need').hidden = need === null;
     if (need !== null) {
-      $<HTMLElement>('need').innerHTML = `Für 1 : 2 nach Gebühren muss dein Ziel ${side === 'long' ? 'mindestens bei' : 'höchstens bei'} <b>${eur(need, 1)}</b> liegen (${dec(Math.abs(need / input.entry! - 1) * 100, 1)} % entfernt). Nimm es nur, wenn im Chart kein ${side === 'long' ? 'Hoch' : 'Tief'} im Weg ist.`;
+      $<HTMLElement>('need').innerHTML = `Für 1 : 2 nach Gebühren muss dein Ziel ${side === 'long' ? 'mindestens bei' : 'höchstens bei'} <b>${eur(need, info.tick)}</b> liegen (${dec(Math.abs(need / input.entry! - 1) * 100, 1)} % entfernt). Nimm es nur, wenn im Chart kein ${side === 'long' ? 'Hoch' : 'Tief'} im Weg ist.`;
     }
     const problems = [...trade.errors];
-    if (!spot && info && info.marginStop !== 40) problems.push(`Kraken meldet eine geänderte Liquidationsgrenze (${info.marginStop} statt 40 %). Der Rechner muss erst angepasst werden.`);
+    if (!spot && limits && limits.marginStop !== 40) problems.push(`Kraken meldet eine geänderte Liquidationsgrenze (${limits.marginStop} statt 40 %). Der Rechner muss erst angepasst werden.`);
     const missing = CHECKS.filter((_, i) => !$(`check${i}`).checked).length;
     $<HTMLElement>('check-count').textContent = missing ? `${CHECKS.length - missing} von ${CHECKS.length} erledigt` : '✓ Alles erledigt';
     if (missing) problems.push(`In der Checkliste ${missing === 1 ? 'fehlt noch 1 Haken' : `fehlen noch ${missing} Haken`}.`);
@@ -131,7 +141,7 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
 
     problems.push(...journalLocks([...journal.trades], kind, berlinDay(now)));
     const notes = [...trade.warnings];
-    if (!info) notes.push('Krakens aktuelle Vorgaben (z. B. Mindestmenge) konnten gerade nicht geprüft werden.');
+    if (!limits) notes.push('Krakens aktuelle Vorgaben (z. B. Mindestmenge) konnten gerade nicht geprüft werden.');
     const news = newsWarning(now);
     if (news) notes.unshift(news);
     const ok = problems.length === 0;
@@ -142,18 +152,19 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     $('echt').setAttribute('aria-pressed', String(kind === 'echt'));
     const r = trade.result, f = effectiveFees(input);
     pending = !r ? null : {
-      kind, mode, side, date: berlinDay(now), entry: input.entry!, stop: input.stop!, target: input.target!, volume: r.volume, leverage: r.leverage,
+      coin, kind, mode, side, date: berlinDay(now), entry: input.entry!, stop: input.stop!, target: input.target!, volume: r.volume, leverage: r.leverage,
       fees: { entry: f.entry!, stop: f.stop!, target: f.target!, open: f.open! }, reason: reasonText.trim(), ruleBreak: !ok, exit: null,
     };
     $<HTMLButtonElement>('to-journal').disabled = !pending;
     $<HTMLElement>('to-journal').textContent = !pending ? 'Erst den Trade ausfüllen' : ok ? 'Ins Journal übernehmen' : 'Trotz Sperre eintragen';
     $<HTMLElement>('to-journal').classList.toggle('danger', !!pending && !ok);
     $<HTMLElement>('journal-note').textContent = pending && !ok ? 'Der Trade zählt dann dauerhaft als Regelbruch.' : 'Die App handelt nicht. Sie schreibt den Trade nur auf.';
-    $<HTMLElement>('result').innerHTML = resultCard(trade.result, side, mode);
+    $<HTMLElement>('result').innerHTML = resultCard(trade.result, side, mode, info);
   }
 
   const save = () => {
-    writeLocal(KEY, { ...Object.fromEntries(SAVED.map((id) => [id, $(id).value])), entryOrder, mode, kind });
+    openFees[coin] = $('feeOpen').value;
+    writeLocal(KEY, { ...Object.fromEntries(SAVED.map((id) => [id, $(id).value])), ...Object.fromEntries(Object.entries(OPEN_KEY).map(([c, k]) => [k, openFees[c as Coin]])), entryOrder, mode, kind, coin });
     update();
   };
   root.addEventListener('input', save);
@@ -165,6 +176,17 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     if (m === 'spot' && side === 'short') { side = 'long'; clearChecks(); }
     save();
   };
+  /** Anderer Coin: Kurse, Grund und Haken gehören zum alten Trade und werden geleert. */
+  const setCoin = (c: Coin) => {
+    if (c === coin) return;
+    openFees[coin] = $('feeOpen').value;
+    coin = c;
+    $('feeOpen').value = openFees[c] || openDefault(c);
+    empty();
+    calculatorCoin(c);
+    save();
+  };
+  for (const c of Object.keys(COINS) as Coin[]) $(`coin-${c}`).onclick = () => setCoin(c);
   $('spot').onclick = () => setMode('spot');
   $('margin').onclick = () => setMode('margin');
   for (const l of LEVERAGES) $(`lev${l}`).onclick = () => { leverage = l; update(); };
@@ -172,6 +194,7 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
   $('market').onclick = () => { entryOrder = 'market'; save(); };
   $('kraken-fees').onclick = () => {
     for (const [id, value] of Object.entries(KRAKEN_FEES)) $(id).value = value;
+    $('feeOpen').value = openDefault(coin);
     $<HTMLDetailsElement>('fees').open = false;
     save();
   };
@@ -179,8 +202,8 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
   $('long').onclick = () => setSide('long');
   $('short').onclick = () => setSide('short');
   $('take').onclick = () => {
-    const t = get('ticker');
-    if (t.status === 'fresh') $('entry').value = dec(t.data!.btc, 1);
+    const { view, price } = quote(coin);
+    if (view.status === 'fresh' && price !== null) $('entry').value = dec(price, COINS[coin].tick);
     else void refresh();
     update();
   };
@@ -197,28 +220,32 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     clear();
     onSaved(kind);
   };
-  const clear = () => {
+  const empty = () => {
     clearChecks();
     leverage = 0;
     for (const id of ['entry', 'stop', 'target', 'reason']) $(id).value = '';
+  };
+  const clear = () => {
+    empty();
     update();
     scrollTo({ top: 0 });
   };
   $('reset').onclick = clear;
+  calculatorCoin(coin);
   update();
-  return update;
+  return { update, setCoin };
 }
 
 const row = (name: string, value: string, help: string) => `<div class="row"><div><b>${name}</b><small>${help}</small></div><strong>${value}</strong></div>`;
-function resultCard(r: TradeResult | null, side: Side, mode: Mode): string {
+function resultCard(r: TradeResult | null, side: Side, mode: Mode, coin: CoinInfo): string {
   if (!r) return `<section class="card"><h2>3. Ergebnis</h2><div class="big">${DASH}</div><p>Sobald alle Zahlen stimmen, siehst du hier die Berechnung.</p></section>`;
   const spot = mode === 'spot';
-  const liq = r.leverage === 1 ? 'keine' : r.liquidation === null ? 'praktisch keine' : `ca. ${eur(r.liquidation, 0)}`;
+  const liq = r.leverage === 1 ? 'keine' : r.liquidation === null ? 'praktisch keine' : `ca. ${eur(r.liquidation, coin.digits)}`;
   const leverageHelp = r.leverage !== r.recommended ? `Von dir gewählt. Empfohlen: ${r.recommended === 1 ? 'kein Hebel' : `${r.recommended}x`}`
     : r.leverage === 1 ? 'Kein Hebel nötig, ein normaler Kauf reicht'
     : side === 'short' && r.leverage === 2 ? 'Kleinster Hebel, den Kraken für Short anbietet' : 'Kleinster Hebel, bei dem höchstens das halbe Konto gebunden ist';
   return `<section class="card"><h2>3. Ergebnis</h2>
-  ${row(spot ? 'Du kaufst für' : 'Positionsgröße', eur(r.position), `${dec(r.volume, 8)} BTC${r.capped ? '. Begrenzt auf dein halbes Konto' : ''}`)}
+  ${row(spot ? 'Du kaufst für' : 'Positionsgröße', eur(r.position), `${dec(r.volume, 8)} ${coin.symbol}${r.capped ? '. Begrenzt auf dein halbes Konto' : ''}`)}
   ${row('Verlust am Stop', eur(r.riskEur), `Davon ${eur(r.feesAtStop)} Gebühren`)}
   ${row(r.profitAtTarget >= 0 ? 'Gewinn am Ziel' : 'Ergebnis am Ziel', eur(r.profitAtTarget), 'Gebühren sind schon abgezogen')}
   ${row('CRV nach Gebühren', r.netCrv > 0 ? `1 : ${dec(Math.floor(r.netCrv * 100 + 1e-4) / 100)}` : 'kein Gewinn', `Muss mindestens 1 : 2 sein. Laut Chart, ohne Gebühren: 1 : ${dec(r.crv)}`)}

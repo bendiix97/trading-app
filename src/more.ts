@@ -29,4 +29,4 @@ export const moreHtml = `
   ${soon('Chart-Schule', 'Lektionen und Übungen mit echten Kraken-Kerzen.')}
   <section class="card"><h2>Über die App</h2><p>Die App handelt nie selbst und gibt keine Empfehlungen. Kontostand, Gebühren und Eingaben bleiben auf diesem Gerät. Die Marktdaten kommen direkt von Kraken und CoinMarketCap, die Termine von amtlichen Seiten.</p></section>`;
 export const rulesHtml = `<a class="back" href="#mehr">‹ Zurück</a>${RULES.map(([t, r]) => `<section class="card"><h2>${t}</h2><ul>${r.map((x) => `<li>${x}</li>`).join('')}</ul></section>`).join('')}
-  <section class="card warn"><b>Hinweis zu Margin</b><p>Bei Kraken-Margin auf BTC/EUR rechnet Krakens Formel für die Zwangsschließung mit dem Eigenkapital deines ganzen Kontos. Prüf in Kraken, ob du dort überhaupt „isoliert“ einstellen kannst.</p></section>`;
+  <section class="card warn"><b>Hinweis zu Margin</b><p>Bei Kraken-Margin rechnet Krakens Formel für die Zwangsschließung mit dem Eigenkapital deines ganzen Kontos. Prüf in Kraken, ob du dort überhaupt „isoliert“ einstellen kannst.</p></section>`;

@@ -6,11 +6,11 @@ import { newsWarning } from './news';
 import { checkSetup, closedBars, HOUR, moves, type Setup } from './signals';
 import { indicators, summarize, type Vote } from './indicators';
 import { COINS, type Coin } from './coins';
-import { get, signalChoice, type View } from './store';
+import { get, quote, signalChoice, type View } from './store';
 
 const PHASES: Record<Setup['phase'], string> = { up: 'Aufwärtstrend', down: 'Abwärtstrend', range: 'Seitwärts', unclear: 'Marktphase unklar' };
 const VERDICT: Record<Setup['verdict'], [string, string]> = {
-  ready: ['Setup erfüllt', 'Alle Bedingungen passen. Prüf den Trade jetzt selbst.'],
+  ready: ['Setup erfüllt', 'Alle Bedingungen passen. Prüf den Trade jetzt selbst im Rechner.'],
   wait: ['Warten', 'Noch passt nicht alles.'],
   none: ['Kein Trade', 'Die Marktphase im 4-Stunden-Chart ist unklar.'],
 };
@@ -58,9 +58,7 @@ export function renderSignals(now = Date.now()): string {
   const fresh = v1.status === 'fresh' && v4.status === 'fresh';
   const h1 = fresh && v1.data ? closedBars(v1.data, HOUR, now) : null, h4 = fresh && v4.data ? closedBars(v4.data, 4 * HOUR, now) : null;
   const light = trafficLight(get('calendar', now).data, now).color;
-  const { fees: saved, spot } = savedSettings();
-  // Der Zuschlag im Rechner gilt für Bitcoin. Andere Coins können mehr kosten, dann zählt der höhere Satz.
-  const fees = { ...saved, open: saved.open === null || id === 'btc' ? saved.open : Math.max(saved.open, coin.openFee) };
+  const { fees, spot } = savedSettings(id);
 
   const warnings: string[] = [];
   const news = newsWarning(now);
@@ -75,8 +73,7 @@ export function renderSignals(now = Date.now()): string {
     if (m.tooLate) warnings.push(m.tooLate);
   }
   // Der Kurs bleibt immer in Euro, weil auch der geprüfte Chart in Euro ist.
-  const source = id === 'sol' ? 'tickerSol' : 'ticker', t = get(source, now);
-  const p = (t.data as Partial<Record<Coin, number>> | null)?.[id] ?? null;
+  const { source, view: t, price: p } = quote(id, now);
   const head = `<section class="card which ${t.status}"><i class="${id}" aria-hidden="true">${coin.icon}</i><h2>${coin.name} <span>${pair}</span></h2><div><strong>${p === null ? DASH : eur(p)}</strong>${badge(t)}<small>${meta(source, t, now)}</small></div></section>`;
   const top = head + (warnings.length ? `<section class="card notes"><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></section>` : '');
 
@@ -88,16 +85,16 @@ export function renderSignals(now = Date.now()): string {
     const loading = v1.loading || v4.loading;
     return `${top}<section class="card setup unknown"><h2>Meine Strategie</h2><div class="big">${DASH}</div><p>${loading ? 'Die Kerzen werden geladen …' : 'Es gibt gerade keine aktuellen Kerzen von Kraken. Ohne sie prüft die App nichts.'}</p><small>Kraken ${pair}</small></section>${later}${how}`;
   }
-  const s = checkSetup(h4, h1, fees, light === 'unknown' ? null : light === 'green', money);
+  const s = checkSetup(h4, h1, fees, light === 'unknown' ? null : light === 'green', money, coin.tick);
   const [title, text] = VERDICT[s.verdict];
   const end1 = (h1.at(-1)!.t + HOUR) * 1000, end4 = (h4.at(-1)!.t + 4 * HOUR) * 1000;
   return `${top}
   <section class="card setup ${s.verdict}"><h2>Meine Strategie <span class="spacer"></span><span class="phase">${PHASES[s.phase]}${s.side ? `, ${s.side === 'long' ? 'Long ↗' : 'Short ↘'}` : ''}</span></h2>
     <div class="score"><div class="big">${title}</div><strong>${s.met}/${s.conditions.length}</strong></div>
     <div class="dots" aria-hidden="true">${s.conditions.map((c) => `<i class="${c.state}"></i>`).join('')}</div>
-    <p>${text}${s.side === 'short' && spot ? ' Short geht nur mit Margin, im Rechner steht „Ohne Hebel“.' : ''}${s.verdict === 'ready' && id !== 'btc' ? ` Der Rechner gilt nur für Bitcoin.` : ''}</p>
+    <p>${text}${s.side === 'short' && spot ? ' Short geht nur mit Margin, im Rechner steht „Ohne Hebel“.' : ''}</p>
     <small>Kraken ${pair} · 1-Std.-Kerze bis ${clock(end1, now)} · 4-Std.-Kerze bis ${clock(end4, now)}</small></section>
   <section class="card conditions">${s.conditions.map((c) => `<details data-k="${c.id}"><summary><i class="${c.state}" aria-hidden="true">${ICON[c.state][0]}</i><span>${esc(c.title)}<span class="sr">, ${ICON[c.state][1]}</span></span></summary><p>${esc(c.value)}</p></details>`).join('')}</section>
-  ${s.verdict === 'ready' && id === 'btc' ? '<a class="button main" href="#rechner">Im Rechner prüfen</a>' : ''}
+  ${s.verdict === 'ready' ? `<a class="button main" href="#rechner" data-check="${id}">Im Rechner prüfen</a>` : ''}
   <p class="fine">Das ist keine Empfehlung. Die Entscheidung liegt bei dir.</p>${later}${how}`;
 }

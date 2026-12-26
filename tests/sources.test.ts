@@ -14,6 +14,12 @@ describe('Parser', () => {
     expect(parsers.tickerSol({ error: [], result: { SOLEUR: { c: ['56.24', '1'] } } })).toEqual({ sol: 56.24 });
     expect(() => parsers.tickerSol(ticker)).toThrow();
   });
+  it('Handelsvorgaben je Coin, fehlt einer: Fehler', () => {
+    const p = (ordermin: string) => ({ ordermin, margin_stop: 40 });
+    const result = { XXBTZEUR: p('0.00006'), XETHZEUR: p('0.002'), SOLEUR: p('0.05') };
+    expect(parsers.pairs({ error: [], result }).sol).toEqual({ minVolume: 0.05, marginStop: 40 });
+    expect(() => parsers.pairs({ error: [], result: { ...result, SOLEUR: undefined } })).toThrow();
+  });
   it('Kraken-Fehler trotz Status 200', () => expect(() => parsers.ticker({ error: ['EGeneral:Too many requests'] })).toThrow());
   it('Kerzen: Zeit und Eröffnung', () =>
     expect(parsers.candles({ error: [], result: { XXBTZEUR: [[100, '5', '6', '4', '5.5', '5', '1', 1]], last: 100 } })).toEqual([[100, 5]]));

@@ -15,7 +15,7 @@ const view = (id: string) => document.getElementById(id)!;
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
 const showJournal = mountJournal(view('v-journal'));
-const updateCalculator = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
+const { update: updateCalculator, setCoin } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
 declare global { interface Window { theme: { readonly choice: string; set(next: string): void } } } // public/theme.js
 const themeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]')];
@@ -33,6 +33,11 @@ const coinButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-coin
 const paintCoin = () => coinButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.coin === signalChoice.value)));
 coinButtons.forEach((b) => { b.onclick = () => { signalChoice.set(b.dataset.coin as Coin); paintCoin(); }; });
 paintCoin();
+
+view('signals').addEventListener('click', (e) => {
+  const link = (e.target as Element).closest<HTMLElement>('[data-check]');
+  if (link) setCoin(link.dataset.check as Coin);
+});
 
 const button = view('refresh') as HTMLButtonElement;
 /** Neu zeichnen, ohne aufgeklappte Bereiche zuzuklappen. */
