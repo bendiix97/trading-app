@@ -9,7 +9,7 @@ export interface Marks {
   lines?: [number, number, number, number][]; // Trendlinien: Kerze, Kurs, Kerze, Kurs
   band?: { i: number; tone: Tone }; // hervorgehobene Kerze
 }
-export type AverageName = 10 | 20 | 50 | 200; // 10: mitlaufende Ausstiegsmarke der Trendfolge
+export type AverageName = 10 | 200; // 10: mitlaufende Ausstiegsmarke der Trendfolge
 export interface Picture extends Marks { bars: Bar[]; label: string; averages?: { values: number[]; name: AverageName }[]; future?: number; pick?: number | null; price?: (n: number) => string }
 const W = 340, H = 250, TOP = 22, BOTTOM = 22, AXIS = 58; // AXIS: Platz für Preise rechts
 

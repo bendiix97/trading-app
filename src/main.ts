@@ -6,7 +6,7 @@ import { priceCard, renderMarket } from './market';
 import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
 import type { Currency } from './coins';
-import { showSchool } from './schoolView';
+import { forgetOld, showSchool } from './schoolView';
 import { renderLage } from './lageView';
 import { currency, needTrend, onChange, putPrices, refresh, showCalculator, showLage } from './store';
 import { settleTrend, trendOpen } from './trendJournal';
@@ -137,7 +137,7 @@ addEventListener('offline', paint);
 addEventListener('pageshow', wake);
 document.addEventListener('visibilitychange', wake);
 setInterval(wake, 10_000); // Alter der Werte auffrischen, geladen wird nur, was fällig ist
-try { localStorage.removeItem('training-trend-v1'); } catch { /* gesperrt: nichts zu tun */ } // Stand des entfernten Trainings „Trendfolge 1:2“
+forgetOld();
 route();
 wake();
 

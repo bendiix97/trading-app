@@ -6,11 +6,10 @@ import { archive } from '../scripts/tageskerzen.mjs';
 import index from '../public/training/index.json';
 import { unpack } from '../src/archive';
 import { LESSONS, type TrendId } from '../src/lessons';
-import type { Step } from '../src/practice';
 import { draw } from '../src/schoolChart';
 import type { Bar } from '../src/signals';
 import { DAY } from '../src/trend';
-import { candidates, FIRST, KINDS, rOf, series, signedR, type Series } from '../src/trendTasks';
+import { candidates, FIRST, KINDS, rOf, series, signedR, type Series, type Step } from '../src/trendTasks';
 
 const m = (n: number) => String(n), end = Date.UTC(2026, 11, 25) / 1000;
 const own = await Promise.all((['btc', 'eth', 'sol'] as const).map(async (c) => series(c, c, ((await archive(c)) as Bar[]).filter((b) => b.t < end).map((b) => ({ ...b, v: 0 })))));

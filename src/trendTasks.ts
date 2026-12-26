@@ -1,11 +1,16 @@
 // Übungen zur Trendfolge an echten alten Tageskursen. Richtig ist, was die Regeln in trend.ts sagen. Kein Zugriff auf Anzeige oder Netz.
 import { perCoin, type Side } from './calc';
 import { dec } from './format';
-import type { TrendId } from './lessons';
-import type { Step, Task } from './practice';
-import type { Marks } from './schoolChart';
+import type { LessonId, TrendId } from './lessons';
+import type { AverageName, Marks } from './schoolChart';
 import type { Bar } from './signals';
 import { facts, strategy, type Closed, type Facts, type Position } from './trend';
+
+interface Base { ask: string; good: string; bad: string; lesson: LessonId; after: Marks; before?: Marks; rows?: [string, string][]; until?: number; lines?: Line[] } // before: Marken schon während der Frage · rows: Angaben zur Frage · until: so weit sind die Kerzen hier zu sehen · lines: Linien nach der Antwort
+interface Line { values: number[]; name: AverageName }
+export type Step = Base & ({ kind: 'choice'; options: [string, string][]; right: string } | { kind: 'pick'; low: boolean; right: number; ok: (i: number) => boolean });
+/** bars: alle Kerzen. Zu sehen ist from bis cut, erst am Ende auch until. Alle Nummern in Marken und Schritten zählen ab from. */
+export interface Task { id: TrendId; bars: Bar[]; from: number; cut: number; until: number; averages: Line[]; intro: string; steps: Step[]; end: string }
 
 export interface Series { key: string; name: string; bars: Bar[]; all: (Facts | null)[]; done: Closed[]; open: Position | null }
 export function series(key: string, name: string, bars: Bar[]): Series { const all = facts(bars); return { key, name, bars, all, ...strategy(bars, all) }; }
@@ -33,7 +38,7 @@ export function candidates(id: TrendId, s: Series): Candidate[] {
   const e200 = (from: number, until: number) => [{ name: 200 as const, values: all.slice(from, until).map((f) => f?.ema200 ?? NaN) }];
   /** Mitlaufende Ausstiegsmarke, sichtbar ab dem Tag nach dem Einstieg */
   const marks10 = (side: Side, from: number, start: number, until: number) => [{ name: 10 as const, values: Array.from({ length: until - from }, (_, k) => { const f = all[from + k]; return f && from + k > start ? (side === 'long' ? f.low10 : f.high10) : NaN; }) }];
-  const task = (from: number, cut: number, until: number, intro: string, steps: Step[], end: string): Task => ({ id, frame: 24, bars, from, cut, until: Math.min(until, bars.length), averages: e200(from, Math.min(until, bars.length)), intro, steps, end });
+  const task = (from: number, cut: number, until: number, intro: string, steps: Step[], end: string): Task => ({ id, bars, from, cut, until: Math.min(until, bars.length), averages: e200(from, Math.min(until, bars.length)), intro, steps, end });
   const entryLines = (p: Position, from: number): NonNullable<Marks['levels']> => { const x = Math.max(0, at(p.t) - from); return [{ y: p.entry, text: 'Einstieg', from: x }, { y: p.stop, text: 'Stop', tone: 'down', from: x }]; };
   const range20 = (f: Facts): NonNullable<Marks['levels']> => [{ y: f.high20, text: '20-Tage-Hoch' }, { y: f.low20, text: '20-Tage-Tief' }];
   const compare = (f: Facts, m: (n: number) => string) => `Schluss ${m(f.close)}, 20-Tage-Hoch ${m(f.high20)}, 20-Tage-Tief ${m(f.low20)}, EMA200 ${m(f.ema200)}. Long ${f.long.met}/2, Short ${f.short.met}/2.`;

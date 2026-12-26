@@ -38,7 +38,7 @@ const field = (id: string, label: string, unit: string, help = '') =>
 export interface Idea { coin: Coin; side: Side; entry: number; stop: number; target: number }
 export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void): { update: () => void; setCoin: (c: Coin) => void; take: (t: Idea) => void; trend: (c: TrendCoin) => void } {
   root.innerHTML = `
-  <div class="switch" role="group" aria-label="Art der Prüfung"><button type="button" id="plan-own">Eigener Trade</button><button type="button" id="plan-trend">Trendfolge (Übung)</button></div>
+  <div class="switch" role="group" aria-label="Art der Prüfung"><button type="button" id="plan-trend">Trendfolge (Übung)</button><button type="button" id="plan-own">Eigener Trade</button></div>
   <div class="switch three coins" role="group" aria-label="Coin wählen">${Object.entries(COINS).map(([id, c]) => `<button type="button" id="coin-${id}">${c.name}</button>`).join('')}</div>
   <section class="card" data-own><details id="checklist" open><summary><span>1. Checkliste<small id="check-count"></small></span></summary><div class="checks">${CHECKS.map((c, i) => `<label class="check"><input type="checkbox" id="check${i}"><span>${c}</span></label>`).join('')}</div></details>
     <label class="field"><span>Warum dieser Trade?</span><textarea id="reason" rows="2" maxlength="300" placeholder="Was siehst du im Chart?"></textarea><em id="reason-echo"></em></label></section>
@@ -61,21 +61,22 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
       ${field('feeMaker', 'Limit-Order (bei Kraken „Maker“)', '%')}${field('feeTaker', 'Sofort-Order (bei Kraken „Taker“)', '%')}${field('feeOpen', 'Zuschlag für Margin', '%', 'Fällt einmal beim Eröffnen an. Ohne Hebel: 0.')}
       <small>Der Stop ist eine Sofort-Order, das Ziel eine Limit-Order.</small></details></section>
   <div id="verdict" aria-live="polite"></div><div id="result"></div>
-  <section class="card"><h2>4. Ins Journal</h2><div class="switch" data-own role="group" aria-label="Art des Trades"><button type="button" id="uebung">Übung</button><button type="button" id="echt">Echt</button></div>
+  <section class="card"><h2><span data-own>4. </span>Ins Journal</h2><div class="switch" data-own role="group" aria-label="Art des Trades"><button type="button" id="uebung">Übung</button><button type="button" id="echt">Echt</button></div>
     <button type="button" class="button main" id="to-journal"></button><p id="journal-note"></p></section>
   <button type="button" class="button ghost" id="reset" data-own>Neuer Trade (Eingaben leeren)</button>`;
 
   const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => root.querySelector<T>(`#${id}`)!;
   const saved = readLocal<Record<string, string>>(KEY, {});
   let side: Side = 'long';
-  let trendMode = false; // wird nicht gespeichert: der Rechner startet mit dem eigenen Trade
-  let mode: Mode = modeOf(saved);
+  let trendMode = false; // unten eingeschaltet: Der Rechner startet immer mit der Trendfolge
+  let own: Mode = modeOf(saved), mode = own; // own: Art zu handeln beim eigenen Trade. Die Trendfolge rechnet immer mit K-Perps und ändert sie nicht
+  let ownCoin: Coin | null = null; // gemerkt, wenn es den Coin in der Trendfolge nicht gibt
   let kind: Kind = saved.kind === 'echt' ? 'echt' : 'uebung';
   let pending: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'> | null = null;
   let coin: Coin = Object.hasOwn(COINS, saved.coin ?? '') ? (saved.coin as Coin) : 'btc';
   const openFees = Object.fromEntries(Object.entries(OPEN_KEY).map(([c, k]) => [c, saved[k] || openDefault(c as Coin)])) as Record<Coin, string>;
   $('feeOpen').value = openFees[coin];
-  let cur = currency.value;
+  let cur = currency.value, entryCur = cur; // entryCur: Währung der eingetragenen Kurse. Die Trendfolge rechnet immer in Dollar
   const accounts: Record<Currency, string> = { eur: saved.account ?? '', usd: saved.accountUsd ?? '' };
   $('account').value = accounts[cur];
   let leverage = 0; // wird bewusst nicht gespeichert: jeder Trade startet mit „Auto“
@@ -108,17 +109,19 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
   };
 
   function update(): void {
-    if (cur !== currency.value) { // Kurse in der anderen Währung wären falsch
+    const want = trendMode ? 'usd' : currency.value;
+    if (cur !== want) {
       accounts[cur] = $('account').value;
-      cur = currency.value;
+      cur = want;
       $('account').value = accounts[cur];
-      empty();
     }
+    if (!trendMode && entryCur !== cur) { entryCur = cur; empty(); } // Kurse in der anderen Währung wären falsch
+    if (!root.hidden) document.getElementById('currency')!.hidden = trendMode;
     const now = Date.now(), money = moneyIn(cur);
     for (const id of PRICES) $(id).nextElementSibling!.textContent = cur === 'usd' ? '$' : '€';
     const spot = mode === 'spot', perp = mode === 'futures', info = COINS[coin], tick = perp ? info.perpDigits : info.tick;
     for (const c of Object.keys(COINS)) $(`coin-${c}`).setAttribute('aria-pressed', String(c === coin));
-    $<HTMLElement>('pair').textContent = `2. Dein Trade (${perp ? `${info.symbol} K-Perp` : pairOf(coin, cur).label})`;
+    $<HTMLElement>('pair').textContent = `${trendMode ? '' : '2. '}Dein Trade (${perp ? `${info.symbol} K-Perp` : pairOf(coin, cur).label})`;
     $('spot').setAttribute('aria-pressed', String(spot));
     $('margin').setAttribute('aria-pressed', String(mode === 'margin'));
     $('futures').setAttribute('aria-pressed', String(perp));
@@ -153,7 +156,7 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     const isDefault = Object.entries(defaultsOf(mode)).every(([id, v]) => parseNumber($(id).value) === parseNumber(v)) && (mode !== 'margin' || open === info.openFee);
     $<HTMLElement>('fee-line').textContent = maker === null || taker === null || (mode === 'margin' && open === null)
       ? 'Unvollständig, bitte prüfen' : `${isDefault ? 'Pauschal laut Kraken: ' : 'Eigene Sätze: '}Limit ${dec(maker, 4, 0)} % · Sofort ${dec(taker, 4, 0)} %${mode !== 'margin' ? '' : ` · Margin ${dec(open!, 4, 0)} %`}`;
-    if (trendMode) { updateTrend(now, wrongCurrency, taker, maker); return; }
+    if (trendMode) { updateTrend(now, taker, maker); return; }
     const input: TradeInput = {
       account: read('account'), riskPct: read('riskPct'), side, mode, leverage: leverage || null, entry: read('entry'), stop: read('stop'), target: read('target'),
       fees: { entry: entryOrder === 'limit' ? maker : taker, stop: taker, target: maker, open },
@@ -201,7 +204,7 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
   }
 
   /** Modus Trendfolge: Richtung, Einstieg und Stop kommen von der Strategie, eingetragen werden nur Konto, Risiko und Hebel. */
-  function updateTrend(now: number, wrongCurrency: boolean, taker: number | null, maker: number | null): void {
+  function updateTrend(now: number, taker: number | null, maker: number | null): void {
     const c = coin as TrendCoin, info = COINS[c], view = get('trend', now), p = view.data ? standing(view.data, c, now).fresh : null;
     const money = (n: number) => usd(n, info.perpDigits), lock = p && trendLock([...journal.trades], c, p.t);
     $('need').hidden = true;
@@ -213,7 +216,7 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
       account: read('account'), riskPct: read('riskPct'), side: p?.side ?? 'long', mode: 'futures', leverage: leverage || null, entry: p?.entry ?? null, stop: p?.stop ?? null, target: null, noTarget: true,
       fees: { entry: taker, stop: taker, target: maker, open: 0 }, minVolume: 10 ** -info.perpLot, lot: info.perpLot,
     };
-    const trade = !p ? null : wrongCurrency ? { errors: ['K-Perps gibt es nur in $. Stell oben auf $ um.'], warnings: [], result: null } : computeTrade(input);
+    const trade = p ? computeTrade(input) : null;
     const problems = [...(trade?.errors ?? []), ...(lock ? [lock] : [])], ok = !!trade && !problems.length, r = trade?.result ?? null;
     $<HTMLElement>('verdict').innerHTML = !trade ? '' : `<section class="card verdict ${ok ? 'ok' : 'locked'}"><h2>${ok ? '✓ Als Übung möglich' : '✕ Noch gesperrt'}</h2>
       ${ok ? '<p>Das ist keine Empfehlung.</p>' : `<ul>${problems.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`}</section>${trade.warnings.map((n) => `<section class="card warn"><b>⚠ ${esc(n)}</b></section>`).join('')}`;
@@ -232,17 +235,21 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     for (const id of FEES) ownFees[feeKey(mode, id)] = $(id).value;
     openFees[coin] = $('feeOpen').value;
     accounts[cur] = $('account').value;
-    writeLocal(KEY, { [ACCOUNT_KEY.eur]: accounts.eur, [ACCOUNT_KEY.usd]: accounts.usd, riskPct: $('riskPct').value, ...ownFees, ...Object.fromEntries(Object.entries(OPEN_KEY).map(([c, k]) => [k, openFees[c as Coin]])), entryOrder, mode, kind, coin });
+    writeLocal(KEY, { [ACCOUNT_KEY.eur]: accounts.eur, [ACCOUNT_KEY.usd]: accounts.usd, riskPct: $('riskPct').value, ...ownFees, ...Object.fromEntries(Object.entries(OPEN_KEY).map(([c, k]) => [k, openFees[c as Coin]])), entryOrder, mode: own, kind, coin: ownCoin ?? coin });
     update();
   };
   root.addEventListener('input', save);
   $('checklist').addEventListener('change', () => { // fertig: Liste zuklappen, damit die Seite kurz bleibt
     if (CHECKS.every((_, i) => $(`check${i}`).checked)) $<HTMLDetailsElement>('checklist').open = false;
   });
-  const setMode = (m: Mode) => {
+  const useMode = (m: Mode) => {
     for (const id of FEES) ownFees[feeKey(mode, id)] = $(id).value;
     mode = m;
     showFees();
+  };
+  const setMode = (m: Mode) => {
+    own = m;
+    useMode(m);
     if (m === 'spot' && side === 'short') { side = 'long'; clearChecks(); }
     save();
     calculatorCoin(coin, m === 'futures');
@@ -258,13 +265,16 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     calculatorCoin(c, mode === 'futures');
     save();
   };
-  for (const c of Object.keys(COINS) as Coin[]) $(`coin-${c}`).onclick = () => setCoin(c);
+  for (const c of Object.keys(COINS) as Coin[]) $(`coin-${c}`).onclick = () => { ownCoin = null; setCoin(c); };
   const setPlan = (on: boolean) => {
     if (on === trendMode) return;
     trendMode = on;
     leverage = 0;
-    if (on && !isTrendCoin(coin)) setCoin('btc');
-    if (on) setMode('futures'); else update();
+    useMode(on ? 'futures' : own);
+    if (on && !isTrendCoin(coin)) { ownCoin = coin; setCoin('btc'); }
+    if (!on && ownCoin) { const c = ownCoin; ownCoin = null; setCoin(c); }
+    calculatorCoin(coin, mode === 'futures');
+    update();
     void refresh();
   };
   $('plan-own').onclick = () => setPlan(false);
@@ -317,8 +327,7 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     scrollTo({ top: 0 });
   };
   $('reset').onclick = clear;
-  calculatorCoin(coin, mode === 'futures');
-  update();
+  setPlan(true);
   /** Übernimmt Kurse aus dem Chart. Short gibt es nur mit Margin. */
   const take = (t: Idea) => {
     setPlan(false);
@@ -330,7 +339,7 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     for (const id of ['entry', 'stop', 'target'] as const) $(id).value = dec(t[id], COINS[t.coin].tick);
     save();
   };
-  const trend = (c: TrendCoin) => { setPlan(true); setCoin(c); };
+  const trend = (c: TrendCoin) => { setPlan(true); ownCoin = null; setCoin(c); };
   return { update, setCoin, take, trend };
 }
 
@@ -345,13 +354,13 @@ function fundingRow(coin: Coin, side: Side, position: number, now: number): stri
 }
 function resultCard(r: TradeResult | null, side: Side, mode: Mode, coin: CoinInfo, cur: Currency, funding: string, noTarget = false): string {
   const money = moneyIn(cur);
-  if (!r) return `<section class="card"><h2>3. Ergebnis</h2><div class="big">${DASH}</div><p>Sobald alle Zahlen stimmen, siehst du hier die Berechnung.</p></section>`;
+  if (!r) return `<section class="card"><h2>${noTarget ? '' : '3. '}Ergebnis</h2><div class="big">${DASH}</div><p>Sobald alle Zahlen stimmen, siehst du hier die Berechnung.</p></section>`;
   const spot = mode === 'spot', perp = mode === 'futures';
   const liq = r.leverage === 1 && !perp ? 'keine' : r.liquidation === null ? 'praktisch keine' : `ca. ${money(r.liquidation, coin.digits)}`;
   const leverageHelp = r.leverage !== r.recommended ? `Von dir gewählt. Empfohlen: ${r.recommended === 1 && !perp ? 'kein Hebel' : `${r.recommended}x`}`
     : r.leverage === 1 ? (perp ? 'Mehr brauchst du für diesen Trade nicht' : 'Kein Hebel nötig, ein normaler Kauf reicht')
     : side === 'short' && r.leverage === 2 ? 'Kleinster Hebel, den Kraken für Short anbietet' : 'Kleinster Hebel, bei dem höchstens das halbe Konto gebunden ist';
-  return `<section class="card"><h2>3. Ergebnis</h2>
+  return `<section class="card"><h2>${noTarget ? '' : '3. '}Ergebnis</h2>
   ${row(spot ? 'Du kaufst für' : 'Positionsgröße', money(r.position), `${dec(r.volume, perp ? coin.perpLot : 8)} ${coin.symbol}${r.capped ? '. Begrenzt auf dein halbes Konto' : ''}`)}
   ${row('Verlust am Stop', money(r.riskEur), `Davon ${money(r.feesAtStop)} Gebühren`)}
   ${noTarget ? '' : `${row(r.profitAtTarget >= 0 ? 'Gewinn am Ziel' : 'Ergebnis am Ziel', money(r.profitAtTarget), 'Gebühren sind schon abgezogen')}

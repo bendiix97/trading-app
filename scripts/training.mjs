@@ -1,4 +1,4 @@
-// Holt Krakens offizielles Futures-Archiv für das Training: 15-Minuten-Kerzen (BTC, ETH, SOL) und Tageskerzen vieler K-Perps.
+// Holt Krakens offizielles Futures-Archiv für die Übungen zur Trendfolge: Tageskerzen vieler K-Perps.
 // Einmalig von Hand: NODE_USE_ENV_PROXY=1 node scripts/training.mjs   Ergebnis: public/training/, liegt im Repo.
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 const API = 'https://futures.kraken.com/', DAY = 86400, PF = 1648080000; // 24.03.2022: ab hier die heutigen Kontrakte
@@ -44,15 +44,7 @@ await rm(dir, { recursive: true, force: true });
 await mkdir(dir, { recursive: true });
 const { instruments } = await json('derivatives/api/v3/instruments');
 const old = instruments.filter((x) => x.symbol.startsWith('PF_') && !x.tradfi && x.platformsPermitted?.includes('europa') && x.openingDate < '2022-10-01');
-const index = { day: {}, trend: {} };
-// Ein Stück: 2 Tage Vorlauf und 30 Tage zum Spielen
-await pool([['btc', 'PF_XBTUSD', 0], ['eth', 'PF_ETHUSD', 1], ['sol', 'PF_SOLUSD', 2]], async ([coin, symbol, digits]) => {
-  let n = 0;
-  const runs = await load(symbol, '15m', 900, PF, NOW);
-  for (const run of runs) for (let i = 0; i + 96 * 12 <= run.length; i += 96 * 30) await save(`day-${coin}-${n++}`, pack(run.slice(i, i + 96 * 32), digits));
-  index.day[coin] = n;
-  console.log(coin, runs.map((r) => r.length), n);
-});
+const index = { trend: {} };
 // Tageskerzen für die Trendfolge-Übungen: jeder Coin eine Datei. Bitcoin, Ethereum und Solana kommen aus data/trend.json (scripts/tageskerzen.mjs).
 const jobs = old.filter((x) => !['PF_XBTUSD', 'PF_ETHUSD', 'PF_SOLUSD'].includes(x.symbol)).map((x) => [x.symbol.slice(3, -3), x.symbol, PF, NOW]);
 await pool(jobs, async ([name, symbol, begin, stop]) => {
