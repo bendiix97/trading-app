@@ -54,6 +54,11 @@ Zweiter Rückblick mit K-Perp-Gebühren und allen Regeln (4 Std. / 1 Std., April
 
 Ohne Nachziehen des Stops (Pro, sofort): 749 Trades, 32,7 %, −0,02 ± 0,05. Long +0,04 ± 0,06, Short −0,11 ± 0,05. Kein belegter Vorteil.
 
+Dritter Rückblick: nur Long mit Trend im Tageschart, K-Perps Pro (sofort) mit Funding. 16 vorher festgelegte Varianten (Filter: keiner, Kurs über EMA 50, über EMA 200, EMA 20 über 50; Einstieg 4 Std./1 Std. oder Tag/4 Std.; Stop fest oder bei +1R auf Einstieg). Entwickelt mit September 2020 bis 25.12.2024, geprüft mit den zwei Jahren danach. Die Prüfjahre waren für die Grundregeln schon aus den früheren Rückblicken bekannt.
+- Einstieg 1 Std.: alle 8 Varianten etwa null, in beiden Zeiträumen.
+- Einstieg 4 Std.: alle 8 beim Entwickeln im Plus (+0,33 bis +0,51 R), beim Prüfen −0,18 bis +0,07 R.
+- Beste Variante beim Entwickeln (4 Std., Kurs über EMA 200, fester Stop): 79 Trades, 50,6 %, +0,51 ± 0,17 R. Beim Prüfen: 18 Trades, 33,3 %, −0,01 ± 0,34 R. Nicht bestätigt, aber auch zu wenige Trades für ein klares Nein. Das meiste Plus stammt aus 2020 und 2021.
+
 Trendregeln im Tageschart (nur Long, Spot-Market-Gebühren; Kurs über EMA 50/100/200, EMA 20 über 50, EMA 50 über 200, Ausbruch 20/10 und 55/20): Bei Bitcoin und Ethereum teils besser als Halten und meist kleinere Rückgänge, aber immer noch 40–80 %. In der zweiten Hälfte bei Solana alle im Minus. Kein belegter Vorteil. Ändern sich die Regeln, Rückblick neu rechnen und die Karte in `src/signalsView.ts` anpassen.
 
 ## Datenquellen
