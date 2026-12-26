@@ -42,13 +42,13 @@ export function liquidationPrice(
     : (p.leverage * (p.account + cost)) / (p.volume * (level + p.leverage));
 }
 
-const effectiveFees = (i: TradeInput): Fees => (i.mode === 'spot' ? { ...i.fees, open: 0 } : i.fees);
+export const effectiveFees = (i: TradeInput): Fees => (i.mode === 'spot' ? { ...i.fees, open: 0 } : i.fees);
 const feesBad = (f: Fees) => Object.values(f).some((v) => v === null || v < 0 || v > 5);
-const pct = (f: number | null) => f! / 100;
+export const pct = (f: number | null) => f! / 100;
 const ratio = (n: number) => `1 : ${(Math.floor(n * 100 + EPS) / 100).toFixed(2).replace('.', ',')}`;
 
 /** Kosten beim Einstieg und Verlust am Stop, je BTC und mit Gebühren. */
-function perCoin(entry: number, stop: number, f: Fees): { openFee: number; loss: number } {
+export function perCoin(entry: number, stop: number, f: Fees): { openFee: number; loss: number } {
   const openFee = entry * (pct(f.entry) + pct(f.open));
   return { openFee, loss: Math.abs(entry - stop) + openFee + stop * pct(f.stop) };
 }

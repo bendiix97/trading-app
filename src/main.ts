@@ -1,5 +1,6 @@
 import './style.css';
 import { mountCalculator } from './calculator';
+import { mountJournal } from './journalView';
 import { renderMarket } from './market';
 import { moreHtml, rulesHtml, soon } from './more';
 import { onChange, refresh } from './store';
@@ -8,10 +9,10 @@ const TITLES: Record<string, string> = { markt: 'Markt', signale: 'Signale', rec
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
 const view = (id: string) => document.getElementById(id)!;
 view('v-signale').innerHTML = soon('Signale', 4, 'Hier prüft die App später dein Regelwerk am echten Chart.');
-view('v-journal').innerHTML = soon('Journal', 2, 'Hier hältst du bald deine Trades fest und siehst deine Statistik in R.');
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
-const updateCalculator = mountCalculator(view('v-rechner'));
+const showJournal = mountJournal(view('v-journal'));
+const updateCalculator = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
 const button = view('refresh') as HTMLButtonElement;
 function paint(): void {
@@ -29,6 +30,8 @@ function route(): void {
   document.querySelectorAll('nav a').forEach((a) => {
     if (a.getAttribute('href') === `#${tab}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  if (id === 'journal') showJournal();
+  if (id === 'rechner') updateCalculator();
   scrollTo(0, 0);
 }
 const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); } };

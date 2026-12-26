@@ -1,5 +1,5 @@
-:root{color-scheme:dark light;--bg:#0d1017;--card:#181d28;--line:#2a3140;--text:#f4f6fa;--dim:#a3adbf;--up:#2bd693;--down:#ff6b74;--warn:#ffc34d;--accent:#6f8cff;--field:#0d1017}
-@media(prefers-color-scheme:light){:root{--bg:#f3f5f9;--card:#fff;--line:#d9dfe9;--text:#10141d;--dim:#566076;--up:#07794f;--down:#c3202c;--warn:#8a5700;--accent:#3452d9;--field:#f3f5f9}}
+:root{color-scheme:dark light;--bg:#0d1017;--card:#181d28;--line:#2a3140;--text:#f4f6fa;--dim:#a3adbf;--up:#2bd693;--down:#ff6b74;--warn:#ffc34d;--accent:#6f8cff;--on-accent:#0d1017;--field:#0d1017}
+@media(prefers-color-scheme:light){:root{--bg:#f3f5f9;--card:#fff;--line:#d9dfe9;--text:#10141d;--dim:#566076;--up:#07794f;--down:#c3202c;--warn:#8a5700;--accent:#3452d9;--on-accent:#fff;--field:#f3f5f9}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
@@ -79,3 +79,21 @@ details[open]>summary::after{content:'⌃'}
 .five button{padding:10px 0}
 .need{background:var(--field);border-radius:12px;padding:10px 12px;font-size:15px}
 .need b{color:var(--text)}
+.switch [aria-pressed=true],.kind [aria-pressed=true]{color:var(--accent)}
+.switch.three{grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.three button{padding:8px 4px;font-size:15px}
+.kind{margin-bottom:12px}
+.button.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.button.main.danger{background:none;border-color:var(--down);color:var(--down)}
+.button:disabled,.button.main:disabled{background:none;border-color:var(--line);color:var(--dim)}
+.spacer{flex:1}
+h2 strong{font-size:20px;font-variant-numeric:tabular-nums}
+h3{margin:20px 0 10px;font-size:18px}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-weight:600;margin:8px 0}
+.levels small{display:block;font-weight:400}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.close{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+p.up{color:var(--up)}p.down{color:var(--down)}
+.filebutton{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;min-height:48px;font-weight:600}
+.filebutton input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}

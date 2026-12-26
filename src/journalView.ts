@@ -1,0 +1,190 @@
+import { parseNumber } from './calc';
+import { age, DASH, dec, esc, eur } from './format';
+import { berlinDay, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
+import { journal } from './journalStore';
+
+const sign = (n: number) => (n > 0.004 ? '+' : n < -0.004 ? '−' : '');
+export const inR = (n: number) => `${sign(n)}${dec(Math.abs(n))}R`;
+const cls = (n: number) => (n > 0.004 ? 'up' : n < -0.004 ? 'down' : '');
+const day = (d: string) => d.split('-').reverse().join('.');
+
+interface Draft { id: string; how: 'stop' | 'target' | 'own' | null; price: string; date: string; rulesKept: boolean | null; feeling: string }
+let kind: Kind = 'uebung';
+let draft: Draft | null = null;
+let message = '';
+
+const draftPrice = (t: Trade, d: Draft) => (d.how === 'stop' ? t.stop : d.how === 'target' ? t.target : parseNumber(d.price));
+const orderOf = (d: Draft): Exit['order'] => (d.how === 'target' ? 'limit' : 'market');
+function draftProblem(t: Trade, d: Draft): string {
+  const p = draftPrice(t, d);
+  if (!d.how) return 'Wähle, wie der Trade geendet hat.';
+  if (p === null || p <= 0) return 'Trag den Ausstiegskurs ein.';
+  if (p > t.entry * 2 || p < t.entry / 2) return 'Der Ausstiegskurs ist sehr weit vom Einstieg weg. Bitte prüfen.';
+  if (!isDay(d.date) || d.date < t.date || d.date > berlinDay(Date.now())) return `Das Datum muss zwischen ${day(t.date)} und heute liegen.`;
+  if (!t.ruleBreak && d.rulesKept === null) return 'Sag ehrlich: Hast du alle Regeln eingehalten?';
+  return '';
+}
+
+export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
+  const pressed = (on: boolean) => `aria-pressed="${on}"`;
+  const stat = (name: string, value: string, help: string, c = '') => `<div class="row"><div><b>${name}</b><small>${help}</small></div><strong class="${c}">${value}</strong></div>`;
+
+  function form(t: Trade, d: Draft): string {
+    const how = (id: Draft['how'], label: string) => `<button type="button" data-how="${id}" ${pressed(d.how === id)}>${label}</button>`;
+    return `<div class="close" data-id="${t.id}"><b>Wie ist der Trade ausgegangen?</b>
+      <div class="switch three">${how('stop', 'Stop erreicht')}${how('target', 'Ziel erreicht')}${how('own', 'Anderer Kurs')}</div>
+      ${d.how === 'own' ? `<label class="field"><span>Ausstiegskurs</span><div class="input"><input id="exit-price" inputmode="decimal" autocomplete="off" value="${esc(d.price)}"><i>€</i></div></label>` : ''}
+      <label class="field"><span>Beendet am</span><div class="input"><input id="exit-date" type="date" min="${t.date}" max="${berlinDay(Date.now())}" value="${esc(d.date)}"></div></label>
+      ${t.ruleBreak ? '<p>Zählt als Regelbruch, weil der Trade beim Eintragen gesperrt war.</p>'
+        : `<div class="field"><span>Alle Regeln eingehalten?</span><div class="switch"><button type="button" data-rules="1" ${pressed(d.rulesKept === true)}>Ja</button><button type="button" data-rules="0" ${pressed(d.rulesKept === false)}>Nein</button></div></div>`}
+      <label class="field"><span>Wie hast du dich gefühlt?</span><textarea id="exit-feeling" rows="2" maxlength="300" placeholder="Ein Satz reicht">${esc(d.feeling)}</textarea></label>
+      <p id="exit-preview" class="need"></p>
+      <button type="button" class="button main" data-act="save">Trade abschließen</button>
+      <button type="button" class="button ghost" data-act="cancel">Abbrechen</button></div>`;
+  }
+
+  function tradeCard(t: Trade): string {
+    const res = resultOf(t);
+    const editing = draft?.id === t.id;
+    const tags = [t.side === 'long' ? 'Long ↗' : 'Short ↘', t.mode === 'margin' ? `${t.leverage}x` : 'ohne Hebel'];
+    return `<section class="card" data-trade="${t.id}"><h2>${day(t.date)} · ${tags.join(' · ')}<span class="spacer"></span>${
+      res ? `<strong class="${cls(res.r)}">${inR(res.r)}</strong>` : '<span class="badge">offen</span>'}</h2>
+      <div class="levels"><div><small>Einstieg</small>${eur(t.entry, 0)}</div><div><small>Stop</small>${eur(t.stop, 0)}</div><div><small>Ziel</small>${eur(t.target, 0)}</div></div>
+      ${res ? `<p>${inR(res.r)} (${sign(res.eur)}${eur(Math.abs(res.eur))}), Ausstieg ${eur(t.exit!.price)} am ${day(t.exit!.date)}</p>
+        <p class="${keptRules(t) ? 'up' : 'down'}">${keptRules(t) ? '✓ Regeln eingehalten' : '✕ Regel gebrochen'}</p>${t.exit!.feeling ? `<p>Gefühl: ${esc(t.exit!.feeling)}</p>` : ''}`
+        : t.ruleBreak ? '<p class="down">✕ War beim Eintragen gesperrt</p>' : ''}
+      ${t.reason ? `<p>Grund: ${esc(t.reason)}</p>` : ''}
+      ${editing ? form(t, draft!) : `<div class="actions"><button type="button" data-act="edit">${res ? 'Bearbeiten' : 'Abschließen'}</button><button type="button" data-act="delete">Löschen</button></div>`}</section>`;
+  }
+
+  function preview(): void {
+    const t = journal.trades.find((x) => x.id === draft?.id);
+    const box = root.querySelector('#exit-preview');
+    if (!t || !draft || !box) return;
+    const p = draftPrice(t, draft);
+    const bad = draftProblem(t, draft);
+    const res = p !== null && p > 0 ? resultAt(t, p, orderOf(draft)) : null;
+    box.textContent = `${res ? `Ergebnis nach Gebühren: ${inR(res.r)} (${sign(res.eur)}${eur(Math.abs(res.eur))}). ` : ''}${bad}`;
+    root.querySelector<HTMLButtonElement>('[data-act=save]')!.disabled = bad !== '';
+  }
+
+  function render(showKind?: Kind): void {
+    if (showKind) { kind = showKind; draft = null; message = ''; }
+    const now = Date.now();
+    const mine = journal.trades.filter((t) => t.kind === kind);
+    const all = stats(mine), kept = stats(mine.filter(keptRules)), goal = monthGoal(mine, journal.goal, berlinDay(now));
+    const newest = (a: Trade, b: Trade) => (b.exit?.date ?? b.date).localeCompare(a.exit?.date ?? a.date) || b.createdAt - a.createdAt;
+    const open = mine.filter((t) => !t.exit).sort(newest), done = mine.filter((t) => t.exit).sort(newest);
+    const width = Math.max(0, Math.min(100, (goal.sum / journal.goal) * 100));
+    root.innerHTML = `
+      <div class="switch kind" role="group" aria-label="Art der Trades"><button type="button" data-kind="uebung" ${pressed(kind === 'uebung')}>Übung</button><button type="button" data-kind="echt" ${pressed(kind === 'echt')}>Echt</button></div>
+      ${journal.problem ? `<section class="card warn"><b>⚠ ${esc(journal.problem)}</b></section>` : ''}
+      ${message ? `<section class="card" role="status"><p>${esc(message)}</p></section>` : ''}
+      ${open.map(tradeCard).join('')}
+      <section class="card"><h2>Ziel für diesen Monat</h2><div class="big ${cls(goal.sum)}">${inR(goal.sum)} <span>von +${dec(journal.goal, 1, 0)}R</span></div>
+        <progress max="100" value="${width}"></progress>
+        <p>${goal.reached ? '✓ Ziel erreicht, ohne Regelbruch.' : goal.breaks ? `${goal.breaks === 1 ? '1 Regelbruch' : `${goal.breaks} Regelbrüche`} in diesem Monat. Das Ziel gilt nur ohne Regelbruch.` : 'Bisher kein Regelbruch in diesem Monat.'}</p>
+        <label class="field"><span>Mein Ziel im Monat</span><div class="input"><input id="goal" inputmode="decimal" autocomplete="off" value="${dec(journal.goal, 1, 0)}"><i>R</i></div></label></section>
+      <section class="card"><h2>Statistik (${kind === 'uebung' ? 'Übung' : 'Echt'})</h2>${all.count ? `
+        ${stat('Abgeschlossene Trades', String(all.count), `${all.wins} Gewinner`)}
+        ${stat('Trefferquote', `${dec(all.hitRate! * 100, 0)} %`, 'So viele deiner Trades waren im Plus')}
+        ${stat('Summe', inR(all.sum), 'Alle Ergebnisse zusammen, nach Gebühren', cls(all.sum))}
+        ${stat('Erwartung pro Trade', inR(all.expectancy!), 'So viel bringt dir ein Trade im Schnitt', cls(all.expectancy!))}
+        ${stat('Längste Verlustserie', String(all.losingStreak), 'So viele Verluste gab es höchstens hintereinander')}
+        ${stat('Nur mit Regeln', kept.count ? inR(kept.sum) : DASH, `${kept.count} Trades, bei denen du alle Regeln eingehalten hast`, cls(kept.sum))}
+        ${all.count < 30 ? '<p class="fine">Unter 30 Trades sagen diese Zahlen noch wenig aus. Glück und Pech spielen da eine große Rolle.</p>' : ''}`
+        : `<div class="big">${DASH}</div><p>Noch keine abgeschlossenen Trades. Prüf einen Trade im Rechner und tippe dort auf „Ins Journal übernehmen“.</p><a class="button ghost" href="#rechner">Zum Rechner</a>`}
+        <details><summary>Was heißt „R“?</summary><p>1R ist der Betrag, den du am Stop verlierst, mit Gebühren. Stop erreicht heißt −1R. Gewinnst du doppelt so viel, sind das +2R. So kannst du Trades vergleichen, egal wie groß dein Konto ist.</p></details></section>
+      ${done.length ? `<h3>Abgeschlossen</h3>${done.map(tradeCard).join('')}` : ''}
+      <section class="card"><h2>Sicherung</h2><p>Dein Journal liegt nur auf diesem Gerät. Löschst du die App, ist es ohne Sicherung weg. In der Datei stehen Übung und Echt zusammen.</p>
+        <p><b>Letzte Sicherung: ${journal.lastBackup ? age(journal.lastBackup, now) : 'noch nie'}</b></p>
+        <button type="button" class="button ghost" data-act="export" ${journal.trades.length ? '' : 'disabled'}>Als Datei sichern</button>
+        <label class="button ghost filebutton">Sicherung laden<input type="file" id="import" accept=".json,application/json"></label>
+        <small>Beim Laden kommen Trades dazu. Gelöscht wird nichts.</small></section>`;
+    preview();
+  }
+
+  async function backup(): Promise<void> {
+    const file = new File([toFile(journal.goal, [...journal.trades])], `trade-journal-${berlinDay(Date.now())}.json`, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); } catch (e) {
+        message = (e as Error).name === 'AbortError' ? 'Sicherung abgebrochen.' : 'Die Sicherung hat nicht geklappt. Versuch es noch einmal.';
+        return render();
+      }
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    }
+    journal.markBackup();
+    message = 'Sicherung erstellt. Prüf bitte, ob die Datei dort liegt, wo du sie haben willst.';
+    render();
+  }
+
+  async function restore(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 5_000_000) throw new Error('Die Datei ist zu groß für eine Sicherung.');
+      const m = journal.load(fromFile(await file.text()));
+      message = m ? `Geladen: ${m.added} neue und ${m.updated} aktualisierte Trades.` : '';
+    } catch (e) { message = (e as Error).message; }
+    draft = null;
+    render();
+    scrollTo(0, 0);
+  }
+
+  root.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button');
+    if (!b) return;
+    const { act, how, rules, kind: k } = b.dataset;
+    const t = journal.trades.find((x) => x.id === b.closest<HTMLElement>('[data-trade]')?.dataset.trade);
+    if (act === 'export') return void backup();
+    message = '';
+    if (k) return render(k as Kind);
+    if (!t) return;
+    if (act === 'edit') {
+      const x = t.exit;
+      draft = {
+        id: t.id, how: !x ? null : x.price === t.stop && x.order === 'market' ? 'stop' : x.order === 'limit' ? 'target' : 'own',
+        price: x ? dec(x.price, 2, 0) : '', date: x?.date ?? berlinDay(Date.now()), rulesKept: x?.rulesKept ?? null, feeling: x?.feeling ?? '',
+      };
+    } else if (act === 'cancel') draft = null;
+    else if (act === 'delete') {
+      if (!confirm('Diesen Trade wirklich löschen? Das lässt sich nicht rückgängig machen.')) return;
+      journal.remove(t.id);
+      draft = null;
+    } else if (draft && how) draft.how = how as Draft['how'];
+    else if (draft && rules) draft.rulesKept = rules === '1';
+    else if (draft && act === 'save') {
+      if (draftProblem(t, draft)) return;
+      const ok = journal.put({
+        ...t, updatedAt: Date.now(),
+        exit: { price: draftPrice(t, draft)!, order: orderOf(draft), date: draft.date, at: t.exit?.at ?? Date.now(), rulesKept: !t.ruleBreak && draft.rulesKept === true, feeling: draft.feeling.trim() },
+      });
+      if (ok) draft = null;
+    }
+    render();
+  });
+  root.addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (!draft) return;
+    if (el.id === 'exit-price') draft.price = el.value;
+    if (el.id === 'exit-date') draft.date = el.value;
+    if (el.id === 'exit-feeling') draft.feeling = el.value;
+    preview();
+  });
+  root.addEventListener('change', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (el.id === 'import') void restore(el);
+    if (el.id === 'goal') {
+      const g = parseNumber(el.value);
+      if (g !== null && g >= 0.1 && g <= 100) journal.setGoal(g);
+      else message = 'Das Monatsziel muss zwischen 0,1 und 100 R liegen.';
+      render();
+    }
+  });
+  return render;
+}

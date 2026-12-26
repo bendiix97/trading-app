@@ -1,5 +1,7 @@
-import { checkReason, computeTrade, parseNumber, targetForRule, type TradeInput, type Mode, type Side, type TradeResult } from './calc';
+import { checkReason, computeTrade, effectiveFees, parseNumber, targetForRule, type TradeInput, type Mode, type Side, type TradeResult } from './calc';
 import { age, DASH, dec, esc, eur } from './format';
+import { berlinDay, journalLocks, type Kind, type Trade } from './journal';
+import { journal } from './journalStore';
 import { get, readLocal, refresh, writeLocal } from './store';
 
 const KEY = 'rechner-v2';
@@ -20,7 +22,7 @@ const LEVERAGES = [0, 2, 3, 4, 5]; // 0 = automatisch
 const field = (id: string, label: string, unit: string, help = '') =>
   `<label class="field"><span>${label}</span><div class="input"><input id="${id}" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-describedby="${id}-echo"><i>${unit}</i></div><em id="${id}-echo"></em>${help ? `<small>${help}</small>` : ''}</label>`;
 
-export function mountCalculator(root: HTMLElement): () => void {
+export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void): () => void {
   root.innerHTML = `
   <section class="card"><details id="checklist" open><summary><span>1. Checkliste<small id="check-count"></small></span></summary><div class="checks">${CHECKS.map((c, i) => `<label class="check"><input type="checkbox" id="check${i}"><span id="check${i}-text">${c}</span></label>`).join('')}</div></details>
     <label class="field"><span>Warum dieser Trade?</span><textarea id="reason" rows="2" maxlength="300" placeholder="Was siehst du im Chart?"></textarea><em id="reason-echo"></em></label></section>
@@ -42,12 +44,16 @@ export function mountCalculator(root: HTMLElement): () => void {
       ${field('feeMaker', 'Limit-Order (bei Kraken „Maker“)', '%')}${field('feeTaker', 'Sofort-Order (bei Kraken „Taker“)', '%')}${field('feeOpen', 'Zuschlag für Margin', '%', 'Fällt einmal beim Eröffnen an. Ohne Hebel: 0.')}
       <small>So rechnet die App: Der Stop ist eine Sofort-Order, das Ziel eine Limit-Order.</small></details></section>
   <div id="verdict" aria-live="polite"></div><div id="result"></div>
+  <section class="card"><h2>4. Ins Journal</h2><div class="switch" role="group" aria-label="Art des Trades"><button type="button" id="uebung">Übung</button><button type="button" id="echt">Echt</button></div>
+    <button type="button" class="button main" id="to-journal"></button><p id="journal-note"></p></section>
   <button type="button" class="button ghost" id="reset">Neuer Trade (Eingaben leeren)</button>`;
 
   const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => root.querySelector<T>(`#${id}`)!;
   const saved = readLocal<Record<string, string>>(KEY, {});
   let side: Side = 'long';
   let mode: Mode = saved.mode === 'margin' ? 'margin' : 'spot';
+  let kind: Kind = saved.kind === 'echt' ? 'echt' : 'uebung';
+  let pending: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'> | null = null;
   let leverage = 0; // wird bewusst nicht gespeichert: jeder Trade startet mit „Auto“
   for (const id of SAVED) $(id).value = saved[id] || (id === 'riskPct' ? '1' : KRAKEN_FEES[id] ?? '');
   let entryOrder = saved.entryOrder === 'limit' ? 'limit' : 'market'; // ohne Wahl gilt die teurere Order
@@ -116,17 +122,29 @@ export function mountCalculator(root: HTMLElement): () => void {
     re.textContent = reasonText.trim() ? reason.message : '';
     re.className = reasonText.trim() && !reason.ok ? 'bad' : '';
 
+    problems.push(...journalLocks([...journal.trades], kind, berlinDay(now)));
     const notes = [...trade.warnings];
     if (!info) notes.push('Krakens aktuelle Vorgaben (z. B. Mindestmenge) konnten gerade nicht geprüft werden.');
     const ok = problems.length === 0;
     $<HTMLElement>('verdict').innerHTML = `<section class="card verdict ${ok ? 'ok' : 'locked'}"><h2>${ok ? '✓ Trade erlaubt' : '✕ Noch gesperrt'}</h2>
       ${ok ? `<p>${trade.result && trade.result.leverage > trade.result.recommended ? 'Die festen Regeln sind erfüllt, nur dein Hebel ist höher als empfohlen.' : 'Alle Regeln sind erfüllt.'} Das ist keine Empfehlung, die Entscheidung liegt bei dir.</p>` : `<ul>${problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`}</section>
       ${notes.map((n) => `<section class="card warn"><b>⚠ ${esc(n)}</b></section>`).join('')}`;
+    $('uebung').setAttribute('aria-pressed', String(kind === 'uebung'));
+    $('echt').setAttribute('aria-pressed', String(kind === 'echt'));
+    const r = trade.result, f = effectiveFees(input);
+    pending = !r ? null : {
+      kind, mode, side, date: berlinDay(now), entry: input.entry!, stop: input.stop!, target: input.target!, volume: r.volume, leverage: r.leverage,
+      fees: { entry: f.entry!, stop: f.stop!, target: f.target!, open: f.open! }, reason: reasonText.trim(), ruleBreak: !ok, exit: null,
+    };
+    $<HTMLButtonElement>('to-journal').disabled = !pending;
+    $<HTMLElement>('to-journal').textContent = !pending ? 'Erst den Trade ausfüllen' : ok ? 'Ins Journal übernehmen' : 'Trotz Sperre eintragen';
+    $<HTMLElement>('to-journal').classList.toggle('danger', !!pending && !ok);
+    $<HTMLElement>('journal-note').textContent = pending && !ok ? 'Der Trade zählt dann dauerhaft als Regelbruch.' : 'Die App handelt nicht. Sie schreibt den Trade nur auf.';
     $<HTMLElement>('result').innerHTML = resultCard(trade.result, side, mode);
   }
 
   const save = () => {
-    writeLocal(KEY, { ...Object.fromEntries(SAVED.map((id) => [id, $(id).value])), entryOrder, mode });
+    writeLocal(KEY, { ...Object.fromEntries(SAVED.map((id) => [id, $(id).value])), entryOrder, mode, kind });
     update();
   };
   root.addEventListener('input', save);
@@ -157,13 +175,27 @@ export function mountCalculator(root: HTMLElement): () => void {
     else void refresh();
     update();
   };
-  $('reset').onclick = () => {
+  $('uebung').onclick = () => { kind = 'uebung'; save(); };
+  $('echt').onclick = () => { kind = 'echt'; save(); };
+  $('to-journal').onclick = () => {
+    update(); // Stand genau jetzt, nicht der von vor ein paar Sekunden
+    if (!pending) return;
+    const now = Date.now();
+    if (!journal.put({ ...pending, id: crypto.randomUUID(), createdAt: now, updatedAt: now })) {
+      $<HTMLElement>('journal-note').textContent = journal.problem;
+      return;
+    }
+    clear();
+    onSaved(kind);
+  };
+  const clear = () => {
     clearChecks();
     leverage = 0;
     for (const id of ['entry', 'stop', 'target', 'reason']) $(id).value = '';
     update();
     scrollTo({ top: 0 });
   };
+  $('reset').onclick = clear;
   update();
   return update;
 }
