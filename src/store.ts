@@ -21,7 +21,7 @@ const state = Object.fromEntries(ids.map((id) => [id, { entry: saved[id] ?? null
 let chosen: Currency = readLocal<string>('waehrung', 'eur') === 'usd' ? 'usd' : 'eur';
 export const currency = {
   get value() { return chosen; },
-  set(next: Currency) { chosen = next; writeLocal('waehrung', next); emit(); void refresh(); },
+  set(next: Currency) { chosen = next; liveAt = 0; writeLocal('waehrung', next); emit(); void refresh(); },
 };
 
 let lageOpen = false;
@@ -62,12 +62,29 @@ export function get<K extends SourceId>(id: K, now = Date.now()): View<K> {
   };
 }
 
+let kept = 0;
+function keep(): void {
+  kept = Date.now();
+  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !onDemand(i)).map((i) => [i, state[i].entry])));
+}
+let liveAt = 0;
+/** Kurse aus der Live-Verbindung (livePrices.ts). Solange sie kommen, ruht der normale Abruf. */
+export function putPrices(cur: Currency, data: { btc: number; eth: number }, time: number): void {
+  const s = state[cur === 'usd' ? 'tickerUsd' : 'ticker'];
+  s.entry = { data, time, fetched: time, fromSource: false };
+  s.failed = false;
+  liveAt = time;
+  if (Date.now() - kept > 25_000) keep(); // nicht jede Sekunde speichern
+}
+export const isLive = (now: number) => navigator.onLine && now - liveAt < 5000;
+
 async function load(id: SourceId): Promise<void> {
   const s = state[id];
   s.lastTry = Date.now();
   try {
     const { url, parse } = SOURCES[id];
     const data = parse(await (url.startsWith('wss:') ? fetchFutures(url) : fetchPatiently(url)));
+    if (id.startsWith('ticker') && !id.startsWith('tickerSol') && isLive(Date.now())) { s.loading = false; return; } // inzwischen kam Neueres live
     const own = (data as { time?: number }).time;
     s.entry = { data, time: own ?? Date.now(), fetched: Date.now(), fromSource: own !== undefined };
     s.failed = false;
@@ -76,7 +93,7 @@ async function load(id: SourceId): Promise<void> {
     s.failed = true;
   }
   s.loading = false;
-  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !onDemand(i)).map((i) => [i, state[i].entry])));
+  keep();
   emit();
 }
 

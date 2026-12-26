@@ -112,6 +112,7 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 | Quelle | Daten | Direkt im Browser |
 |---|---|---|
 | api.kraken.com (Ticker, OHLC, max. 720 Kerzen) | Spot-Kurse, Kerzen | ja |
+| wss://ws.kraken.com/v2, Kanal `ticker` | Live-Kurse für „Markt“ (`src/livePrices.ts`), Anzeige höchstens einmal je Sekunde, nur solange „Markt“ sichtbar ist | ja |
 | wss://ws.kraken.com/v2, Kanal `ohlc` | Live-Kerzen für den Chart, Lebenszeichen jede Sekunde | ja |
 | wss://futures.kraken.com/ws/v1, Feed `ticker` | Futures-Kurs, Funding, Open Interest | ja |
 | futures.kraken.com (REST: Kerzen, Instrumente, Liquidationsvolumen) | Futures-Daten; Liquidationen nur als Summe ohne Long/Short | nein (CORS) |

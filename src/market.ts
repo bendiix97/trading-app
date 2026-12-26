@@ -1,7 +1,7 @@
 import { age, bigUsd, clock, DASH, dec, esc, eur, signedPct, usd } from './format';
 import { change24h, last24h, SOURCES, type Candle, type SourceId } from './sources';
 import { lightCard } from './news';
-import { currency, get, type View } from './store';
+import { currency, get, isLive, type View } from './store';
 
 export const badge = (v: View<SourceId>) => (v.status === 'stale' ? '<span class="badge">veraltet</span>' : '');
 /** Quelle und Alter, möglichst kurz. Ältere Werte zeigen zusätzlich die Uhrzeit. */
@@ -24,7 +24,7 @@ function sparkline(list: Candle[], current: number, money: typeof eur): string {
   return `<svg class="spark" viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="Letzte 24 Stunden: Tief ${money(min, 0)}, Hoch ${money(max, 0)}"><path class="area" d="${line}L300 64L0 64Z"/><path class="line" d="${line}"/></svg>`;
 }
 
-function priceCard(name: string, coin: 'btc' | 'eth', now: number): string {
+export function priceCard(name: string, coin: 'btc' | 'eth', now: number): string {
   const dollar = currency.value === 'usd', money = dollar ? usd : eur;
   const v = get(dollar ? 'tickerUsd' : 'ticker', now);
   const c = get(`${coin}Candles${dollar ? 'Usd' : ''}`, now);
@@ -32,10 +32,10 @@ function priceCard(name: string, coin: 'btc' | 'eth', now: number): string {
   // Alter Kurs gegen neue Kerze wäre falsch: immer zum Zeitpunkt des Kurses vergleichen.
   const ch = p !== null && c.data && v.time !== null ? change24h(p, c.data, v.time) : null;
   const cls = ch === null || ch === 0 ? '' : ch > 0 ? 'up' : 'down';
-  return `<section class="card coin ${v.status}"><h2>${name} <span>${coin.toUpperCase()}</span>${badge(v)}</h2>
+  return `<section class="card coin ${v.status}" data-price="${coin}"><h2>${name} <span>${coin.toUpperCase()}</span>${badge(v)}</h2>
     <div class="quote"><div>${big(p === null ? DASH : money(p))}<div class="change ${cls}">${ch === null ? DASH : signedPct(ch)} <span>24 Std.</span></div></div>
     <div class="${cls}">${ch === null || !c.data ? '' : sparkline(last24h(c.data, v.time!), p!, money)}</div></div>
-    <small>${meta('ticker', v, now)}${p !== null && ch === null ? ' · Vergleich mit gestern fehlt' : ''}</small></section>`;
+    <small>${isLive(now) ? 'Kraken · live' : meta('ticker', v, now)}${p !== null && ch === null ? ' · Vergleich mit gestern fehlt' : ''}</small></section>`;
 }
 
 const FNG: Record<string, string> = {

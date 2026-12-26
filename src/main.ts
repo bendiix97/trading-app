@@ -1,13 +1,14 @@
 import './style.css';
 import { mountCalculator } from './calculator';
 import { mountJournal } from './journalView';
-import { renderMarket } from './market';
+import { openPrices } from './livePrices';
+import { priceCard, renderMarket } from './market';
 import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
 import type { Currency } from './coins';
 import { showSchool } from './schoolView';
 import { renderLage } from './lageView';
-import { currency, needTrend, onChange, refresh, showCalculator, showLage } from './store';
+import { currency, needTrend, onChange, putPrices, refresh, showCalculator, showLage } from './store';
 import { settleTrend, trendOpen } from './trendJournal';
 
 const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', lage: 'Lage', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender', schule: 'Chart-Schule' };
@@ -37,7 +38,23 @@ function redraw(root: HTMLElement, html: string): void {
   root.innerHTML = html;
   root.querySelectorAll('details').forEach((d) => { d.open = open.has(name(d)); });
 }
+// „Markt“ live: nur die beiden Kurskarten neu zeichnen, damit Tippen und Aufklappen im Rest nicht gestört wird.
+let live: { cur: Currency; stop: () => void } | null = null;
+function watchPrices(): void {
+  const cur = currency.value, want = !view('v-markt').hidden && document.visibilityState === 'visible';
+  if (live && (!want || live.cur !== cur)) { live.stop(); live = null; }
+  if (want && !live) live = { cur, stop: openPrices(cur, (prices, time) => { if (prices) putPrices(cur, prices, time); paintPrices(); }) };
+}
+const drawn = new Map<string, string>(); // zuletzt gezeichnete Kurskarten
+function paintPrices(): void {
+  for (const [name, coin] of [['Bitcoin', 'btc'], ['Ethereum', 'eth']] as const) {
+    const old = view('v-markt').querySelector(`[data-price=${coin}]`), html = priceCard(name, coin, Date.now());
+    if (old && drawn.get(coin) !== html) { old.outerHTML = html; drawn.set(coin, html); }
+  }
+}
 function paint(): void {
+  drawn.clear();
+  watchPrices();
   paintCurrency();
   if (document.visibilityState === 'hidden') return;
   redraw(view('v-markt'), renderMarket());
@@ -66,6 +83,7 @@ function route(): void {
     view('pill').style.setProperty('--i', String(i));
   });
   void showChart(id === 'chart');
+  watchPrices();
   if (id === 'lage') redraw(view('v-lage'), renderLage());
   showLage(id === 'lage');
   showCalculator(id === 'rechner');
