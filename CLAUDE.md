@@ -21,6 +21,13 @@
 | Extra | Mitteilung bei 6/6 über einen kleinen Dienst bei Cloudflare | gebaut und getestet; noch nicht eingeschaltet: Adresse des Dienstes fehlt in `.env` |
 | 5 | Chart-Schule | offen |
 
+## To-do für später
+- [ ] **Mitteilungen bei 6/6 einschalten** (Dienst ist fertig, Karte in der App bis dahin versteckt). Schritt für Schritt mit dem Nutzer durchgehen:
+  1. Kostenloses Konto auf https://dash.cloudflare.com/sign-up, eigene Domain überspringen, kein bezahlter Tarif.
+  2. „Workers & Pages“, bei „Your subdomain“ auf „Change“: neutraler Name, kein Personenname (die Adresse ist öffentlich).
+  3. „Create application“, „GitHub“, nur dieses Repo freigeben. Name `trade-check`, „Build command“ leer, „Deploy command“ `npx wrangler deploy`, dann „Save and Deploy“.
+  4. Adresse (`….workers.dev`) in `.env` eintragen, veröffentlichen, auf dem iPhone „Test schicken“ prüfen.
+
 ## Datenquellen
 Eine Quelle erst einbauen, wenn „kostenlos“, „offiziell“ und „aus dem Browser erreichbar (CORS)“ geprüft sind.
 
