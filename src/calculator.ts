@@ -34,7 +34,8 @@ const LEVERAGES = [0, 2, 3, 4, 5]; // 0 = automatisch
 const field = (id: string, label: string, unit: string, help = '') =>
   `<label class="field"><span>${label}</span><div class="input"><input id="${id}" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-describedby="${id}-echo"><i>${unit}</i></div><em id="${id}-echo"></em>${help ? `<small>${help}</small>` : ''}</label>`;
 
-export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void): { update: () => void; setCoin: (c: Coin) => void } {
+export interface Idea { coin: Coin; side: Side; entry: number; stop: number; target: number }
+export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void): { update: () => void; setCoin: (c: Coin) => void; take: (t: Idea) => void } {
   root.innerHTML = `
   <div class="switch three coins" role="group" aria-label="Coin wählen">${Object.entries(COINS).map(([id, c]) => `<button type="button" id="coin-${id}">${c.name}</button>`).join('')}</div>
   <section class="card"><details id="checklist" open><summary><span>1. Checkliste<small id="check-count"></small></span></summary><div class="checks">${CHECKS.map((c, i) => `<label class="check"><input type="checkbox" id="check${i}"><span id="check${i}-text">${c}</span></label>`).join('')}</div></details>
@@ -245,7 +246,17 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
   $('reset').onclick = clear;
   calculatorCoin(coin);
   update();
-  return { update, setCoin };
+  /** Übernimmt Kurse aus dem Chart. Short gibt es nur mit Margin. */
+  const take = (t: Idea) => {
+    update(); // erst die Währung angleichen, sonst würde sie die neuen Kurse gleich wieder leeren
+    setCoin(t.coin);
+    empty();
+    if (t.side === 'short') setMode('margin');
+    setSide(t.side);
+    for (const id of ['entry', 'stop', 'target'] as const) $(id).value = dec(t[id], COINS[t.coin].tick);
+    save();
+  };
+  return { update, setCoin, take };
 }
 
 const row = (name: string, value: string, help: string) => `<div class="row"><div><b>${name}</b><small>${help}</small></div><strong>${value}</strong></div>`;

@@ -17,6 +17,7 @@
 | 2 | Journal | fertig, Nutzer hat danach Phase 3 freigegeben |
 | 3 | News & Kalender | fertig, Nutzer hat danach Phase 4 freigegeben |
 | 4 | Signale (erst Teil a, dann Teil b) | Teil a fertig und freigegeben; Teil b gebaut und getestet, Abnahme durch den Nutzer offen |
+| Extra | Tab „Chart“ mit Live-Kurs, Indikatoren, Zeichenwerkzeugen und Long/Short-Werkzeug | gebaut und getestet, Abnahme durch den Nutzer offen |
 | 5 | Chart-Schule | offen |
 
 ## Datenquellen
@@ -27,6 +28,7 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 | Quelle | Daten | Direkt im Browser |
 |---|---|---|
 | api.kraken.com (Ticker, OHLC, max. 720 Kerzen) | Spot-Kurse, Kerzen | ja |
+| wss://ws.kraken.com/v2, Kanal `ohlc` | Live-Kerzen für den Chart, Lebenszeichen jede Sekunde | ja |
 | wss://futures.kraken.com/ws/v1, Feed `ticker` | Futures-Kurs, Funding, Open Interest | ja |
 | futures.kraken.com (REST: Kerzen, Instrumente, Liquidationsvolumen) | Futures-Daten; Liquidationen nur als Summe ohne Long/Short | nein (CORS) |
 | pro-api.coinmarketcap.com/public-api/v1/global-metrics/quotes/latest | Marktkapitalisierung gesamt | ja, ohne Schlüssel |
@@ -63,5 +65,7 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - Signale: `src/signals.ts` Regeln (EMA, ATR, Hochs/Tiefs, Marktphase, 6 Bedingungen), `src/signalsView.ts` Anzeige. Die letzte Kerze von Kraken läuft noch und wird immer weggelassen. Kerzen werden nur bei offenem Tab geladen und nie gespeichert.
 - Indikatoren: `src/indicators.ts`, höchstens eine Stimme je Punkt. Funding und Open Interest kommen über eine kurze WebSocket-Verbindung (`fetchFutures`), Funding ist dort ein Anteil je Stunde. Die Funding-Grenzen sind das 5- und 95-%-Quantil des letzten Jahres, gelegentlich prüfen.
 - Coins der Signale: `src/coins.ts` (Paar, Futures, Nachkommastellen, Funding-Grenzen, Margin-Zuschlag). Geladen wird nur der gewählte Coin. Der Rechner hat eine eigene Coin-Wahl. Währung: `currency` in `src/store.ts`, Paare über `pairOf`. Im Journal fehlen `coin` und `currency` bei alten Trades, das heißt Bitcoin in Euro.
+- Chart: `src/chartTools.ts` reine Regeln und Prüfung des Gespeicherten, `src/chartFeed.ts` Abruf und Live-Verbindung, `src/chartOverlays.ts` eigene Werkzeuge und Indikatoren, `src/chartView.ts` Anzeige. Der Baukasten KLineChart (Apache-2.0, Lizenztexte in `public/lizenzen.txt`) hat eine feste Version, weil `mark` in `chartView.ts` seinen inneren Speicher nutzt. Bei einem Update alle Zeichenwerkzeuge im Browser prüfen. Alles zum Chart wird erst beim Öffnen des Tabs geladen.
+- Beim Zeichnen fängt eine eigene Fläche (`#chart-mask`) die Finger ab, sonst schlucken vorhandene Zeichnungen den Tipp. Zeichnungen sind gesperrt, bis man sie antippt, damit Wischen nur den Chart bewegt.
 - App-Texte: nur, was man beim Benutzen braucht. Keine Begründungen zur Entwicklung.
 - Neue Datenquelle: Adresse auch in der Content-Security-Policy in `index.html` eintragen.

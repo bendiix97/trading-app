@@ -1,0 +1,141 @@
+// Reine Rechen- und Prüfregeln für den Chart. Kein Zugriff auf Anzeige oder Netz.
+import { MIN_CRV, pct, perCoin, type Fees, type Side } from './calc';
+import { COINS, type Coin } from './coins';
+import { ema, type Bar } from './signals';
+
+export type Candle = { timestamp: number; open: number; high: number; low: number; close: number; volume: number }; // Beginn in Millisekunden
+export const toCandle = (b: Bar): Candle => ({ timestamp: b.t * 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
+
+export const FRAMES = { '1m': 1, '5m': 5, '15m': 15, '1h': 60, '4h': 240, '1T': 1440, '1W': 10080 } as const; // Minuten
+export type Frame = keyof typeof FRAMES;
+export const AVERAGES = [9, 20, 50, 100, 200];
+export const INDICATORS = {
+  BOLL: { name: 'Bollinger-Bänder', params: [20, 2], below: false },
+  VOL: { name: 'Volumen', params: [20], below: true },
+  RSI: { name: 'RSI', params: [14], below: true },
+  MACD: { name: 'MACD', params: [12, 26, 9], below: true },
+  STOCH: { name: 'Stochastik', params: [14, 3, 3], below: true },
+  ATR: { name: 'ATR', params: [14], below: true },
+  DMI: { name: 'ADX und DMI', params: [14, 14], below: true },
+  CCI: { name: 'CCI', params: [20], below: true },
+  OBV: { name: 'OBV', params: [30], below: true },
+  WR: { name: 'Williams %R', params: [14], below: true },
+} as const;
+export type IndicatorId = keyof typeof INDICATORS;
+export const MAX_BELOW = 3;
+/** points: wie oft man tippt, 0 heißt mit dem Finger ziehen. */
+export const TOOLS = {
+  long: { name: 'Long', points: 1 }, short: { name: 'Short', points: 1 },
+  segment: { name: 'Trendlinie', points: 2 }, rayLine: { name: 'Strahl', points: 2 }, straightLine: { name: 'Gerade', points: 2 },
+  horizontalStraightLine: { name: 'Waagerechte Linie', points: 1 }, horizontalRayLine: { name: 'Waagerechter Strahl', points: 1 },
+  verticalStraightLine: { name: 'Senkrechte Linie', points: 1 }, parallelStraightLine: { name: 'Kanal', points: 3 },
+  fib: { name: 'Fibonacci', points: 2 }, box: { name: 'Rechteck', points: 2 }, measure: { name: 'Messen', points: 2 },
+  brush: { name: 'Stift', points: 0 }, note: { name: 'Text', points: 1 },
+} as const;
+export type Tool = keyof typeof TOOLS;
+export const isPosition = (t: string): t is Side => t === 'long' || t === 'short';
+
+export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[] }
+const known = <T extends string>(set: object, v: unknown): v is T => typeof v === 'string' && Object.hasOwn(set, v);
+const list = <T>(v: unknown, ok: (x: unknown) => boolean, fallback: T[]): T[] => (Array.isArray(v) ? [...new Set(v.filter(ok))] as T[] : fallback);
+export function readSettings(raw: unknown): Settings {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  let below = 0;
+  return {
+    coin: known<Coin>(COINS, r.coin) ? r.coin : 'btc', frame: known<Frame>(FRAMES, r.frame) ? r.frame : '1h',
+    ema: list(r.ema, (n) => AVERAGES.includes(n as number), [20, 50, 200]), sma: list(r.sma, (n) => AVERAGES.includes(n as number), []),
+    indicators: list<IndicatorId>(r.indicators, (i) => known(INDICATORS, i), ['VOL']).filter((i) => !INDICATORS[i].below || ++below <= MAX_BELOW),
+    hidden: r.hidden === true, favorites: list<Tool>(r.favorites, (t) => known(TOOLS, t), ['long', 'short', 'segment', 'horizontalStraightLine', 'fib']),
+  };
+}
+
+export const COLORS = 5;
+export interface Mark { t: number; v: number }
+export interface Drawing { id: string; tool: Tool; points: Mark[]; color: number; text: string }
+export function isDrawing(x: unknown): x is Drawing {
+  const d = x as Drawing;
+  if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !known(TOOLS, d.tool) || !Array.isArray(d.points) || typeof d.text !== 'string') return false;
+  if (!Number.isInteger(d.color) || d.color < 0 || d.color >= COLORS) return false;
+  const n = isPosition(d.tool) ? 3 : TOOLS[d.tool].points;
+  if (n ? d.points.length !== n : d.points.length < 2) return false;
+  if (!d.points.every((p) => p && Number.isFinite(p.t) && Number.isFinite(p.v))) return false;
+  return !isPosition(d.tool) || sidesOk(d.tool, d.points[0]!.v, d.points[1]!.v, d.points[2]!.v);
+}
+
+/** Liegen Stop und Ziel auf der richtigen Seite des Einstiegs? */
+export const sidesOk = (side: Side, entry: number, stop: number, target: number) => Math.min(entry, stop, target) > 0 && (side === 'long' ? stop < entry && entry < target : target < entry && entry < stop);
+
+export interface Position { stopPct: number; targetPct: number; crv: number; net: number; ok: boolean }
+/** Dieselben Formeln wie im Rechner. Prozente ohne Gebühren, net ist das CRV nach Gebühren. */
+export function position(side: Side, entry: number, stop: number, target: number, fees: Fees): Position | null {
+  if (!sidesOk(side, entry, stop, target) || Object.values(fees).some((f) => f === null)) return null;
+  const { openFee, loss } = perCoin(entry, stop, fees);
+  const net = (Math.abs(target - entry) - openFee - target * pct(fees.target)) / loss;
+  return { stopPct: (stop / entry - 1) * 100, targetPct: (target / entry - 1) * 100, crv: Math.abs(target - entry) / Math.abs(entry - stop), net, ok: net >= MIN_CRV - 1e-6 };
+}
+
+/** Liest eine Live-Nachricht (Kraken WebSocket v2, Kanal „ohlc“). Fremdes oder Unmögliches ergibt eine leere Liste. */
+export function readLive(message: unknown, pair: string, minutes: number): Candle[] {
+  const m = message as { channel?: string; data?: Record<string, unknown>[] };
+  if (m?.channel !== 'ohlc' || !Array.isArray(m.data)) return [];
+  return m.data.flatMap((d) => {
+    if (d?.symbol !== pair || d.interval !== minutes || typeof d.interval_begin !== 'string') return [];
+    const timestamp = Date.parse(`${d.interval_begin.slice(0, 19)}Z`); // Nanosekunden kann nicht jeder Browser lesen
+    const { open, high, low, close, volume } = d as unknown as Candle;
+    const ok = [timestamp, open, high, low, close].every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0) && Number.isFinite(volume) && volume >= 0;
+    if (!ok || timestamp % (minutes * 60_000) || high < Math.max(open, close, low) || low > Math.min(open, close)) return [];
+    return [{ timestamp, open, high, low, close, volume }];
+  });
+}
+/** Welche Kerzen hinten anzufügen sind. null: Dazwischen fehlt etwas, dann neu laden. */
+export function append(last: number | undefined, fresh: Candle[], minutes: number): Candle[] | null {
+  if (last === undefined) return null;
+  const next = fresh.filter((c) => c.timestamp >= last);
+  return next.length && next[0]!.timestamp > last + minutes * 60_000 ? null : next;
+}
+
+// Indikatoren, die der Chart-Baukasten nicht oder anders als üblich rechnet
+export function macd(closes: number[], [fast, slow, signal]: number[]): { dif?: number; dea?: number; macd?: number }[] {
+  const a = ema(closes, fast!), b = ema(closes, slow!), line = closes.map((_, i) => a[i]! - b[i]!), start = slow! - 1;
+  const sig = ema(line.slice(start), signal!);
+  return line.map((dif, i) => {
+    if (i < start) return {};
+    const dea = sig[i - start]!;
+    return Number.isNaN(dea) ? { dif } : { dif, dea, macd: dif - dea };
+  });
+}
+const mean = (xs: (number | undefined)[], i: number, n: number) => {
+  const part = i + 1 < n ? [undefined] : xs.slice(i + 1 - n, i + 1);
+  return part.includes(undefined) ? undefined : (part as number[]).reduce((s, x) => s + x, 0) / n;
+};
+export function stochastic(bars: Candle[], [n, k, d]: number[]): { k?: number; d?: number }[] {
+  const raw = bars.map((b, i) => {
+    if (i + 1 < n!) return undefined;
+    const part = bars.slice(i + 1 - n!, i + 1), high = Math.max(...part.map((x) => x.high)), low = Math.min(...part.map((x) => x.low));
+    return high === low ? 50 : ((b.close - low) / (high - low)) * 100;
+  });
+  const ks = raw.map((_, i) => mean(raw, i, k!));
+  return ks.map((v, i) => ({ k: v, d: mean(ks, i, d!) }));
+}
+export function atrLine(bars: Candle[], [n]: number[]): { atr?: number }[] {
+  let value = 0;
+  return bars.map((b, i) => {
+    if (!i) return {};
+    const c = bars[i - 1]!.close, range = Math.max(b.high, c) - Math.min(b.low, c);
+    value = i <= n! ? value + range / n! : value + (range - value) / n!;
+    return i < n! ? {} : { atr: value };
+  });
+}
+
+/** Der Baukasten liefert Zahlen als Text mit Punkt als Dezimalzeichen und schickt auch das Ergebnis von bigNumber noch einmal hier durch. */
+export function german(v: string | number): string {
+  const text = String(v);
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return text;
+  const [whole, rest] = text.split('.') as [string, string?];
+  return whole.replace(/\B(?=(\d{3})+$)/g, '.') + (rest ? `,${rest}` : '');
+}
+export function bigNumber(v: string | number): string {
+  const n = Number(v), size = Math.abs(n), one = (x: number) => String(Math.round(x * 10) / 10).replace('.', ',');
+  if (!Number.isFinite(n)) return String(v);
+  return size >= 1e6 ? `${one(n / 1e6)} Mio.` : size >= 1e4 ? `${one(n / 1e3)} Tsd.` : String(Math.round(n * 10) / 10);
+}

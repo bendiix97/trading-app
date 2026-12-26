@@ -8,13 +8,13 @@ import type { Coin, Currency } from './coins';
 import { coinSwitch, renderSignals } from './signalsView';
 import { currency, onChange, refresh, showSignals, signalChoice } from './store';
 
-const TITLES: Record<string, string> = { markt: 'Markt', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender' };
+const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender' };
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
 const view = (id: string) => document.getElementById(id)!;
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
 const showJournal = mountJournal(view('v-journal'));
-const { update: updateCalculator, setCoin } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
+const { update: updateCalculator, setCoin, take } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
 declare global { interface Window { theme: { readonly choice: string; set(next: string): void } } } // public/theme.js
 const themeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]')];
@@ -59,28 +59,46 @@ function route(): void {
   for (const key of Object.keys(TITLES)) view(`v-${key}`).hidden = key !== id;
   view('title').textContent = TITLES[id]!;
   button.hidden = id !== 'markt';
-  view('currency').hidden = !['markt', 'signale', 'rechner'].includes(id);
+  view('currency').hidden = !['markt', 'chart', 'signale', 'rechner'].includes(id);
   const tab = id === 'regelwerk' || id === 'news' ? 'mehr' : id;
   document.querySelectorAll('nav a').forEach((a, i) => {
     if (a.getAttribute('href') !== `#${tab}`) return a.removeAttribute('aria-current');
     a.setAttribute('aria-current', 'page');
     view('pill').style.setProperty('--i', String(i));
   });
+  void showChart(id === 'chart');
   if (id === 'signale') redraw(view('signals'), renderSignals());
   showSignals(id === 'signale');
   if (id === 'journal') showJournal();
   if (id === 'rechner') updateCalculator();
   scrollTo(0, 0);
 }
+// Der Chart ist groß und wird erst geladen, wenn man ihn öffnet.
+let chart: Promise<typeof import('./chartView')> | null = null;
+async function showChart(open: boolean): Promise<void> {
+  const root = view('v-chart');
+  if (!open && !chart) return;
+  if (!chart) root.innerHTML = '<p>Chart wird geladen …</p>';
+  try {
+    const m = await (chart ??= import('./chartView').then((c) => { c.mountChart(root, (idea) => { take(idea); location.hash = 'rechner'; }); return c; }));
+    m.setOpen(!root.hidden && document.visibilityState === 'visible');
+  } catch (e) {
+    console.warn('Chart', e);
+    chart = null;
+    root.innerHTML = '<div class="card warn"><b>Der Chart konnte nicht geladen werden.</b><p>Prüf deine Verbindung.</p><button type="button" class="button">Neu laden</button></div>';
+    root.querySelector('button')!.onclick = () => location.reload();
+  }
+}
+document.addEventListener('visibilitychange', () => void showChart(!view('v-chart').hidden));
 // Eine App auf dem Home-Bildschirm lädt beim Zurückkehren nicht neu. Deshalb selbst nach einer neuen Version schauen.
 let lastCheck = 0;
+const mine = [...document.querySelectorAll('script[src*="assets/"],link[href*="assets/"]')].map((e) => (e.getAttribute('src') ?? e.getAttribute('href')!).split('/').at(-1)!);
 async function checkVersion(): Promise<void> {
   if (!import.meta.env.PROD || !navigator.onLine || Date.now() - lastCheck < 60_000) return;
   lastCheck = Date.now();
   try {
     const res = await fetch('./', { cache: 'no-cache' });
     const html = await res.text();
-    const mine = [...document.querySelectorAll('script[src*="assets/"],link[href*="assets/"]')].map((e) => (e.getAttribute('src') ?? e.getAttribute('href')!).split('/').at(-1)!);
     if (res.ok && html.includes('id="v-markt"') && mine.some((f) => !html.includes(f))) view('update').hidden = false;
   } catch { /* offline: beim nächsten Mal */ }
 }

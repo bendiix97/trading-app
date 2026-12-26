@@ -1,0 +1,439 @@
+// Der Chart-Tab. Wird erst beim Öffnen geladen, samt Chart-Baukasten.
+import { init, registerLocale, type Chart, type Overlay, type OverlayCreate, type Period } from 'klinecharts';
+import { effectiveFees, parseNumber, targetForRule, type Side, type TradeInput } from './calc';
+import { savedSettings, type Idea } from './calculator';
+import { openFeed, type FeedState } from './chartFeed';
+import { context, plus, ratio, register, roundTick, type Extra } from './chartOverlays';
+import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, MAX_BELOW, position, readSettings, sidesOk, TOOLS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool } from './chartTools';
+import { COINS, type Coin } from './coins';
+import { age, clock, DASH, dec, esc, moneyIn } from './format';
+import { currency, onChange, readLocal, writeLocal } from './store';
+
+const SETTINGS = 'chart-v1', DRAWINGS = 'zeichnungen-v1';
+const PALETTE = ['#2f8fff', '#f2a900', '#12b886', '#f0525f', '#a26bff'];
+const LINES: Record<number, string> = { 9: '#f0525f', 20: '#2f8fff', 50: '#f2a900', 100: '#12b886', 200: '#a26bff' };
+const PERIODS: Record<Frame, Period> = { '1m': { type: 'minute', span: 1 }, '5m': { type: 'minute', span: 5 }, '15m': { type: 'minute', span: 15 }, '1h': { type: 'hour', span: 1 }, '4h': { type: 'hour', span: 4 }, '1T': { type: 'day', span: 1 }, '1W': { type: 'week', span: 1 } };
+const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICONS: Record<Tool, string> = {
+  long: 'M4 14h16M4 19h16V5H4zM12 11V7M10 9l2-2 2 2', short: 'M4 10h16M4 19h16V5H4zM12 13v4M10 15l2 2 2-2',
+  segment: 'M5 19 19 5M4 20h.01M20 4h.01', rayLine: 'M5 19 21 3M4 20h.01', straightLine: 'M3 21 21 3M9 15h.01M15 9h.01',
+  horizontalStraightLine: 'M2 12h20', horizontalRayLine: 'M5 12h17M4 12h.01', verticalStraightLine: 'M12 2v20', parallelStraightLine: 'M3 15 17 3M7 21 21 9',
+  fib: 'M3 4h18M3 9h18M3 14h18M3 20h18', box: 'M4 6h16v12H4z', measure: 'M3 16 16 3l5 5L8 21zM9 10l2 2M12 7l2 2M6 13l2 2',
+  brush: 'M4 20c3 0 3-4 6-6L19 5l-3-1-7 8c-3 2-4 4-5 8z', note: 'M5 6V4h14v2M12 4v16M9 20h6',
+};
+const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6';
+type Spot = { x: number; y: number }; // Bildpunkte im Kerzenfeld
+const SIGNS = { list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18' };
+const round = (id: string, name: string, d: string, more = '') => `<button type="button" class="round" id="${id}" aria-label="${name}" ${more}>${svg(d)}</button>`;
+
+let shown: ((open: boolean) => void) | null = null;
+export const setOpen = (open: boolean) => shown?.(open);
+
+export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): void {
+  const settings = readSettings(readLocal<unknown>(SETTINGS, null));
+  const store: Record<string, Drawing[]> = {};
+  for (const [key, all] of Object.entries(readLocal<Record<string, unknown>>(DRAWINGS, {}))) if (Array.isArray(all)) store[key] = all.filter(isDrawing);
+  const undo: Record<string, string[]> = {};
+
+  root.innerHTML = `<div class="chart-row"><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.name}">${c.symbol}</button>`).join('')}</div>
+      ${round('chart-indicators', 'Indikatoren wählen', SIGNS.list)}${round('chart-eye', 'Indikatoren zeigen', EYE)}${round('chart-full', 'Großansicht', SIGNS.full)}</div>
+    <div class="chart-row"><div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div>
+    <p class="chart-info"><b id="chart-price"></b><span id="chart-pair"></span><span id="chart-state"></span></p>
+    <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div><div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}</div>
+    <div class="chart-row"><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}<button type="button" id="chart-tools" class="round" aria-label="Alle Werkzeuge">${svg('M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3')}</button></div>
+    <div id="selected" hidden></div><dialog id="sheet"></dialog>`;
+  const $ = <T extends HTMLElement = HTMLElement>(q: string) => root.querySelector<T>(q)!;
+  const canvas = $('#chart-canvas'), panel = $('#selected'), sheet = $<HTMLDialogElement>('#sheet'), hint = $('#chart-hint');
+
+  register();
+  registerLocale('de-DE', { time: 'Zeit: ', open: 'O: ', high: 'H: ', low: 'T: ', close: 'S: ', volume: 'Vol: ', change: 'Änderung: ', turnover: 'Umsatz: ', second: 's', minute: 'm', hour: 'h', day: 'T', week: 'W', month: 'M', year: 'J' });
+  const chart: Chart = init(canvas, {
+    locale: 'de-DE', timezone: 'Europe/Berlin', thousandsSeparator: { sign: '.', format: german }, decimalFold: { format: String }, hotkey: { enabled: false },
+    formatter: {
+      formatBigNumber: bigNumber,
+      formatDate: ({ dateTimeFormat, timestamp, template }) => {
+        const p = Object.fromEntries(dateTimeFormat.formatToParts(timestamp).map((x) => [x.type, x.value])) as Record<string, string>;
+        return { 'YYYY': p.year!, 'YYYY-MM': `${p.month}.${p.year}`, 'MM-DD': `${p.day}.${p.month}.`, 'HH:mm': `${p.hour}:${p.minute}` }[template] ?? `${p.day}.${p.month}.${p.year}${template.includes('HH') ? ` ${p.hour}:${p.minute}` : ''}`;
+      },
+    },
+  })!;
+
+  let bars: Candle[] = [], push: ((c: Candle) => void) | null = null;
+  chart.setDataLoader({ getBars: ({ type, callback }) => callback(type === 'init' ? [...bars] : [], false), subscribeBar: ({ callback }) => { push = callback; }, unsubscribeBar: () => { push = null; } });
+  chart.setOffsetRightDistance(48);
+
+  let open = false, stop: (() => void) | null = null, key = '', state: FeedState = { live: false, failed: false, time: null };
+  let drawing: { tool: Tool; points: Spot[] } | null = null, selected: Overlay<Extra> | null = null;
+  const keep = () => writeLocal(SETTINGS, settings);
+  const press = (q: string, on: (b: HTMLElement) => boolean) => root.querySelectorAll<HTMLElement>(q).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
+  const spotKey = () => `${settings.coin}-${currency.value}`;
+
+  // ---- Farben ----
+  function paintTheme(): void {
+    const css = getComputedStyle(document.documentElement), c = (n: string) => css.getPropertyValue(`--${n}`).trim();
+    const [text, dim, up, down, back] = ['text', 'dim', 'up', 'down', 'bg'].map(c) as [string, string, string, string, string];
+    Object.assign(context, { up, down, text, back });
+    const line = `${dim}2b`, font = { family: '-apple-system, system-ui, sans-serif', color: dim, size: 11 };
+    const legend = { ...font, marginLeft: 6, marginTop: 3, marginRight: 4, marginBottom: 0 };
+    const axis = { axisLine: { color: line }, tickLine: { show: false }, tickText: font };
+    const cross = { line: { color: dim }, text: { ...font, color: back, backgroundColor: dim, borderColor: dim } };
+    const colors = [LINES[20]!, LINES[50]!, LINES[9]!, LINES[100]!, LINES[200]!];
+    chart.setStyles({
+      grid: { horizontal: { color: line, style: 'solid' }, vertical: { show: false } },
+      candle: {
+        bar: { upColor: up, downColor: down, noChangeColor: dim, upBorderColor: up, downBorderColor: down, noChangeBorderColor: dim, upWickColor: up, downWickColor: down, noChangeWickColor: dim },
+        priceMark: { high: { show: false }, low: { show: false }, last: { upColor: up, downColor: down, noChangeColor: dim, text: { ...font, size: 12, color: back } } },
+        tooltip: { showRule: 'follow_cross', title: { show: false }, legend: { ...legend, defaultValue: DASH } },
+      },
+      indicator: {
+        lines: colors.map((color) => ({ style: 'solid', smooth: false, size: 1.5, dashedValue: [2, 2], color })), bars: [{ style: 'fill', borderStyle: 'solid', borderSize: 1, borderDashedValue: [2, 2], upColor: `${up}99`, downColor: `${down}99`, noChangeColor: dim }],
+        tooltip: { title: { ...legend, showParams: false }, legend: { ...legend, defaultValue: DASH } },
+      },
+      xAxis: axis, yAxis: axis, separator: { color: line, activeBackgroundColor: line }, crosshair: { horizontal: cross, vertical: cross },
+      overlay: { point: { radius: 6, borderSize: 11, activeRadius: 7, activeBorderSize: 12, color: text }, text: { ...font, size: 12 } },
+    });
+  }
+
+  // ---- Indikatoren ----
+  function applyIndicators(): void {
+    chart.removeIndicator();
+    press('#chart-eye', () => !settings.hidden);
+    if (settings.hidden) return;
+    const lines = (list: number[]) => ({ lines: list.map((n) => ({ style: 'solid' as const, smooth: false, size: 1.5, dashedValue: [2, 2], color: LINES[n]! })) });
+    for (const [name, chosen] of [['EMA', settings.ema], ['MA', settings.sma]] as const) {
+      const list = AVERAGES.filter((n) => chosen.includes(n)), styles = lines(list);
+      if (name === 'MA') styles.lines.forEach((l) => { (l as { style: string }).style = 'dashed'; });
+      if (list.length) chart.createIndicator({ name, paneId: 'candle_pane', shortName: '', calcParams: list, styles }, true);
+    }
+    for (const id of settings.indicators) {
+      const { params, below } = INDICATORS[id];
+      if (!below) { chart.createIndicator({ name: id, paneId: 'candle_pane', shortName: '', calcParams: [...params] }, true); continue; }
+      chart.createIndicator({ name: id, calcParams: [...params], paneId: `pane-${id}`, ...(id === 'VOL' ? {} : { precision: 2 }) }, true);
+    }
+    fitPanes();
+  }
+  /** Die Kerzen behalten immer mehr als die halbe Höhe. */
+  function fitPanes(): void {
+    const below = settings.hidden ? [] : settings.indicators.filter((i) => INDICATORS[i].below);
+    for (const id of below) chart.setPaneOptions({ id: `pane-${id}`, minHeight: 30, height: Math.round(Math.min(90, (canvas.clientHeight * 0.45) / below.length)) });
+  }
+
+  // ---- Zeichnungen ----
+  const styleOf = (color: number) => ({ line: { color: PALETTE[color]!, size: 2 }, point: { color: PALETTE[color]!, borderColor: `${PALETTE[color]}55`, activeColor: PALETTE[color]!, activeBorderColor: `${PALETTE[color]}77` } });
+  const events: Partial<OverlayCreate<Extra>> = {
+    onSelected: ({ overlay }) => select(overlay),
+    onDeselected: ({ overlay }) => { chart.overrideOverlay({ id: overlay.id, lock: true }); if (selected?.id === overlay.id) select(null); },
+    onPressedMoving: () => paintPanel(),
+    onPressedMoveEnd: () => { saveDrawings(); paintPanel(); },
+    onRightClick: (e) => (e as { preventDefault?: () => void }).preventDefault?.(),
+  };
+  const mine = () => chart.getOverlays({ groupId: 'mine' }).filter((o) => o.currentStep === -1) as Overlay<Extra>[];
+  function saveDrawings(remember = true): void {
+    const next: Drawing[] = mine().map((o) => ({ id: o.id, tool: o.name as Tool, color: o.extendData.color, text: o.extendData.text, points: o.points.map((p) => ({ t: p.timestamp!, v: p.value! })) })).filter(isDrawing);
+    const before = JSON.stringify(store[key] ?? []);
+    if (before === JSON.stringify(next)) return;
+    if (remember) undo[key] = [...(undo[key] ?? []), before].slice(-30);
+    store[key] = next;
+    writeLocal(DRAWINGS, store);
+    paintBar();
+  }
+  function showDrawings(): void {
+    select(null);
+    cancel();
+    chart.removeOverlay({ groupId: 'mine' });
+    // Gesperrt, bis man sie antippt: So verschiebt man beim Wischen den Chart und nicht aus Versehen eine Zeichnung.
+    for (const d of store[key] ?? []) chart.createOverlay({ ...events, name: d.tool, id: d.id, groupId: 'mine', lock: true, points: d.points.map((p) => ({ timestamp: p.t, value: p.v })), extendData: { color: d.color, text: d.text }, styles: styleOf(d.color) } as OverlayCreate);
+  }
+  /* Beim Zeichnen liegt eine eigene Fläche über den Kerzen. So landet jeder Tipp bei der neuen Zeichnung
+     und nicht bei einer vorhandenen. Man kann Punkte einzeln antippen oder die Linie in einem Zug ziehen. */
+  const PANE = { paneId: 'candle_pane' };
+  const create = (id: string, tool: Tool, points: object[], more = {}) => chart.createOverlay({ ...events, name: tool, id, groupId: 'mine', lock: true, points, extendData: { color: 0, text: '' }, styles: styleOf(0), ...more } as OverlayCreate);
+  function toPoint({ x, y }: Spot, exact: boolean): { timestamp: number; value: number } {
+    const p = chart.convertFromPixel([{ x, y }], PANE) as [{ timestamp: number; value: number }];
+    const { timestamp, value } = p[0], at = chart.convertToPixel({ timestamp, value }, PANE) as Spot;
+    return { timestamp: exact ? Math.round(timestamp + ((x - at.x) / chart.getBarSpace().bar) * FRAMES[settings.frame] * 60_000) : timestamp, value };
+  }
+  function preview(points: Spot[]): void {
+    chart.removeOverlay({ id: 'draft' });
+    if (drawing && points.length > 1) create('draft', drawing.tool, points.map((p) => toPoint(p, drawing!.tool === 'brush')), { groupId: 'draft' });
+  }
+  function cancel(): void {
+    drawing = null;
+    preview([]);
+    paintBar();
+  }
+  function start(tool: Tool): void {
+    sheet.close();
+    select(null);
+    cancel();
+    if (!bars.length) return;
+    drawing = { tool, points: [] };
+    paintBar();
+  }
+  function finish(): void {
+    const { tool, points } = drawing!, id = crypto.randomUUID();
+    cancel();
+    create(id, tool, isPosition(tool) ? place(points[0]!, tool) : points.map((p) => toPoint(p, tool === 'brush')));
+    saveDrawings();
+    select(mine().find((o) => o.id === id) ?? null);
+  }
+  const mask = $('#chart-mask');
+  let down: Spot | null = null;
+  const spot = (e: PointerEvent): Spot => { const b = mask.getBoundingClientRect(); return { x: Math.min(Math.max(e.clientX - b.left, 0), b.width), y: Math.min(Math.max(e.clientY - b.top, 0), b.height) }; };
+  const far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y) > 12;
+  mask.onpointerdown = (e) => {
+    if (!drawing || !e.isPrimary) return;
+    e.preventDefault();
+    mask.setPointerCapture(e.pointerId);
+    down = spot(e);
+    drawing.points.push(down);
+    preview(drawing.points);
+    paintBar();
+  };
+  mask.onpointermove = (e) => {
+    if (!drawing || !e.isPrimary || (!down && e.pointerType === 'touch')) return;
+    const p = spot(e), { points, tool } = drawing;
+    if (tool === 'brush') { if (down && Math.hypot(p.x - points.at(-1)!.x, p.y - points.at(-1)!.y) > 3) { points.push(p); preview(points); } return; }
+    if (points.length && points.length < TOOLS[tool].points && (!down || far(down, p))) preview([...points, p]);
+  };
+  mask.onpointerup = (e) => {
+    if (!drawing || !down || !e.isPrimary) return;
+    const p = spot(e), { points, tool } = drawing, moved = far(down, p), need = TOOLS[tool].points;
+    down = null;
+    if (tool === 'brush') { if (points.length > 1) finish(); else cancel(); return; }
+    if (moved) { if (need === 1) points[0] = p; else if (points.length < need) points.push(p); }
+    if (points.length >= need) finish(); else paintBar();
+  };
+  mask.onpointercancel = () => { down = null; cancel(); };
+  /** Long/Short: ein Tipp auf den Einstieg, Stop und Ziel stehen erst einmal sichtbar im Verhältnis 1 : 2 daneben. */
+  function place(at: Spot, side: Side): object[] {
+    const main = chart.getSize('candle_pane', 'main')!, dir = side === 'long' ? 1 : -1;
+    const left = Math.max(0, Math.min(at.x, main.width - 172)), a = toPoint({ x: left, y: at.y }, false), b = toPoint({ x: left + 165, y: at.y + dir * main.height / 9 }, false);
+    const entry = roundTick(a.value), gap = Math.max(roundTick(Math.abs(b.value - entry)), 10 ** -context.tick);
+    return [{ timestamp: a.timestamp, value: entry }, { timestamp: b.timestamp, value: roundTick(entry - dir * gap) }, { timestamp: b.timestamp, value: roundTick(entry + dir * 2 * gap) }];
+  }
+
+  // ---- Auswahl: Feld unten ----
+  const prices = (o: Overlay<Extra>) => o.points.map((p) => roundTick(p.value!)) as [number, number, number];
+  /** Zeigt die Ziehpunkte. Der Baukasten kann das von außen nicht, deshalb über seinen inneren Speicher (Version fest in package.json). */
+  function mark(o: Overlay<Extra> | null): void {
+    type Inner = { getChartStore(): { setClickOverlayInfo(info: object, on: () => void, off: () => void): void } };
+    const none = () => {};
+    (chart as unknown as Inner).getChartStore().setClickOverlayInfo({ paneId: 'candle_pane', overlay: o, figureType: o ? 'other' : 'none', figureIndex: -1, figure: null }, none, none);
+  }
+  function select(o: Overlay<Extra> | null): void {
+    if (selected && selected !== o) chart.overrideOverlay({ id: selected.id, lock: true });
+    selected = o;
+    mark(o);
+    panel.hidden = !o;
+    if (!o) { panel.innerHTML = ''; return; }
+    chart.overrideOverlay({ id: o.id, lock: false });
+    const tool = o.name as Tool, input = (id: string, name: string) => `<label>${name}<div class="input"><input id="p-${id}" inputmode="decimal" autocomplete="off"></div></label>`;
+    panel.innerHTML = `<h2>${TOOLS[tool].name}${round('p-bin', 'Löschen', SIGNS.bin)}${round('p-close', 'Schließen', SIGNS.close)}</h2>${isPosition(tool)
+      ? `<div class="three-in">${input('entry', 'Einstieg')}${input('stop', 'Stop')}${input('target', 'Ziel')}</div><p id="p-text" role="status"></p><div class="actions"><button type="button" id="p-rule"></button><button type="button" id="p-check" class="button main">Im Rechner prüfen</button></div>`
+      : `${tool === 'note' ? '<div class="input"><input id="p-note" maxlength="60" placeholder="Text" aria-label="Text"></div>' : ''}${tool === 'measure' ? '' : `<div class="colors" role="group" aria-label="Farbe">${PALETTE.slice(0, COLORS).map((_, i) => `<button type="button" data-color="${i}" aria-label="Farbe ${i + 1}"></button>`).join('')}</div>`}`}`;
+    const p = <T extends HTMLElement = HTMLElement>(id: string) => panel.querySelector<T>(`#p-${id}`)!;
+    p('close').onclick = () => select(null);
+    p('bin').onclick = () => { select(null); chart.removeOverlay({ id: o.id }); saveDrawings(); };
+    if (isPosition(tool)) {
+      for (const id of ['entry', 'stop', 'target']) {
+        p<HTMLInputElement>(id).onchange = () => {
+          const v = ['entry', 'stop', 'target'].map((i) => parseNumber(p<HTMLInputElement>(i).value)) as [number, number, number];
+          if (v.includes(null as never) || !sidesOk(tool, ...v)) { p('text').innerHTML = `<b class="down">${tool === 'long' ? 'Bei Long liegt der Stop unter und das Ziel über dem Einstieg.' : 'Bei Short liegt der Stop über und das Ziel unter dem Einstieg.'}</b>`; return; }
+          move(o, v);
+        };
+      }
+      p('rule').onclick = () => { const t = ruleTarget(o); if (t) move(o, [prices(o)[0], prices(o)[1], t]); };
+      p('check').onclick = () => {
+        const [entry, stopAt, target] = prices(o);
+        document.body.classList.remove('full');
+        onCheck({ coin: settings.coin, side: tool, entry, stop: stopAt, target });
+      };
+    } else {
+      panel.querySelectorAll<HTMLElement>('[data-color]').forEach((b, i) => {
+        b.style.color = PALETTE[i]!;
+        b.onclick = () => { chart.overrideOverlay({ id: o.id, extendData: { ...o.extendData, color: i }, styles: styleOf(i) }); saveDrawings(); paintPanel(); };
+      });
+      const text = panel.querySelector<HTMLInputElement>('#p-note');
+      if (text) {
+        text.value = o.extendData.text;
+        text.oninput = () => chart.overrideOverlay({ id: o.id, extendData: { ...o.extendData, text: text.value.trim() } });
+        text.onchange = () => saveDrawings();
+      }
+    }
+    paintPanel();
+  }
+  function move(o: Overlay<Extra>, v: [number, number, number]): void {
+    chart.overrideOverlay({ id: o.id, points: o.points.map((p, i) => ({ timestamp: p.timestamp, value: roundTick(v[i]!) })) });
+    saveDrawings();
+    paintPanel();
+  }
+  const ruleTarget = (o: Overlay<Extra>) => {
+    const [entry, stopAt] = prices(o), side = o.name as Side;
+    return targetForRule({ side, entry, stop: stopAt, target: null, account: null, riskPct: null, fees: context.fees(side), tick: context.tick });
+  };
+  function paintPanel(): void {
+    const o = selected;
+    if (!o) return;
+    const tool = o.name as Tool;
+    if (!isPosition(tool)) { press('[data-color]', (b) => Number(b.dataset.color) === o.extendData.color); return; }
+    const v = prices(o), money = moneyIn(currency.value), q = position(tool, ...v, context.fees(tool)), t = ruleTarget(o);
+    ['entry', 'stop', 'target'].forEach((id, i) => { const el = panel.querySelector<HTMLInputElement>(`#p-${id}`)!; if (el !== document.activeElement || !panel.contains(document.activeElement)) el.value = dec(v[i]!, context.tick); });
+    panel.querySelector('#p-text')!.innerHTML = q
+      ? `Stop ${plus(q.stopPct)}, Ziel ${plus(q.targetPct)}. CRV ${ratio(q.crv)}, nach Gebühren <b class="${q.ok ? 'up' : 'down'}">${ratio(q.net)}</b>. ${q.ok ? 'Regel 1 : 2 erfüllt.' : 'Regel 1 : 2 nicht erfüllt.'}${tool === 'short' ? ' Short geht nur mit Margin.' : ''}`
+      : 'Die Gebühren im Rechner fehlen oder sind ungültig.';
+    const rule = panel.querySelector<HTMLButtonElement>('#p-rule')!;
+    rule.disabled = !t || t === v[2];
+    rule.textContent = t ? `1 : 2 bei ${money(t, context.tick)}` : '1 : 2 nicht möglich';
+  }
+
+  // ---- Anzeige rundherum ----
+  function paintBar(): void {
+    $('.favs').innerHTML = settings.favorites.map((t) => `<button type="button" class="round" data-tool="${t}" aria-label="${TOOLS[t].name}" aria-pressed="${drawing?.tool === t}">${svg(ICONS[t])}</button>`).join('') || '<p>Noch keine Favoriten</p>';
+    $<HTMLButtonElement>('#chart-undo').disabled = !undo[key]?.length;
+    hint.hidden = mask.hidden = !drawing;
+    if (!drawing) return;
+    const main = chart.getSize('candle_pane', 'main')!, need = TOOLS[drawing.tool].points, n = drawing.points.length;
+    Object.assign(mask.style, { left: `${main.left}px`, top: `${main.top}px`, width: `${main.width}px`, height: `${main.height}px` });
+    mask.innerHTML = '<i></i>'.repeat(n);
+    [...mask.children].forEach((d, i) => Object.assign((d as HTMLElement).style, { left: `${drawing!.points[i]!.x}px`, top: `${drawing!.points[i]!.y}px` }));
+    hint.querySelector('span')!.textContent = isPosition(drawing.tool) ? 'Einstieg antippen' : need === 0 ? 'Mit dem Finger zeichnen' : need === 1 ? 'Stelle antippen' : `Punkt ${n + 1} von ${need} antippen`;
+  }
+  function paintInfo(): void {
+    const last = bars.at(-1), now = Date.now(), el = $('#chart-state');
+    $('#chart-price').textContent = last ? moneyIn(currency.value)(last.close, context.tick) : DASH;
+    $('#chart-pair').textContent = `${COINS[settings.coin].symbol}/${currency.value.toUpperCase()}`;
+    const bad = state.failed && !state.live;
+    el.className = state.live ? 'live' : bad ? 'bad' : '';
+    el.textContent = state.live ? 'Live, Kraken' : bad ? (state.time ? `Veraltet, Stand ${clock(state.time, now)}` : 'Kraken nicht erreichbar') : state.time ? `Kraken, ${age(state.time, now)}` : 'Lädt …';
+  }
+
+  // ---- Laden ----
+  function load(): void {
+    stop?.();
+    const coin = COINS[settings.coin];
+    key = spotKey();
+    bars = [];
+    state = { live: false, failed: false, time: null };
+    Object.assign(context, { tick: coin.tick, sign: currency.value === 'usd' ? '$' : '€' });
+    press('[data-chart-coin]', (b) => b.dataset.chartCoin === settings.coin);
+    press('[data-frame]', (b) => b.dataset.frame === settings.frame);
+    chart.setSymbol({ ticker: coin.symbol, pricePrecision: coin.tick, volumePrecision: 2 });
+    chart.setPeriod(PERIODS[settings.frame]);
+    showDrawings();
+    listen();
+  }
+  /** Holt fehlende Kerzen und hört dann live zu. Die Ansicht bleibt, wie sie ist. */
+  function listen(): void {
+    stop?.();
+    readFees();
+    paintInfo();
+    stop = openFeed({
+      coin: settings.coin, currency: currency.value, minutes: FRAMES[settings.frame], last: () => bars.at(-1)?.timestamp,
+      onAll: (list) => { bars = list; chart.resetData(); chart.scrollToRealTime(); },
+      onNew: (list) => { for (const c of list) { if (c.timestamp === bars.at(-1)?.timestamp) bars[bars.length - 1] = c; else bars.push(c); push?.(c); } paintInfo(); },
+      onState: (s) => { state = s; paintInfo(); },
+    });
+  }
+  function readFees(): void {
+    const { fees, spot } = savedSettings(settings.coin);
+    context.fees = (side) => effectiveFees({ fees, mode: spot && side === 'long' ? 'spot' : 'margin' } as TradeInput);
+  }
+
+  // ---- Blätter ----
+  const pressed = (on: boolean) => `aria-pressed="${on}"`;
+  function indicatorSheet(): void {
+    const below = settings.indicators.filter((i) => INDICATORS[i].below).length;
+    const chips = (kind: 'ema' | 'sma') => `<div class="chips">${AVERAGES.map((n) => `<button type="button" data-${kind}="${n}" ${pressed(settings[kind].includes(n))}>${n}</button>`).join('')}</div>`;
+    sheet.innerHTML = `<h2>Indikatoren${round('sheet-close', 'Schließen', SIGNS.close)}</h2>
+      <h3>EMA</h3>${chips('ema')}<h3>SMA, gestrichelt</h3>${chips('sma')}<h3>Weitere</h3>
+      ${(Object.entries(INDICATORS) as [IndicatorId, (typeof INDICATORS)[IndicatorId]][]).map(([id, x]) => `<label class="check"><input type="checkbox" data-ind="${id}" ${settings.indicators.includes(id) ? 'checked' : ''} ${x.below && below >= MAX_BELOW && !settings.indicators.includes(id) ? 'disabled' : ''}><span>${x.name} <small>${x.params.join(', ')}</small></span></label>`).join('')}
+      <p class="fine">Unter dem Chart ist Platz für ${MAX_BELOW} Indikatoren.</p>`;
+    sheet.onchange = (e) => {
+      const id = (e.target as HTMLElement).dataset.ind as IndicatorId | undefined;
+      if (id) changeIndicators(() => { settings.indicators = toggle(settings.indicators, id); });
+    };
+    sheet.onclick = (e) => {
+      const b = (e.target as Element).closest<HTMLElement>('button');
+      if (e.target === sheet || b?.id === 'sheet-close') return sheet.close();
+      for (const kind of ['ema', 'sma'] as const) if (b?.dataset[kind]) changeIndicators(() => { settings[kind] = toggle(settings[kind], Number(b.dataset[kind])); });
+    };
+  }
+  const toggle = <T>(all: T[], x: T) => (all.includes(x) ? all.filter((y) => y !== x) : [...all, x]);
+  function changeIndicators(change: () => void): void {
+    change();
+    settings.hidden = false;
+    keep();
+    applyIndicators();
+    repaint(indicatorSheet);
+  }
+  /** Blatt neu zeichnen, ohne nach oben zu springen und ohne den Fokus zu verlieren. */
+  function repaint(draw: () => void): void {
+    const top = sheet.scrollTop, a = document.activeElement as HTMLElement | null, [name, value] = Object.entries(a?.dataset ?? {})[0] ?? [];
+    draw();
+    sheet.scrollTop = top;
+    if (name) sheet.querySelector<HTMLElement>(`[data-${name}="${value}"]`)?.focus({ preventScroll: true });
+  }
+  function toolSheet(): void {
+    const row = (t: Tool) => `<div class="tool"><button type="button" data-tool="${t}">${svg(ICONS[t])}${TOOLS[t].name}</button><button type="button" class="star" data-star="${t}" ${pressed(settings.favorites.includes(t))} aria-label="${TOOLS[t].name} als Favorit">${settings.favorites.includes(t) ? '★' : '☆'}</button></div>`;
+    const rest = (Object.keys(TOOLS) as Tool[]).filter((t) => !settings.favorites.includes(t)), n = (store[key] ?? []).length;
+    sheet.innerHTML = `<h2>Werkzeuge${round('sheet-close', 'Schließen', SIGNS.close)}</h2>
+      <h3>Meine Favoriten</h3>${settings.favorites.map(row).join('') || '<p>Tippe auf einen Stern. Favoriten liegen direkt unter dem Chart.</p>'}
+      ${rest.length ? `<h3>Weitere</h3>${rest.map(row).join('')}` : ''}
+      <button type="button" class="button main danger" id="sheet-clear" ${n ? '' : 'disabled'}>Alle Zeichnungen löschen (${esc(COINS[settings.coin].name)}: ${n})</button>`;
+    sheet.onchange = null;
+    sheet.onclick = (e) => {
+      const b = (e.target as Element).closest<HTMLElement>('button');
+      if (e.target === sheet || b?.id === 'sheet-close') return sheet.close();
+      if (b?.dataset.star) {
+        settings.favorites = toggle(settings.favorites, b.dataset.star as Tool);
+        keep();
+        paintBar();
+        repaint(toolSheet);
+      } else if (b?.dataset.tool) start(b.dataset.tool as Tool);
+      else if (b?.id === 'sheet-clear') { // lässt sich mit „Rückgängig“ zurückholen
+        select(null);
+        chart.removeOverlay({ groupId: 'mine' });
+        saveDrawings();
+        sheet.close();
+      }
+    };
+  }
+  const openSheet = (draw: () => void) => { select(null); cancel(); draw(); sheet.showModal(); sheet.scrollTop = 0; };
+
+  $('#chart-indicators').onclick = () => openSheet(indicatorSheet);
+  $('#chart-tools').onclick = () => openSheet(toolSheet);
+  $('#chart-eye').onclick = () => { settings.hidden = !settings.hidden; keep(); applyIndicators(); };
+  $('#chart-full').onclick = () => { press('#chart-full', () => document.body.classList.toggle('full')); };
+  $('#chart-now').onclick = () => chart.scrollToRealTime(200);
+  $('#chart-undo').onclick = () => {
+    const last = undo[key]?.pop();
+    if (last === undefined) return;
+    store[key] = JSON.parse(last) as Drawing[];
+    writeLocal(DRAWINGS, store);
+    showDrawings();
+  };
+  hint.querySelector('button')!.onclick = cancel;
+  $('.favs').onclick = (e) => {
+    const t = (e.target as Element).closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined;
+    if (t) { if (drawing?.tool === t) cancel(); else start(t); }
+  };
+  root.querySelectorAll<HTMLElement>('[data-chart-coin]').forEach((b) => { b.onclick = () => { settings.coin = b.dataset.chartCoin as Coin; keep(); load(); }; });
+  root.querySelectorAll<HTMLElement>('[data-frame]').forEach((b) => { b.onclick = () => { settings.frame = b.dataset.frame as Frame; keep(); load(); }; });
+  chart.subscribeAction('onVisibleRangeChange', () => { $('#chart-now').hidden = !bars.length || chart.getVisibleRange().to >= bars.length; });
+
+  new ResizeObserver(() => { if (!canvas.clientHeight) return; chart.resize(); fitPanes(); }).observe(canvas);
+  new MutationObserver(() => { paintTheme(); applyIndicators(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  onChange(() => { if (open && key !== spotKey()) load(); });
+  paintTheme();
+  applyIndicators();
+
+  shown = (next) => {
+    if (next === open) return;
+    open = next;
+    if (open) { if (key === spotKey() && bars.length) listen(); else load(); return; }
+    stop?.();
+    stop = null;
+    if (root.hidden) { sheet.close(); select(null); cancel(); document.body.classList.remove('full'); press('#chart-full', () => false); }
+  };
+}

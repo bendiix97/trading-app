@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { computeTrade, targetForRule, type Fees, type Side } from '../src/calc';
+import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, type Candle } from '../src/chartTools';
+import { macdGap } from '../src/indicators';
+import { atr } from '../src/signals';
+
+const H = 3_600_000, T = 1_798_290_000_000 - (1_798_290_000_000 % H);
+const c = (i: number, close = 100): Candle => ({ timestamp: T + i * H, open: close, high: close + 1, low: close - 1, close, volume: 1 });
+const wave = Array.from({ length: 300 }, (_, i) => c(i, 100 + Math.sin(i / 7) * 9 + Math.cos(i * 1.7) * 2));
+
+describe('Long/Short-Werkzeug', () => {
+  const fees: Fees = { entry: 0.8, stop: 0.8, target: 0.4, open: 0.02 };
+  it.each<[Side, number, number, number]>([['long', 46000, 45000, 50000], ['short', 46000, 47000, 42000]])('%s rechnet wie der Rechner', (side, entry, stop, target) => {
+    const r = computeTrade({ account: 1e5, riskPct: 0.5, side, entry, stop, target, fees, mode: 'margin' }).result!, p = position(side, entry, stop, target, fees)!;
+    expect(p.crv).toBeCloseTo(r.crv, 9);
+    expect(p.net).toBeCloseTo(r.netCrv, 9);
+  });
+  it('Zahlen von Hand', () => {
+    const p = position('long', 100, 90, 120, { entry: 1, stop: 1, target: 1, open: 0 })!;
+    expect([p.stopPct, p.targetPct, p.crv]).toEqual([expect.closeTo(-10), expect.closeTo(20), 2]);
+    expect(p.net).toBeCloseTo((20 - 1 - 1.2) / (10 + 1 + 0.9), 9);
+    expect(p.ok).toBe(false);
+  });
+  it('genau das Regel-Ziel gilt als erfüllt, ein Schritt davor nicht', () => {
+    for (const side of ['long', 'short'] as const) {
+      const stop = side === 'long' ? 45000 : 47000, t = targetForRule({ side, entry: 46000, stop, target: null, account: null, riskPct: null, fees, tick: 1 })!;
+      expect(position(side, 46000, stop, t, fees)!.ok).toBe(true);
+      expect(position(side, 46000, stop, side === 'long' ? t - 0.2 : t + 0.2, fees)!.ok).toBe(false);
+    }
+  });
+  it('falsche Seite oder fehlende Gebühr ergibt nichts', () => {
+    expect(position('long', 100, 101, 120, fees)).toBeNull();
+    expect(position('short', 100, 90, 80, fees)).toBeNull();
+    expect(position('long', 100, 90, 120, { ...fees, stop: null })).toBeNull();
+  });
+});
+
+describe('Live-Kerzen', () => {
+  const d = { symbol: 'BTC/EUR', open: 46001.1, high: 46210, low: 46000.1, close: 46106.6, volume: 5.6, interval_begin: '2026-12-26T13:00:00.000000000Z', interval: 60 };
+  const m = (x: object) => ({ channel: 'ohlc', type: 'update', data: [{ ...d, ...x }] });
+  it('echte Nachricht', () => expect(readLive(m({}), 'BTC/EUR', 60)).toEqual([{ timestamp: Date.UTC(2026, 11, 26, 13), open: 46001.1, high: 46210, low: 46000.1, close: 46106.6, volume: 5.6 }]));
+  it.each([{ symbol: 'BTC/USD' }, { interval: 5 }, { close: 'abc' }, { close: 0 }, { high: 46000.5 }, { volume: -1 }, { interval_begin: '2026-12-26T13:07:00Z' }, { interval_begin: 'x' }])('verwirft %o', (x) => expect(readLive(m(x), 'BTC/EUR', 60)).toEqual([]));
+  it('verwirft andere Kanäle und Unsinn', () => { for (const x of [null, 'x', { channel: 'heartbeat' }, { channel: 'ohlc' }, { channel: 'ohlc', data: [null] }]) expect(readLive(x, 'BTC/EUR', 60)).toEqual([]); });
+  it('fügt nur hinten an und erkennt Lücken', () => {
+    expect(append(T, [c(-1), c(0), c(1)], 60)!.map((x) => x.timestamp)).toEqual([T, T + H]);
+    expect(append(T, [c(1)], 60)).toHaveLength(1);
+    expect(append(T, [c(2)], 60)).toBeNull();
+    expect(append(undefined, [c(0)], 60)).toBeNull();
+    expect(append(T, [c(-3)], 60)).toEqual([]);
+  });
+});
+
+describe('Indikatoren im Chart', () => {
+  it('MACD und ATR wie in den Signalen', () => {
+    const m = macd(wave.map((b) => b.close), [12, 26, 9]);
+    expect(m.at(-1)!.macd).toBeCloseTo(macdGap(wave.map((b) => b.close)), 9);
+    expect(m[24]).toEqual({});
+    expect(m[25]!.dif).toBeTypeOf('number');
+    expect(m[32]!.dea).toBeUndefined();
+    expect(m[33]!.dea).toBeTypeOf('number');
+    expect(atrLine(wave, [14]).at(-1)!.atr).toBeCloseTo(atr(wave.map((b) => ({ t: 0, o: b.open, h: b.high, l: b.low, c: b.close, v: 0 }))), 9);
+  });
+  it('Stochastik', () => {
+    const bars = [10, 12, 14, 13].map((x, i) => ({ ...c(i), high: x + 1, low: x - 1, close: x }));
+    expect(stochastic(bars, [3, 1, 1])).toEqual([{ k: undefined, d: undefined }, { k: undefined, d: undefined }, { k: expect.closeTo(((14 - 9) / 6) * 100), d: expect.closeTo(((14 - 9) / 6) * 100) }, { k: 50, d: 50 }]);
+    expect(stochastic(wave, [14, 3, 3]).findIndex((x) => x.d !== undefined)).toBe(17);
+    expect(stochastic(wave.slice(0, 5), [14, 3, 3]).every((x) => x.k === undefined)).toBe(true);
+  });
+});
+
+describe('Gespeichertes', () => {
+  it('Einstellungen: Unsinn ergibt den Standard', () => {
+    const start = readSettings(null);
+    expect(start).toMatchObject({ coin: 'btc', frame: '1h', ema: [20, 50, 200], hidden: false });
+    expect(readSettings({ coin: 'doge', frame: '2h', ema: 'x', favorites: 5 })).toEqual(start);
+    expect(readSettings({ coin: 'toString' }).coin).toBe('btc');
+    const r = readSettings({ coin: 'sol', ema: [9, 9, 7], indicators: ['RSI', 'MACD', 'BOLL', 'ATR', 'CCI', 'X'], favorites: ['short', 'short', 'hammer'] });
+    expect(r).toMatchObject({ coin: 'sol', ema: [9], indicators: ['RSI', 'MACD', 'BOLL', 'ATR'], favorites: ['short'] });
+  });
+  it('alles abgewählt bleibt abgewählt', () => expect(readSettings({ ema: [], indicators: [], favorites: [] })).toMatchObject({ ema: [], indicators: [], favorites: [] }));
+  it('Zeichnungen', () => {
+    const p = (...v: number[]) => v.map((x, i) => ({ t: T + i, v: x })), d = { id: 'a', tool: 'segment', points: p(1, 2), color: 0, text: '' };
+    expect(isDrawing(d)).toBe(true);
+    expect(isDrawing({ ...d, tool: 'long', points: p(100, 90, 120) })).toBe(true);
+    expect(isDrawing({ ...d, tool: 'short', points: p(100, 90, 120) })).toBe(false);
+    expect(isDrawing({ ...d, tool: 'brush', points: p(1, 2, 3, 4) })).toBe(true);
+    for (const x of [null, 1, { ...d, points: p(1) }, { ...d, points: [{ t: T, v: null }, { t: T, v: 1 }] }, { ...d, tool: 'x' }, { ...d, color: 9 }, { ...d, text: 3 }]) expect(isDrawing(x)).toBe(false);
+  });
+});
+
+describe('Zahlen im Chart', () => {
+  it.each([['46164.6', '46.164,6'], ['-195.14', '-195,14'], ['1234567', '1.234.567'], ['56.25', '56,25'], ['100', '100'], ['–', '–']])('%s', (a, b) => expect(german(a)).toBe(b));
+  it.each([['180000', '180 Tsd.'], ['64203.9', '64,2 Tsd.'], ['1400', '1.400'], ['253.52', '253,5'], ['-2500000', '-2,5 Mio.'], ['0', '0']])('groß %s', (a, b) => expect(german(bigNumber(a))).toBe(b));
+});

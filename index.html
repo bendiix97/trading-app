@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.kraken.com https://pro-api.coinmarketcap.com wss://futures.kraken.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.kraken.com https://pro-api.coinmarketcap.com wss://futures.kraken.com wss://ws.kraken.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <meta name="robots" content="noindex">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#06141b">
@@ -19,12 +19,13 @@
   <p id="offline" hidden>Du bist offline. Angezeigte Werte sind alt.</p>
   <button id="update" type="button" class="button main" hidden>Neue Version da. Jetzt laden</button>
   <main>
-    <div id="v-markt"></div><div id="v-signale" hidden></div><div id="v-rechner" hidden></div>
+    <div id="v-markt"></div><div id="v-chart" hidden></div><div id="v-signale" hidden></div><div id="v-rechner" hidden></div>
     <div id="v-journal" hidden></div><div id="v-mehr" hidden></div><div id="v-regelwerk" hidden></div><div id="v-news" hidden></div>
   </main>
   <nav aria-label="Hauptmenü">
     <span id="pill" aria-hidden="true"></span>
     <a href="#markt"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Markt</a>
+    <a href="#chart"><svg viewBox="0 0 24 24"><path d="M7 3v4M7 15v5M17 4v4M17 14v6"/><rect x="4" y="7" width="6" height="8" rx="1.5"/><rect x="14" y="8" width="6" height="6" rx="1.5"/></svg>Chart</a>
     <a href="#signale"><svg viewBox="0 0 24 24"><path d="M2 13h4l3-8 5 15 3-7h5"/></svg>Signale</a>
     <a href="#rechner"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 17h.01M12 17h.01M16 17h.01"/></svg>Rechner</a>
     <a href="#journal"><svg viewBox="0 0 24 24"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zM9 8h6M9 12h6"/></svg>Journal</a>

@@ -86,7 +86,7 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - Journal: Übung und Echt getrennt, Übung ist voreingestellt. Ergebnis in R nach Gebühren (Stop = −1R). Gesperrte Trades lassen sich eintragen, zählen aber dauerhaft als Regelbruch. Laufende Margin-Gebühren (Rollover) sind nicht enthalten. Daten nur auf dem Gerät, mit Sicherung als Datei.
 - Design: Glas-Look („Liquid Glass“) mit Nachtmodus. Unter „Mehr“ wählbar: Automatisch, Hell, Nacht. Dazu eine 24-Stunden-Kurslinie aus Kraken-Kerzen; bei Lücken in den Daten fehlt sie.
 - Markt-Übersicht: kompakt, ohne Erklärtext auf den Karten. Quelle und Alter bleiben an jedem Wert. Erklärungen stehen gesammelt unter „Was bedeuten die Werte?“.
-- Markt: Kurse in € oder $ wählbar. Dollar-Kurse kommen aus Krakens eigenen Dollar-Paaren, nichts wird umgerechnet. Rechner und Journal bleiben in Euro.
+- Markt: Kurse in € oder $ wählbar. Dollar-Kurse kommen aus Krakens eigenen Dollar-Paaren, nichts wird umgerechnet.
 - News & Kalender: Termine aus amtlichen Quellen (Fed, EZB, BEA automatisch; BLS von Hand, weil die BLS automatische Abrufe verbietet). Nur Zinsentscheide samt Pressekonferenz, Inflation, Arbeitsmarkt, Wirtschaftswachstum. Kein kostenloser, erlaubter Anbieter für Erwartung, Ergebnis und News mit Einschätzung: dort Strich und Link. Eine Einschätzung gibt die App nicht ab.
 - Ampel: rot von 2 Stunden vor bis 1 Stunde nach einem Termin, bei alten oder fehlenden Daten „Unbekannt“, nie grün. Der Rechner warnt, sperrt aber nicht.
 - Statt Cloudflare holt GitHub Actions alle zwei Stunden die Termine. Kein weiteres Konto nötig.
@@ -98,3 +98,6 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - Texte in der App: keine Erklärungen über die Entwicklung, fehlende Datenquellen oder Entscheidungen beim Bau. Nur, was man beim Benutzen braucht.
 - Rechner und Journal für Bitcoin, Ethereum und Solana. Beim Coin-Wechsel werden Kurse, Grund und Haken geleert. Mindestmenge, Kursschritt und Margin-Zuschlag je Coin. „Nur ein Trade gleichzeitig“ und „2 Verluste am Tag“ gelten über alle Coins zusammen.
 - €/$ gilt für die ganze App (Markt, Signale, Rechner, neue Journal-Einträge) und wählt das echte Handelspaar bei Kraken, z. B. BTC/EUR oder BTC/USD. Nichts wird umgerechnet. Beim Wechsel leert der Rechner die Kurse, der Kontostand ist je Währung gespeichert.
+- Neuer Tab „Chart“ (sechster Tab): Live-Kerzen von Kraken für BTC, ETH, SOL in € oder $, 1 Minute bis 1 Woche, je Ansicht die letzten 720 Kerzen. Fällt die Live-Verbindung aus, wird alle 10 Sekunden abgerufen und das Alter gezeigt.
+- Chart: Indikatoren frei wählbar und mit dem Auge aus- und einblendbar, höchstens 3 unter den Kerzen. Werkzeuge mit Stern als Favoriten, die liegen direkt unter dem Chart. Zeichnungen bleiben auf dem Gerät, getrennt nach Coin und Währung.
+- Long/Short-Werkzeug: Ein Tipp setzt den Einstieg, Stop und Ziel lassen sich ziehen oder eintippen. Zeigt CRV vor und nach Gebühren (Gebühren aus dem Rechner) und die Regel 1:2. Die Startwerte sind nur ein Anfang, keine Empfehlung. „Im Rechner prüfen“ übernimmt alles, bei Short mit Margin.
