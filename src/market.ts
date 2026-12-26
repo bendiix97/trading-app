@@ -1,5 +1,5 @@
 import { age, bigUsd, clock, DASH, dec, esc, eur, signedPct } from './format';
-import { change24h, SOURCES, type SourceId } from './sources';
+import { change24h, last24h, SOURCES, type Candle, type SourceId } from './sources';
 import { get, type View } from './store';
 
 const badge = (v: View<SourceId>) => (v.status === 'stale' ? '<span class="badge">veraltet</span>' : '');
@@ -15,6 +15,17 @@ function card(title: string, id: SourceId, v: View<SourceId>, now: number, value
 const big = (s: string) => `<div class="big">${s}</div>`;
 const NONE = 'Zurzeit liegt kein Wert vor. Die App zeigt lieber nichts als etwas Falsches.';
 
+/** Linie aus echten Kraken-Kursen (5-Minuten-Kerzen), der letzte Punkt ist der angezeigte Kurs. */
+function sparkline(list: Candle[], current: number): string {
+  if (!list.length) return '';
+  const values = [...list.map(([, p]) => p), current];
+  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * 300, 58 - ((v - min) / span) * 52] as const);
+  const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+  return `<svg class="spark" viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="Kursverlauf der letzten 24 Stunden"><path class="area" d="${line}L300 64L0 64Z"/><path class="line" d="${line}"/></svg>
+    <div class="range"><span>Tief ${eur(min, 0)}</span><span>Hoch ${eur(max, 0)}</span></div>`;
+}
+
 function priceCard(title: string, coin: 'btc' | 'eth', now: number): string {
   const v = get('ticker', now);
   const c = get(coin === 'btc' ? 'btcCandles' : 'ethCandles', now);
@@ -22,7 +33,7 @@ function priceCard(title: string, coin: 'btc' | 'eth', now: number): string {
   // Alter Kurs gegen neue Kerze wäre falsch: immer zum Zeitpunkt des Kurses vergleichen.
   const ch = p !== null && c.data && v.time !== null ? change24h(p, c.data, v.time) : null;
   const cls = ch === null || ch === 0 ? '' : ch > 0 ? 'up' : 'down';
-  const value = `${big(p === null ? DASH : eur(p))}<div class="change ${cls}">${ch === null ? DASH : signedPct(ch)} <span>24 Std.</span></div>`;
+  const value = `${big(p === null ? DASH : eur(p))}<div class="change ${cls}">${ch === null ? DASH : signedPct(ch)} <span>24 Std.</span></div>${ch === null || !c.data ? '' : `<div class="${cls}">${sparkline(last24h(c.data, v.time!), p!)}</div>`}`;
   const text = p === null ? NONE
     : ch === null ? 'Der Vergleichskurs von vor 24 Stunden fehlt gerade, deshalb steht dort ein Strich.'
       : `So viel kostet 1 ${coin.toUpperCase()} auf Kraken. Der Prozentwert vergleicht mit dem Kurs vor 24 Stunden.`;
@@ -42,8 +53,8 @@ export function gauge(value: number): string {
   return `<svg class="gauge" viewBox="0 0 200 112" aria-hidden="true"><defs><linearGradient id="g"><stop offset="0" stop-color="#ea3943"/><stop offset=".5" stop-color="#f3d42f"/><stop offset="1" stop-color="#16c784"/></linearGradient></defs><path d="M20 100A80 80 0 0 1 180 100" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" class="knob"/></svg>`;
 }
 
-const link = (title: string, text: string, url: string, name: string) =>
-  `<section class="card missing"><h2>${title}</h2>${big(DASH)}<p>${text} Dafür gibt es keine kostenlose offizielle Datenquelle, deshalb zeigt die App keinen Wert.</p><a class="button ghost" href="${url}" target="_blank" rel="noopener noreferrer">Bei ${name} ansehen ↗</a></section>`;
+const link = (title: string, text: string, url: string) =>
+  `<a class="row" href="${url}" target="_blank" rel="noopener noreferrer"><div><b>${title}</b><small>${text}</small></div><strong>${DASH}</strong></a>`;
 
 export function renderMarket(now = Date.now()): string {
   const g = get('global', now), f = get('fearGreed', now), a = get('altSeason', now);
@@ -63,8 +74,9 @@ export function renderMarket(now = Date.now()): string {
     card('Altcoin-Saison', 'altSeason', a, now,
       alt === null ? big(DASH) : `${big(`${dec(alt, 0)} <span>von 100</span>`)}<progress max="100" value="${alt}"></progress>`,
       alt === null ? NONE : `${alt >= 75 ? 'In den letzten 90 Tagen liefen die meisten großen Altcoins besser als Bitcoin.' : alt <= 25 ? 'In den letzten 90 Tagen lief Bitcoin besser als die meisten großen Altcoins.' : 'Weder Bitcoin noch Altcoins liegen klar vorn.'} Ab 75 spricht man von Altcoin-Saison, bis 25 von Bitcoin-Saison.`),
-    link('Liquidationen (Long/Short)', 'Zeigt, wie viele gehebelte Trades zwangsweise geschlossen wurden.', 'https://www.coinglass.com/pro/futures/Liquidations', 'CoinGlass'),
-    link('ETF-Zuflüsse', 'Zeigt, wie viel Geld in Bitcoin-Fonds hinein- oder herausfließt.', 'https://www.coinglass.com/currencies/BTC/etf', 'CoinGlass'),
-    link('Liquidations-Zonen', 'Zeigt Kursbereiche, in denen viele gehebelte Trades zwangsweise geschlossen würden.', 'https://www.coinglass.com/LiquidationHeatMap/BTC', 'CoinGlass'),
+    `<section class="card missing"><h2>Bei CoinGlass ansehen</h2><p>Für diese Werte gibt es keine kostenlose offizielle Datenquelle. Tippe darauf, um sie auf der Webseite zu sehen.</p>
+    ${link('Liquidationen (Long/Short)', 'Wie viele gehebelte Trades zwangsweise geschlossen wurden', 'https://www.coinglass.com/pro/futures/Liquidations')}
+    ${link('ETF-Zuflüsse', 'Wie viel Geld in Bitcoin-Fonds hinein- oder herausfließt', 'https://www.coinglass.com/currencies/BTC/etf')}
+    ${link('Liquidations-Zonen', 'Kurse, bei denen viele gehebelte Trades geschlossen würden', 'https://www.coinglass.com/LiquidationHeatMap/BTC')}</section>`,
   ].join('');
 }

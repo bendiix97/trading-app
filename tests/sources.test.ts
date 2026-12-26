@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { change24h, fetchJson, fetchPatiently, freshness, isDue, parsers } from '../src/sources';
+import { change24h, last24h, fetchJson, fetchPatiently, freshness, isDue, parsers } from '../src/sources';
 
 const now = Date.UTC(2026, 11, 26, 10, 41);
 const ticker = { error: [], result: { XXBTZEUR: { c: ['45821.6', '1'], o: '46599.9' }, XETHZEUR: { c: ['1464.78', '1'], o: '1484.73' } } };
@@ -33,6 +33,18 @@ describe('change24h', () => {
     expect(change24h(110, [[t - 7200, 100]], now)).toBeNull();
     expect(change24h(110, [[t + 300, 100]], now)).toBeNull();
     expect(change24h(110, [], now)).toBeNull();
+  });
+});
+
+describe('last24h', () => {
+  const end = now / 1000;
+  const day = Array.from({ length: 400 }, (_, i): [number, number] => [end - (399 - i) * 300, 100 + i]);
+  it('nur die letzten 24 Stunden', () => expect(last24h(day, now)).toHaveLength(289));
+  it('Lücke, veraltet oder zu kurz: keine Linie', () => {
+    expect(last24h(day.filter((_, i) => i < 200 || i > 220), now)).toEqual([]);
+    expect(last24h(day, now + 3_600_000)).toEqual([]);
+    expect(last24h(day.slice(-100), now)).toEqual([]);
+    expect(last24h([], now)).toEqual([]);
   });
 });
 

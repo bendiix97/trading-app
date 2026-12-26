@@ -55,6 +55,14 @@ export function change24h(current: number, candles: Candle[], now: number): numb
   return ref ? (current / ref[1] - 1) * 100 : null;
 }
 
+/** Kurse der letzten 24 Stunden vor `now`. Fehlt ein größerer Teil, gibt es keine Linie. */
+export function last24h(candles: Candle[], now: number): Candle[] {
+  const end = now / 1000, start = end - 86400;
+  const list = candles.filter(([t]) => t >= start && t <= end);
+  const gap = list.some(([t], i) => i > 0 && t - list[i - 1]![0] > 1800);
+  return list.length < 2 || gap || list[0]![0] - start > 1800 || end - list.at(-1)![0] > 1800 ? [] : list;
+}
+
 export type Freshness = 'fresh' | 'stale' | 'missing';
 export function freshness(s: { time: number | null; failed: boolean }, maxAge: number, now: number): Freshness {
   if (s.time === null) return 'missing';

@@ -14,6 +14,12 @@ view('v-regelwerk').innerHTML = rulesHtml;
 const showJournal = mountJournal(view('v-journal'));
 const updateCalculator = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
+declare global { interface Window { theme: { readonly choice: string; set(next: string): void } } } // public/theme.js
+const themeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]')];
+const paintTheme = () => themeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeChoice === window.theme.choice)));
+themeButtons.forEach((b) => { b.onclick = () => { window.theme.set(b.dataset.themeChoice!); paintTheme(); }; });
+paintTheme();
+
 const button = view('refresh') as HTMLButtonElement;
 function paint(): void {
   if (document.visibilityState === 'hidden') return;
@@ -27,8 +33,10 @@ function route(): void {
   view('title').textContent = TITLES[id]!;
   button.hidden = id !== 'markt';
   const tab = id === 'regelwerk' ? 'mehr' : id;
-  document.querySelectorAll('nav a').forEach((a) => {
-    if (a.getAttribute('href') === `#${tab}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  document.querySelectorAll('nav a').forEach((a, i) => {
+    if (a.getAttribute('href') !== `#${tab}`) return a.removeAttribute('aria-current');
+    a.setAttribute('aria-current', 'page');
+    view('pill').style.setProperty('--i', String(i));
   });
   if (id === 'journal') showJournal();
   if (id === 'rechner') updateCalculator();

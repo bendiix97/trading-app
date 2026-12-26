@@ -14,7 +14,7 @@
 |---|---|---|
 | 0 | Fragen und Plan | fertig, Entwurf freigegeben |
 | 1 | Grundgerüst mit Leiste, Markt, Rechner, Regelwerk, Hosting | gebaut und getestet; Adresse: https://bendiix97.github.io/trading-app/; auf dem iPhone in Benutzung, Funktion abgenommen |
-| 2 | Journal | offen |
+| 2 | Journal | gebaut und getestet, Abnahme durch den Nutzer offen |
 | 3 | News & Kalender | offen |
 | 4 | Signale (erst Teil a, dann Teil b) | offen |
 | 5 | Chart-Schule | offen |
@@ -50,5 +50,6 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 
 ## Entwickeln
 - `npm test` (Rechenregeln, Parser), `npm run build`, `npm run dev`. Veröffentlicht wird über `.github/workflows/pages.yml` bei jedem Push auf `main`, nur nach bestandenen Tests.
-- `src/calc.ts` Rechenregeln · `src/sources.ts` Quellen und Prüfung der Antworten · `src/store.ts` Laden und Alter · `src/market.ts`, `src/calculator.ts`, `src/more.ts` Anzeige · `public/sw.js` Offline-Start (nur App-Dateien).
+- `src/calc.ts` Rechenregeln · `src/sources.ts` Quellen und Prüfung der Antworten · `src/store.ts` Laden und Alter · `src/market.ts`, `src/calculator.ts`, `src/more.ts` Anzeige · `src/journal.ts` Rechenregeln des Journals · `src/journalStore.ts` Speicher auf dem Gerät · `src/journalView.ts` Anzeige des Journals · `public/theme.js` Hell/Nacht vor dem ersten Bild · `public/sw.js` Offline-Start (nur App-Dateien).
+- Design: Glas-Look, alle Farben oben in `src/style.css`. Unschärfe nur bei Kopfzeile und Leiste. `-webkit-backdrop-filter` immer vor `backdrop-filter` schreiben, sonst wirft der Build eine der beiden weg.
 - Neue Datenquelle: Adresse auch in der Content-Security-Policy in `index.html` eintragen.

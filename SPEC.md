@@ -83,3 +83,5 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - Rechner: Standard ist „Ohne Hebel“ (normaler Kauf, nur Long, Position höchstens halbes Konto). „Mit Margin“ schaltet Short, Hebel, Margin-Zuschlag und Liquidation dazu.
 - „Mit Margin“: Hebel wählbar (Auto, 2x bis 5x). Zu niedrig für die Halbes-Konto-Regel sperrt, höher als empfohlen warnt nur. Jeder neue Trade startet mit „Auto“.
 - Feste Regel: mindestens 1:2 **nach Gebühren**, sonst gesperrt. Der Rechner nennt das nötige Ziel. Gilt später auch für die Prüfung „Platz bis zum letzten Hoch/Tief“ in den Signalen.
+- Journal: Übung und Echt getrennt, Übung ist voreingestellt. Ergebnis in R nach Gebühren (Stop = −1R). Gesperrte Trades lassen sich eintragen, zählen aber dauerhaft als Regelbruch. Laufende Margin-Gebühren (Rollover) sind nicht enthalten. Daten nur auf dem Gerät, mit Sicherung als Datei.
+- Design: Glas-Look („Liquid Glass“) mit Nachtmodus. Unter „Mehr“ wählbar: Automatisch, Hell, Nacht. Dazu eine 24-Stunden-Kurslinie aus Kraken-Kerzen; bei Lücken in den Daten fehlt sie.

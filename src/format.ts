@@ -11,7 +11,7 @@ const df = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2
 export const clock = (t: number, now: number) => `${df.format(t) === df.format(now) ? '' : `${df.format(t)} `}${tf.format(t)} Uhr`;
 export function age(t: number, now: number): string {
   const s = Math.max(0, Math.round((now - t) / 1000));
-  if (s < 60) return 'vor unter 1 Min.';
+  if (s < 60) return 'gerade eben';
   if (s < 3600) return `vor ${Math.floor(s / 60)} Min.`;
   if (s < 172800) return `vor ${Math.floor(s / 3600)} Std.`;
   return `vor ${Math.floor(s / 86400)} Tagen`;

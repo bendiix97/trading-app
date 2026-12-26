@@ -23,6 +23,7 @@ export const soon = (title: string, phase: number, text: string) =>
   `<section class="card soon"><h2>${title}</h2><p>${text}</p><span class="badge">Kommt in Phase ${phase}</span></section>`;
 
 export const moreHtml = `
+  <section class="card"><h2>Darstellung</h2><div class="switch three" id="theme" role="group" aria-label="Darstellung"><button type="button" data-theme-choice="auto">Automatisch</button><button type="button" data-theme-choice="light">Hell</button><button type="button" data-theme-choice="dark">Nacht</button></div><small>Automatisch richtet sich nach deinem iPhone.</small></section>
   <a class="card nav" href="#regelwerk"><h2>Regelwerk</h2><p>Deine Regeln zum Nachlesen</p><span aria-hidden="true">›</span></a>
   ${soon('News & Kalender', 3, 'Wirtschaftstermine, Ampel für dein Handelsfenster und Bitcoin-News.')}
   ${soon('Chart-Schule', 5, 'Lektionen und Übungen mit echten Kraken-Kerzen.')}

@@ -39,6 +39,7 @@ export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
         : `<div class="field"><span>Alle Regeln eingehalten?</span><div class="switch"><button type="button" data-rules="1" ${pressed(d.rulesKept === true)}>Ja</button><button type="button" data-rules="0" ${pressed(d.rulesKept === false)}>Nein</button></div></div>`}
       <label class="field"><span>Wie hast du dich gefühlt?</span><textarea id="exit-feeling" rows="2" maxlength="300" placeholder="Ein Satz reicht">${esc(d.feeling)}</textarea></label>
       <p id="exit-preview" class="need"></p>
+      ${t.mode === 'margin' ? '<small>Nicht enthalten: Krakens laufende Margin-Gebühr alle 4 Stunden.</small>' : ''}
       <button type="button" class="button main" data-act="save">Trade abschließen</button>
       <button type="button" class="button ghost" data-act="cancel">Abbrechen</button></div>`;
   }
