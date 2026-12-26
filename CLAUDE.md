@@ -17,9 +17,9 @@
 | 2 | Journal | fertig, Nutzer hat danach Phase 3 freigegeben |
 | 3 | News & Kalender | fertig, Nutzer hat danach Phase 4 freigegeben |
 | 4 | Signale (erst Teil a, dann Teil b) | Teil a fertig und freigegeben; Teil b gebaut und getestet, Abnahme durch den Nutzer offen |
-| Extra | Tab „Chart“ mit Live-Kurs, Indikatoren, Zeichenwerkzeugen und Long/Short-Werkzeug | gebaut und getestet, Abnahme durch den Nutzer offen |
+| Extra | Tab „Chart“ mit Live-Kurs, Indikatoren, Zeichenwerkzeugen und Long/Short-Werkzeug | fertig, Nutzer hat danach Phase 5 freigegeben |
 | Extra | Mitteilung bei 6/6 über einen kleinen Dienst bei Cloudflare | gebaut und getestet; noch nicht eingeschaltet: Adresse des Dienstes fehlt in `.env` |
-| 5 | Chart-Schule | offen |
+| 5 | Chart-Schule | gebaut und getestet, Abnahme durch den Nutzer offen |
 
 ## To-do für später
 - [ ] **Mitteilungen bei 6/6 einschalten** (Dienst ist fertig, Karte in der App bis dahin versteckt). Schritt für Schritt mit dem Nutzer durchgehen:
@@ -78,5 +78,6 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - Mitteilungen: `worker/` ist der Dienst (Cloudflare Worker mit einem Durable Object), `src/bell.ts` die Karte im Signale-Tab, `public/sw.js` zeigt die Mitteilung. Der Dienst nutzt die Regeln aus `src/signals.ts` und prüft alle 5 Minuten. Er speichert nur Push-Adresse, Coins, Währung, Gebührensätze und wann er was gemeldet hat. Den VAPID-Schlüssel erzeugt er beim ersten Start selbst, er steht nirgends im Repo.
   - Einschalten: In Cloudflare das Repo als Worker `trade-check` verbinden (Name muss zu `wrangler.jsonc` passen, Build-Befehl leer, Deploy-Befehl `npx wrangler deploy`). Dann die Adresse ohne Schrägstrich am Ende als `VITE_PUSH_URL` in `.env` eintragen. Sie landet auch in der Content-Security-Policy. Die Adresse ist öffentlich, die Subdomain darf also keinen Namen enthalten.
   - Prüfen ohne Konto: `npx wrangler deploy --dry-run`.
+- Chart-Schule: `src/lessons.ts` Lektionen (gezeichnete Schemas), `src/practice.ts` Übungen aus echten Kerzen (Lösung kommt immer aus `src/signals.ts`), `src/schoolChart.ts` Kerzenbilder als SVG, `src/schoolView.ts` Anzeige. Die Kerzen kommen aus Krakens offiziellem Futures-Archiv (`futures.kraken.com/api/charts/v1`, ohne Schlüssel, kein CORS): einmal mit `scripts/kerzen.mjs` geholt, fest in `public/kerzen/`, gelesen von `src/archive.ts`. Preise in Dollar, Übungen rechnen mit den Futures-Gebühren. Gezeigte Stellen merkt sich das Gerät (`schule-gesehen-v1`). Ändert sich das Regelwerk, auch die Lektionen anpassen.
 - App-Texte: nur, was man beim Benutzen braucht. Keine Begründungen zur Entwicklung.
 - Neue Datenquelle: Adresse auch in der Content-Security-Policy in `index.html` eintragen.

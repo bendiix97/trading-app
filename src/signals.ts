@@ -166,7 +166,8 @@ export function checkSetup(h4: Bar[], h1: Bar[], fees: Fees, news: boolean | nul
 
     const lastSwing = swings(h1, 2).filter((x) => x.high !== long).at(-1);
     const since = h1.slice(lastSwing ? Math.min(lastSwing.i, from) : from);
-    stop = phase === 'range' ? (long ? range!.bottom - 0.25 * info.atr : range!.top + 0.25 * info.atr)
+    // Ist der Kurs gerade kurz über den Rand hinaus gelaufen, gehört der Stop auch hinter diese Spitze.
+    stop = phase === 'range' ? (long ? Math.min(range!.bottom, ...since.map((b) => b.l)) - 0.25 * info.atr : Math.max(range!.top, ...since.map((b) => b.h)) + 0.25 * info.atr)
       : long ? Math.min(...since.map((b) => b.l)) - 0.1 * atrH : Math.max(...since.map((b) => b.h)) + 0.1 * atrH;
     need = targetForRule({ account: 1, riskPct: 1, side, entry: last.c, stop, target: null, fees, mode: long ? 'spot' : 'margin', tick });
     const wall = phase === 'range' ? (long ? range!.top : range!.bottom) : long ? info.lastHigh : info.lastLow;

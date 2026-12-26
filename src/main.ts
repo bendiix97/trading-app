@@ -7,10 +7,11 @@ import { renderMarket } from './market';
 import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
 import { COINS, type Coin, type Currency } from './coins';
+import { showSchool } from './schoolView';
 import { coinSwitch, renderSignals } from './signalsView';
 import { currency, onChange, refresh, showSignals, signalChoice } from './store';
 
-const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender' };
+const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender', schule: 'Chart-Schule' };
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
 const view = (id: string) => document.getElementById(id)!;
 view('v-mehr').innerHTML = moreHtml;
@@ -65,12 +66,13 @@ function route(): void {
     if (Object.hasOwn(COINS, wanted)) { signalChoice.set(wanted as Coin); paintCoin(); }
     history.replaceState(null, '', '#signale');
   }
-  const id = Object.hasOwn(TITLES, location.hash.slice(1)) ? location.hash.slice(1) : 'markt';
+  const lesson = /^#schule-([\w-]+)$/.exec(location.hash)?.[1];
+  const id = lesson ? 'schule' : Object.hasOwn(TITLES, location.hash.slice(1)) ? location.hash.slice(1) : 'markt';
   for (const key of Object.keys(TITLES)) view(`v-${key}`).hidden = key !== id;
   view('title').textContent = TITLES[id]!;
   button.hidden = id !== 'markt';
   view('currency').hidden = !['markt', 'chart', 'signale', 'rechner'].includes(id);
-  const tab = id === 'regelwerk' || id === 'news' ? 'mehr' : id;
+  const tab = ['regelwerk', 'news', 'schule'].includes(id) ? 'mehr' : id;
   document.querySelectorAll('nav a').forEach((a, i) => {
     if (a.getAttribute('href') !== `#${tab}`) return a.removeAttribute('aria-current');
     a.setAttribute('aria-current', 'page');
@@ -80,6 +82,7 @@ function route(): void {
   if (id === 'signale') redraw(view('signals'), renderSignals());
   showSignals(id === 'signale');
   if (id === 'signale') refreshBell();
+  if (id === 'schule') showSchool(view('v-schule'), lesson ?? '');
   if (id === 'journal') showJournal();
   if (id === 'rechner') updateCalculator();
   scrollTo(0, 0);

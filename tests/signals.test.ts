@@ -93,6 +93,15 @@ describe('Regelwerk', () => {
     expect(state(s, 'room')).toBe('unknown');
   });
 });
+it('Range: Stop liegt auch hinter einer frischen Spitze außerhalb des Randes', () => {
+  const g = marketPhase(range4).range!, h1 = bars(path(g.bottom + 900, [[-800, 150], [60, 3]])), low = g.bottom - 300;
+  const calm = checkSetup(range4, h1, none, true, money), spiky = checkSetup(range4, h1.map((b, i) => (i === h1.length - 3 ? { ...b, l: low } : b)), none, true, money);
+  expect(calm.side).toBe('long');
+  expect(calm.stop!).toBeLessThan(g.bottom);
+  expect(calm.stop!).toBeGreaterThan(low);
+  expect(spiky.stop!).toBeLessThan(low);
+});
+
 describe('Warnungen', () => {
   const calm = bars(path(50_000, [[100, 150]]));
   it('ruhig: keine', () => expect(moves(calm, calm.at(-1)!.c, money)).toEqual({ tooLate: null, strong: null }));
