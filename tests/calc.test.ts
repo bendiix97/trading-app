@@ -83,6 +83,29 @@ describe('computeTrade', () => {
     ['unter Mindestmenge', { account: 1, minVolume: 0.00006 }, 'Mindestmenge'],
     ['Konto 0', { account: 0 }, 'Kontostand'],
   ])('sperrt: %s', (_n, over, word) => expect(trade(over).errors.join()).toContain(word));
+  describe('Hebel selbst gewählt', () => {
+    it('ändert Margin und Liquidation, aber nicht Position, Risiko und Gewinn', () => {
+      const auto = trade({ fees: noFees }).result!, own = trade({ fees: noFees, leverage: 4 }).result!;
+      expect(own).toMatchObject({ leverage: 4, recommended: 2, position: auto.position, riskEur: auto.riskEur, profitAtTarget: auto.profitAtTarget });
+      expect(own.margin).toBeCloseTo(auto.margin / 2, 6);
+      expect(own.liquidation).not.toBeNull();
+    });
+    it('höher als empfohlen: Warnung, keine Sperre', () => {
+      const t = trade({ fees: noFees, leverage: 4 });
+      expect(t.errors).toEqual([]);
+      expect(t.warnings.join()).toContain('2x');
+      expect(trade({ fees: noFees, leverage: 2 }).warnings).toEqual([]);
+    });
+    it('zu niedrig: gesperrt, Berechnung bleibt sichtbar', () => {
+      const t = trade({ fees: noFees, stop: 49800, leverage: 2 });
+      expect(t.errors.join()).toContain('halbe Konto');
+      expect(t.result!.leverage).toBe(2);
+    });
+    it('über 5x, krumm oder unter 2x gesperrt', () => {
+      for (const leverage of [6, 10, 1, 0, 2.5]) expect(trade({ leverage }).errors.join()).toContain('Hebel');
+    });
+    it('gilt nicht ohne Hebel', () => expect(trade({ mode: 'spot', leverage: 5 }).result!.leverage).toBe(1));
+  });
   describe('ohne Hebel (spot)', () => {
     const spot = (over: Partial<TradeInput> = {}) => trade({ mode: 'spot', ...over });
     it('enger Stop: Position höchstens halbes Konto, Risiko entsprechend kleiner', () => {

@@ -6,11 +6,12 @@ export interface TradeInput {
   account: number | null; riskPct: number | null; side: Side;
   entry: number | null; stop: number | null; target: number | null;
   fees: Fees; minVolume?: number | null; mode?: Mode;
+  leverage?: number | null; // selbst gewählt, sonst automatisch
 }
 export interface TradeResult {
   volume: number; position: number; riskEur: number; feesAtStop: number; profitAtTarget: number;
   crv: number; netCrv: number; hitRate: number | null;
-  leverage: number; margin: number; liquidation: number | null;
+  leverage: number; recommended: number; margin: number; liquidation: number | null;
   capped: boolean; // Position auf das halbe Konto begrenzt
 }
 export interface TradeCheck { errors: string[]; warnings: string[]; result: TradeResult | null }
@@ -48,6 +49,8 @@ export function computeTrade(i: TradeInput): TradeCheck {
   need(i.entry, 'Einstieg'); need(i.stop, 'Stop'); need(i.target, 'Ziel');
   if (i.riskPct !== null && i.riskPct > 1) errors.push('Risiko über 1 % ist nach deinem Regelwerk nicht erlaubt.');
   const spot = i.mode === 'spot';
+  const chosen = spot ? null : i.leverage ?? null;
+  if (chosen !== null && ![2, 3, 4, 5].includes(chosen)) errors.push('Erlaubt ist nur ein Hebel von 2x bis 5x.');
   if (spot && i.side === 'short') errors.push('Short geht nur mit Margin.');
   const fees = spot ? { ...i.fees, open: 0 } : i.fees;
   if (Object.values(fees).some((f) => f === null || f < 0 || f > 5)) {
@@ -85,11 +88,16 @@ export function computeTrade(i: TradeInput): TradeCheck {
   }
 
   const position = volume * E;
-  let leverage = long ? 1 : 2; // Kraken bietet Short erst ab 2x an
-  while (leverage <= MAX_LEVERAGE && position / leverage > K / 2 + EPS) leverage++;
-  if (leverage > MAX_LEVERAGE) {
+  let recommended = long ? 1 : 2; // Kraken bietet Short erst ab 2x an
+  while (recommended <= MAX_LEVERAGE && position / recommended > K / 2 + EPS) recommended++;
+  if (recommended > MAX_LEVERAGE) {
     errors.push('Kein erlaubter Hebel passt: Selbst mit 5x wäre mehr als das halbe Konto als Margin gebunden. Der Stop ist zu eng für dieses Risiko.');
     return { errors, warnings, result: null };
+  }
+  const leverage = chosen ?? recommended;
+  if (leverage < recommended) errors.push(`Mit ${leverage}x wäre mehr als das halbe Konto als Margin gebunden. Nötig sind mindestens ${recommended}x.`);
+  if (leverage > recommended) {
+    warnings.push(`Dein Hebel ist höher als nötig. Für diesen Trade ${recommended === 1 ? 'brauchst du gar keinen Hebel' : `reichen ${recommended}x`}, mehr Gewinn bringt er hier nicht.`);
   }
   const liq = leverage === 1 ? null : liquidationPrice({ side: i.side, account: K, entry: E, volume, leverage });
   const liquidation = liq !== null && liq > 0 ? liq : null;
@@ -106,7 +114,7 @@ export function computeTrade(i: TradeInput): TradeCheck {
     result: {
       volume, position, capped, riskEur: spot ? volume * lossPer : maxRisk, feesAtStop: volume * (lossPer - stopDist), profitAtTarget: volume * winPer,
       crv, netCrv, hitRate: winPer > 0 ? lossPer / (lossPer + winPer) : null,
-      leverage, margin: position / leverage, liquidation,
+      leverage, recommended, margin: position / leverage, liquidation,
     },
   };
 }

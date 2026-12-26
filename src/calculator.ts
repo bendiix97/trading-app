@@ -16,6 +16,7 @@ const checksFor = (side: Side) => [
   'Ich denke nicht „zu spät“.',
 ];
 const CHECKS = checksFor('long');
+const LEVERAGES = [0, 2, 3, 4, 5]; // 0 = automatisch
 const field = (id: string, label: string, unit: string, help = '') =>
   `<label class="field"><span>${label}</span><div class="input"><input id="${id}" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-describedby="${id}-echo"><i>${unit}</i></div><em id="${id}-echo"></em>${help ? `<small>${help}</small>` : ''}</label>`;
 
@@ -26,6 +27,8 @@ export function mountCalculator(root: HTMLElement): () => void {
   <section class="card"><h2>2. Dein Trade (BTC/EUR)</h2>
     <div class="switch" role="group" aria-label="Hebel"><button type="button" id="spot">Ohne Hebel</button><button type="button" id="margin">Mit Margin</button></div>
     <div class="switch" id="sides" role="group" aria-label="Richtung"><button type="button" id="long">Long ↗</button><button type="button" id="short">Short ↘</button></div>
+    <div class="field" id="lev"><span>Hebel</span><div class="switch five" role="group" aria-label="Hebel wählen">${LEVERAGES.map((l) => `<button type="button" id="lev${l}">${l ? `${l}x` : 'Auto'}</button>`).join('')}</div>
+    <small>Auto nimmt den kleinsten passenden Hebel. Ein höherer Hebel ändert nicht deine Positionsgröße, er bindet nur weniger von deinem Konto.</small></div>
     <div class="grid">${field('account', 'Kontostand', '€')}${field('riskPct', 'Risiko (höchstens 1)', '%')}</div>
     ${field('entry', 'Einstieg', '€')}<button type="button" class="button ghost" id="take"></button>
     <div class="grid">${field('stop', 'Stop', '€')}${field('target', 'Ziel', '€')}</div>
@@ -44,6 +47,7 @@ export function mountCalculator(root: HTMLElement): () => void {
   const saved = readLocal<Record<string, string>>(KEY, {});
   let side: Side = 'long';
   let mode: Mode = saved.mode === 'margin' ? 'margin' : 'spot';
+  let leverage = 0; // wird bewusst nicht gespeichert: jeder Trade startet mit „Auto“
   for (const id of SAVED) $(id).value = saved[id] || (id === 'riskPct' ? '1' : KRAKEN_FEES[id] ?? '');
   let entryOrder = saved.entryOrder === 'limit' ? 'limit' : 'market'; // ohne Wahl gilt die teurere Order
 
@@ -68,6 +72,8 @@ export function mountCalculator(root: HTMLElement): () => void {
     $('spot').setAttribute('aria-pressed', String(spot));
     $('margin').setAttribute('aria-pressed', String(!spot));
     $('sides').hidden = spot;
+    $('lev').hidden = spot;
+    for (const l of LEVERAGES) $(`lev${l}`).setAttribute('aria-pressed', String(l === leverage));
     $('feeOpen').closest<HTMLElement>('.field')!.hidden = spot;
     checksFor(side).forEach((c, i) => { $<HTMLElement>(`check${i}-text`).textContent = c; });
     $('long').setAttribute('aria-pressed', String(side === 'long'));
@@ -87,7 +93,7 @@ export function mountCalculator(root: HTMLElement): () => void {
     $<HTMLElement>('fee-line').textContent = maker === null || taker === null || (!spot && open === null)
       ? 'Unvollständig, bitte prüfen' : `${isDefault ? 'Pauschal laut Kraken: ' : 'Eigene Sätze: '}Limit ${dec(maker, 4, 0)} % · Sofort ${dec(taker, 4, 0)} %${spot ? '' : ` · Margin ${dec(open!, 4, 0)} %`}`;
     const trade = computeTrade({
-      account: read('account'), riskPct: read('riskPct'), side, mode, entry: read('entry'), stop: read('stop'), target: read('target'),
+      account: read('account'), riskPct: read('riskPct'), side, mode, leverage: leverage || null, entry: read('entry'), stop: read('stop'), target: read('target'),
       fees: { entry: entryOrder === 'limit' ? maker : taker, stop: taker, target: maker, open },
       minVolume: info?.minVolume ?? null,
     });
@@ -107,7 +113,7 @@ export function mountCalculator(root: HTMLElement): () => void {
     if (!info) notes.push('Krakens aktuelle Vorgaben (z. B. Mindestmenge) konnten gerade nicht geprüft werden.');
     const ok = problems.length === 0;
     $<HTMLElement>('verdict').innerHTML = `<section class="card verdict ${ok ? 'ok' : 'locked'}"><h2>${ok ? '✓ Trade erlaubt' : '✕ Noch gesperrt'}</h2>
-      ${ok ? '<p>Alle Regeln sind erfüllt. Das ist keine Empfehlung, die Entscheidung liegt bei dir.</p>' : `<ul>${problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`}</section>
+      ${ok ? `<p>${trade.result && trade.result.leverage > trade.result.recommended ? 'Die festen Regeln sind erfüllt, nur dein Hebel ist höher als empfohlen.' : 'Alle Regeln sind erfüllt.'} Das ist keine Empfehlung, die Entscheidung liegt bei dir.</p>` : `<ul>${problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`}</section>
       ${notes.map((n) => `<section class="card warn"><b>⚠ ${esc(n)}</b></section>`).join('')}`;
     $<HTMLElement>('result').innerHTML = resultCard(trade.result, side, mode);
   }
@@ -127,6 +133,7 @@ export function mountCalculator(root: HTMLElement): () => void {
   };
   $('spot').onclick = () => setMode('spot');
   $('margin').onclick = () => setMode('margin');
+  for (const l of LEVERAGES) $(`lev${l}`).onclick = () => { leverage = l; update(); };
   $('limit').onclick = () => { entryOrder = 'limit'; save(); };
   $('market').onclick = () => { entryOrder = 'market'; save(); };
   $('kraken-fees').onclick = () => {
@@ -145,6 +152,7 @@ export function mountCalculator(root: HTMLElement): () => void {
   };
   $('reset').onclick = () => {
     clearChecks();
+    leverage = 0;
     for (const id of ['entry', 'stop', 'target', 'reason']) $(id).value = '';
     update();
     scrollTo({ top: 0 });
@@ -158,7 +166,8 @@ function resultCard(r: TradeResult | null, side: Side, mode: Mode): string {
   if (!r) return `<section class="card"><h2>3. Ergebnis</h2><div class="big">${DASH}</div><p>Sobald alle Zahlen stimmen, siehst du hier die Berechnung.</p></section>`;
   const spot = mode === 'spot';
   const liq = r.leverage === 1 ? 'keine' : r.liquidation === null ? 'praktisch keine' : `ca. ${eur(r.liquidation, 0)}`;
-  const leverageHelp = r.leverage === 1 ? 'Kein Hebel nötig, ein normaler Kauf reicht'
+  const leverageHelp = r.leverage !== r.recommended ? `Von dir gewählt. Empfohlen: ${r.recommended === 1 ? 'kein Hebel' : `${r.recommended}x`}`
+    : r.leverage === 1 ? 'Kein Hebel nötig, ein normaler Kauf reicht'
     : side === 'short' && r.leverage === 2 ? 'Kleinster Hebel, den Kraken für Short anbietet' : 'Kleinster Hebel, bei dem höchstens das halbe Konto gebunden ist';
   return `<section class="card"><h2>3. Ergebnis</h2>
   ${row(spot ? 'Du kaufst für' : 'Positionsgröße', eur(r.position), `${dec(r.volume, 8)} BTC${r.capped ? '. Begrenzt auf dein halbes Konto' : ''}`)}
