@@ -18,15 +18,13 @@
 | 3 | News & Kalender | fertig, Nutzer hat danach Phase 4 freigegeben |
 | 4 | Signale | am 26.12.2026 durch den Tab „Lage“ ersetzt, Abnahme durch den Nutzer offen |
 | Extra | Tab „Chart“ mit Live-Kurs, Indikatoren, Zeichenwerkzeugen und Long/Short-Werkzeug | fertig, Nutzer hat danach Phase 5 freigegeben |
-| Extra | Mitteilungen | nicht vorhanden; der alte Dienst (6/6, Cloudflare) ist entfernt |
+| Extra | Mitteilungen | entfallen, der Nutzer will keine; nicht wieder vorschlagen |
 | 5 | Chart-Schule | gebaut und getestet, Abnahme durch den Nutzer offen |
-| Übung | Trendfolge im Tageschart („Strategie 4“), Entscheidungen am Ende von SPEC.md | Schritt 1 (Lage) abgenommen; 2 Rechner und Journal abgenommen; 3 Chart-Schule abgenommen; 4 Mitteilungen nicht gebaut, Entscheidung über den Weg mit GitHub offen |
+| Übung | Trendfolge im Tageschart („Strategie 4“), Entscheidungen am Ende von SPEC.md | Schritt 1 (Lage) abgenommen; 2 Rechner und Journal abgenommen; 3 Chart-Schule abgenommen; 4 Mitteilungen entfallen (Entscheidung des Nutzers); Prüfung auf dem iPhone offen |
 
 ## To-do für später
-- [ ] Mitteilungen nach dem Tagesschluss: nur ohne weiteres Konto und ohne Kosten, erst nach Entscheidung des Nutzers bauen (Vorgaben in SPEC.md, Schritt 4). Geprüft am 26.12.2026:
-  - Geht über GitHub Actions: Ein Lauf nach dem Tagesschluss schickt Web Push direkt an Apple. Schlüssel und Push-Adresse des iPhones liegen als „Secret“ im Repo, der Nutzer trägt sie einmal selbst ein. Für öffentliche Repos kostenlos.
-  - Nachteile: GitHub startet geplante Läufe verspätet (an diesem Tag 35 bis 45 Minuten) und kann einzelne auslassen. Nach 60 Tagen ohne Änderung im Repo schaltet es sie ab. Verwirft das iPhone die Push-Adresse, muss sie neu eingetragen werden.
-  - Verschlüsselung nach RFC 8291 und 8292 stand in `worker/push.ts`, zuletzt in Commit 0ef1327.
+- [ ] Jeden Herbst die BLS-Termine in `scripts/termine.mjs` ergänzen.
+- [ ] GitHub schaltet den Zeitplan nach 60 Tagen ohne Änderung im Repo ab. Dann werden Tageskerzen und Termine alt, die App zeigt „veraltet“. Abhilfe: im Repo unter „Actions“ den Ablauf wieder einschalten.
 
 ## Rückblick: Wie gut waren die Regeln? (26.12.2026)
 Methode: `checkSetup` auf dem Archiv `public/kerzen/`, Einstieg zum Schlusskurs, danach Stunde für Stunde, was zuerst kommt (Stop vor Ziel, wenn beides in derselben Kerze liegt). Ein Trade gleichzeitig je Coin, Gewinn +2 R, Verlust −1 R nach Gebühren. Termine nicht berücksichtigt. ± ist der Standardfehler.
