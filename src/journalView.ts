@@ -1,11 +1,12 @@
 import { parseNumber } from './calc';
-import { age, DASH, dec, esc, eur } from './format';
+import { age, DASH, dec, esc, moneyIn } from './format';
 import { berlinDay, coinOf, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
 
 const sign = (n: number) => (n > 0.004 ? '+' : n < -0.004 ? '−' : '');
 export const inR = (n: number) => `${sign(n)}${dec(Math.abs(n))}R`;
 const cls = (n: number) => (n > 0.004 ? 'up' : n < -0.004 ? 'down' : '');
+const moneyOf = (t: Trade) => moneyIn(t.currency ?? 'eur');
 const day = (d: string) => d.split('-').reverse().join('.');
 
 interface Draft { id: string; how: 'stop' | 'target' | 'own' | null; price: string; date: string; rulesKept: boolean | null; feeling: string }
@@ -33,7 +34,7 @@ export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
     const how = (id: Draft['how'], label: string) => `<button type="button" data-how="${id}" ${pressed(d.how === id)}>${label}</button>`;
     return `<div class="close" data-id="${t.id}"><b>Wie ist der Trade ausgegangen?</b>
       <div class="switch three">${how('stop', 'Stop erreicht')}${how('target', 'Ziel erreicht')}${how('own', 'Anderer Kurs')}</div>
-      ${d.how === 'own' ? `<label class="field"><span>Ausstiegskurs</span><div class="input"><input id="exit-price" inputmode="decimal" autocomplete="off" value="${esc(d.price)}"><i>€</i></div></label>` : ''}
+      ${d.how === 'own' ? `<label class="field"><span>Ausstiegskurs</span><div class="input"><input id="exit-price" inputmode="decimal" autocomplete="off" value="${esc(d.price)}"><i>${t.currency === 'usd' ? '$' : '€'}</i></div></label>` : ''}
       <label class="field"><span>Beendet am</span><div class="input"><input id="exit-date" type="date" min="${t.date}" max="${berlinDay(Date.now())}" value="${esc(d.date)}"></div></label>
       ${t.ruleBreak ? '<p>Zählt als Regelbruch, weil der Trade beim Eintragen gesperrt war.</p>'
         : `<div class="field"><span>Alle Regeln eingehalten?</span><div class="switch"><button type="button" data-rules="1" ${pressed(d.rulesKept === true)}>Ja</button><button type="button" data-rules="0" ${pressed(d.rulesKept === false)}>Nein</button></div></div>`}
@@ -45,13 +46,13 @@ export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
   }
 
   function tradeCard(t: Trade): string {
-    const res = resultOf(t), coin = coinOf(t);
+    const res = resultOf(t), coin = coinOf(t), money = moneyOf(t);
     const editing = draft?.id === t.id;
     const tags = [t.side === 'long' ? 'Long ↗' : 'Short ↘', t.mode === 'margin' ? `${t.leverage}x` : 'ohne Hebel'];
     return `<section class="card" data-trade="${t.id}"><h2>${coin.name} · ${day(t.date)} · ${tags.join(' · ')}<span class="spacer"></span>${
       res ? `<strong class="${cls(res.r)}">${inR(res.r)}</strong>` : '<span class="badge">offen</span>'}</h2>
-      <div class="levels"><div><small>Einstieg</small>${eur(t.entry, coin.digits)}</div><div><small>Stop</small>${eur(t.stop, coin.digits)}</div><div><small>Ziel</small>${eur(t.target, coin.digits)}</div></div>
-      ${res ? `<p>${inR(res.r)} (${sign(res.eur)}${eur(Math.abs(res.eur))}), Ausstieg ${eur(t.exit!.price)} am ${day(t.exit!.date)}</p>
+      <div class="levels"><div><small>Einstieg</small>${money(t.entry, coin.digits)}</div><div><small>Stop</small>${money(t.stop, coin.digits)}</div><div><small>Ziel</small>${money(t.target, coin.digits)}</div></div>
+      ${res ? `<p>${inR(res.r)} (${sign(res.eur)}${money(Math.abs(res.eur))}), Ausstieg ${money(t.exit!.price)} am ${day(t.exit!.date)}</p>
         <p class="${keptRules(t) ? 'up' : 'down'}">${keptRules(t) ? '✓ Regeln eingehalten' : '✕ Regel gebrochen'}</p>${t.exit!.feeling ? `<p>Gefühl: ${esc(t.exit!.feeling)}</p>` : ''}`
         : t.ruleBreak ? '<p class="down">✕ War beim Eintragen gesperrt</p>' : ''}
       ${t.reason ? `<p>Grund: ${esc(t.reason)}</p>` : ''}
@@ -62,10 +63,10 @@ export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
     const t = journal.trades.find((x) => x.id === draft?.id);
     const box = root.querySelector('#exit-preview');
     if (!t || !draft || !box) return;
-    const p = draftPrice(t, draft);
+    const p = draftPrice(t, draft), money = moneyOf(t);
     const bad = draftProblem(t, draft);
     const res = p !== null && p > 0 ? resultAt(t, p, orderOf(draft)) : null;
-    box.textContent = `${res ? `Ergebnis nach Gebühren: ${inR(res.r)} (${sign(res.eur)}${eur(Math.abs(res.eur))}). ` : ''}${bad}`;
+    box.textContent = `${res ? `Ergebnis nach Gebühren: ${inR(res.r)} (${sign(res.eur)}${money(Math.abs(res.eur))}). ` : ''}${bad}`;
     root.querySelector<HTMLButtonElement>('[data-act=save]')!.disabled = bad !== '';
   }
 

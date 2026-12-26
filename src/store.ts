@@ -1,6 +1,6 @@
 // Hält je Quelle den letzten echten Wert samt Uhrzeit. Merkt ihn sich auf dem Gerät, damit er offline als „veraltet“ sichtbar bleibt.
-import { COINS, type Coin } from './coins';
-import { fetchFutures, fetchPatiently, freshness, isDue, signalCoin, SOURCES, unused, type Currency, type DataOf, type Freshness, type SourceId } from './sources';
+import { COINS, type Coin, type Currency } from './coins';
+import { fetchFutures, fetchPatiently, freshness, isDue, signalCoin, SOURCES, unused, type DataOf, type Freshness, type SourceId } from './sources';
 
 interface Entry { data: unknown; time: number; fetched: number; fromSource: boolean }
 interface State { entry: Entry | null; failed: boolean; loading: boolean; lastTry: number }
@@ -35,9 +35,10 @@ export const signalChoice = {
 
 let solInCalculator = false;
 export const calculatorCoin = (c: Coin) => { solInCalculator = c === 'sol'; if (solInCalculator) void refresh(); };
-/** Aktueller Euro-Kurs eines Coins samt Quelle und Alter. */
+/** Aktueller Kurs eines Coins in der gewählten Währung samt Quelle und Alter. */
 export function quote(c: Coin, now = Date.now()) {
-  const source = c === 'sol' ? ('tickerSol' as const) : ('ticker' as const), view = get(source, now);
+  const dollar = chosen === 'usd';
+  const source: 'ticker' | 'tickerUsd' | 'tickerSol' | 'tickerSolUsd' = c === 'sol' ? (dollar ? 'tickerSolUsd' : 'tickerSol') : dollar ? 'tickerUsd' : 'ticker', view = get(source, now);
   return { source, view, price: (view.data as Partial<Record<Coin, number>> | null)?.[c] ?? null };
 }
 
@@ -77,10 +78,10 @@ export async function refresh(force = false): Promise<void> {
   const now = Date.now();
   const due = ids.filter((id) => {
     const s = state[id];
-    if (id === 'tickerSol' && !solInCalculator && !(signalsOpen && coin === 'sol')) return false;
+    if (id.startsWith('tickerSol') && !solInCalculator && !(signalsOpen && coin === 'sol')) return false;
     const only = signalCoin(id);
     if (only && (!signalsOpen || only !== coin)) return false;
-    return !unused(chosen).includes(id) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, SOURCES[id].every, force, now);
+    return !unused(chosen, id) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, SOURCES[id].every, force, now);
   });
   if (!due.length) return;
   for (const id of due) state[id].loading = true;

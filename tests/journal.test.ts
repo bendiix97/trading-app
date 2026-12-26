@@ -96,6 +96,7 @@ describe('Sicherung', () => {
     for (const coin of ['doge', '', null, 'toString', ['btc']]) expect(isTrade({ ...make(), coin })).toBe(false);
     expect(fromFile(toFile(6, [make({ coin: 'eth' })])).trades[0]!.coin).toBe('eth');
   });
+  it('Währung', () => { for (const currency of ['eur', 'usd', undefined]) expect(isTrade({ ...make(), currency })).toBe(true); for (const currency of ['chf', null]) expect(isTrade({ ...make(), currency })).toBe(false); });
   it('offener Trade sperrt auch andere Coins', () => expect(journalLocks([make({ coin: 'eth' })], 'uebung', '2026-12-26')).toHaveLength(1));
   it('Laden ergänzt und aktualisiert, löscht aber nie', () => {
     const a = make(), b = make(), c = make();

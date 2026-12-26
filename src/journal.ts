@@ -1,11 +1,11 @@
 // Journal-Regeln: Ergebnis in R, Statistik, Prüfung und Zusammenführen. Kein Zugriff auf Anzeige oder Speicher.
-import { COINS, type Coin } from './coins';
+import { COINS, type Coin, type Currency } from './coins';
 import { pct, perCoin, type Mode, type Side } from './calc';
 
 export type Kind = 'uebung' | 'echt';
 export interface Exit { price: number; order: 'limit' | 'market'; date: string; at: number; rulesKept: boolean; feeling: string }
 export interface Trade {
-  coin?: Coin; // fehlt bei älteren Trades: Bitcoin
+  coin?: Coin; currency?: Currency; // fehlen bei älteren Trades: Bitcoin in Euro
   id: string; kind: Kind; mode: Mode; side: Side; date: string; createdAt: number; updatedAt: number;
   entry: number; stop: number; target: number; volume: number; leverage: number;
   fees: { entry: number; stop: number; target: number; open: number };
@@ -73,7 +73,7 @@ function validExit(x: any, date: string): boolean {
 }
 export function isTrade(t: any): t is Trade {
   return !!t && typeof t === 'object' && typeof t.id === 'string' && /^[\w-]{8,64}$/.test(t.id)
-    && (t.coin === undefined || (typeof t.coin === 'string' && Object.hasOwn(COINS, t.coin))) && ['uebung', 'echt'].includes(t.kind) && ['spot', 'margin'].includes(t.mode) && ['long', 'short'].includes(t.side)
+    && (t.coin === undefined || (typeof t.coin === 'string' && Object.hasOwn(COINS, t.coin))) && [undefined, 'eur', 'usd'].includes(t.currency) && ['uebung', 'echt'].includes(t.kind) && ['spot', 'margin'].includes(t.mode) && ['long', 'short'].includes(t.side)
     && !(t.mode === 'spot' && t.side === 'short') && isDay(t.date) && isNum(t.createdAt, 1, 1e14) && isNum(t.updatedAt, 1, 1e14)
     && [t.entry, t.stop, t.target, t.volume].every(isPrice) && isNum(t.leverage, 1, 5)
     && (t.side === 'long' ? t.stop < t.entry && t.target > t.entry : t.stop > t.entry && t.target < t.entry)

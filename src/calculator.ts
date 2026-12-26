@@ -1,15 +1,16 @@
 import { checkReason, computeTrade, effectiveFees, parseNumber, targetForRule, type Fees, type TradeInput, type Mode, type Side, type TradeResult } from './calc';
-import { age, DASH, dec, esc, eur } from './format';
-import { COINS, type Coin, type CoinInfo } from './coins';
+import { age, DASH, dec, esc, moneyIn } from './format';
+import { COINS, pairOf, type Coin, type CoinInfo, type Currency } from './coins';
 import { berlinDay, journalLocks, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
 import { newsWarning } from './news';
-import { calculatorCoin, get, quote, readLocal, refresh, writeLocal } from './store';
+import { calculatorCoin, currency, get, quote, readLocal, refresh, writeLocal } from './store';
 
 const KEY = 'rechner-v2';
 const KRAKEN_FEES: Record<string, string> = { feeMaker: '0,40', feeTaker: '0,80' }; // laut Kraken, unterste Stufe, Stand 26.12.2026
 // Der Margin-Zuschlag ist je Coin verschieden, deshalb hat jeder Coin seinen eigenen gespeicherten Satz.
 const OPEN_KEY: Record<Coin, string> = { btc: 'feeOpen', eth: 'feeOpenEth', sol: 'feeOpenSol' };
+const ACCOUNT_KEY: Record<Currency, string> = { eur: 'account', usd: 'accountUsd' }; // 1.000 € sind nicht 1.000 $
 const openDefault = (c: Coin) => dec(COINS[c].openFee, 2);
 /** Die im Rechner gespeicherten Gebühren und die Art zu handeln, damit die Signale genauso rechnen. */
 export function savedSettings(coin: Coin): { fees: Fees; spot: boolean } {
@@ -17,7 +18,7 @@ export function savedSettings(coin: Coin): { fees: Fees; spot: boolean } {
   const n = (id: string) => parseNumber(s[id] || KRAKEN_FEES[id]!);
   return { fees: { entry: n(s.entryOrder === 'limit' ? 'feeMaker' : 'feeTaker'), stop: n('feeTaker'), target: n('feeMaker'), open: parseNumber(s[OPEN_KEY[coin]] || openDefault(coin)) }, spot: s.mode !== 'margin' };
 }
-const SAVED = ['account', 'riskPct', 'feeMaker', 'feeTaker'] as const; // nur auf dem Gerät
+const SAVED = ['riskPct', 'feeMaker', 'feeTaker'] as const; // nur auf dem Gerät
 const checksFor = (side: Side) => [
   'Die Marktphase im 4-Stunden-Chart ist klar (Trend oder Seitwärts).',
   'Die Bestätigungskerze im 1-Stunden-Chart ist geschlossen.',
@@ -69,18 +70,21 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
   let coin: Coin = Object.hasOwn(COINS, saved.coin ?? '') ? (saved.coin as Coin) : 'btc';
   const openFees = Object.fromEntries(Object.entries(OPEN_KEY).map(([c, k]) => [c, saved[k] || openDefault(c as Coin)])) as Record<Coin, string>;
   $('feeOpen').value = openFees[coin];
+  let cur = currency.value;
+  const accounts: Record<Currency, string> = { eur: saved.account ?? '', usd: saved.accountUsd ?? '' };
+  $('account').value = accounts[cur];
   let leverage = 0; // wird bewusst nicht gespeichert: jeder Trade startet mit „Auto“
   for (const id of SAVED) $(id).value = saved[id] || (id === 'riskPct' ? '1' : KRAKEN_FEES[id] ?? '');
   let entryOrder = saved.entryOrder === 'limit' ? 'limit' : 'market'; // ohne Wahl gilt die teurere Order
 
-  const units: Record<string, string> = { account: '€', entry: '€', stop: '€', target: '€' };
+  const PRICES = ['account', 'entry', 'stop', 'target'];
   function read(id: string): number | null {
     const text = $(id).value;
     const n = parseNumber(text);
     const echo = $<HTMLElement>(`${id}-echo`);
     echo.className = text.trim() && n === null ? 'bad' : '';
     // Nur bei Punkt oder Komma zeigen, wie die Zahl verstanden wurde.
-    echo.textContent = !text.trim() || (n !== null && !/[.,]/.test(text)) ? '' : n === null ? 'Diese Zahl verstehe ich nicht. Beispiel: 45.821,50' : `= ${dec(n, 4, 0)} ${units[id] ?? '%'}`;
+    echo.textContent = !text.trim() || (n !== null && !/[.,]/.test(text)) ? '' : n === null ? 'Diese Zahl verstehe ich nicht. Beispiel: 45.821,50' : `= ${dec(n, 4, 0)} ${!PRICES.includes(id) ? '%' : cur === 'usd' ? '$' : '€'}`;
     return n;
   }
   const clearChecks = () => {
@@ -89,10 +93,17 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
   };
 
   function update(): void {
-    const now = Date.now();
+    if (cur !== currency.value) { // Kurse in der anderen Währung wären falsch
+      accounts[cur] = $('account').value;
+      cur = currency.value;
+      $('account').value = accounts[cur];
+      empty();
+    }
+    const now = Date.now(), money = moneyIn(cur);
+    for (const id of PRICES) $(id).nextElementSibling!.textContent = cur === 'usd' ? '$' : '€';
     const spot = mode === 'spot', info = COINS[coin];
     for (const c of Object.keys(COINS)) $(`coin-${c}`).setAttribute('aria-pressed', String(c === coin));
-    $<HTMLElement>('pair').textContent = `2. Dein Trade (${info.symbol}/EUR)`;
+    $<HTMLElement>('pair').textContent = `2. Dein Trade (${pairOf(coin, cur).label})`;
     $('spot').setAttribute('aria-pressed', String(spot));
     $('margin').setAttribute('aria-pressed', String(!spot));
     $('sides').hidden = spot;
@@ -105,10 +116,10 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     const { view: t, price } = quote(coin, now);
     const take = $<HTMLButtonElement>('take');
     take.disabled = t.status !== 'fresh' || price === null;
-    take.textContent = t.status === 'fresh' && price !== null ? `Kraken-Kurs übernehmen: ${eur(price)} (${age(t.time!, now)})` : 'Kein aktueller Kraken-Kurs verfügbar';
+    take.textContent = t.status === 'fresh' && price !== null ? `Kraken-Kurs übernehmen: ${money(price)} (${age(t.time!, now)})` : 'Kein aktueller Kraken-Kurs verfügbar';
 
-    const pairs = get('pairs', now);
-    const limits = pairs.status === 'fresh' ? pairs.data![coin] : null;
+    const pairs = get('limits', now);
+    const limits = pairs.status === 'fresh' ? pairs.data![coin][cur] : null;
     const maker = read('feeMaker'), taker = read('feeTaker'), open = read('feeOpen');
     $('limit').setAttribute('aria-pressed', String(entryOrder === 'limit'));
     $('market').setAttribute('aria-pressed', String(entryOrder === 'market'));
@@ -125,7 +136,7 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     const need = targetForRule(input);
     $('need').hidden = need === null;
     if (need !== null) {
-      $<HTMLElement>('need').innerHTML = `Für 1 : 2 nach Gebühren muss dein Ziel ${side === 'long' ? 'mindestens bei' : 'höchstens bei'} <b>${eur(need, info.tick)}</b> liegen (${dec(Math.abs(need / input.entry! - 1) * 100, 1)} % entfernt). Nimm es nur, wenn im Chart kein ${side === 'long' ? 'Hoch' : 'Tief'} im Weg ist.`;
+      $<HTMLElement>('need').innerHTML = `Für 1 : 2 nach Gebühren muss dein Ziel ${side === 'long' ? 'mindestens bei' : 'höchstens bei'} <b>${money(need, info.tick)}</b> liegen (${dec(Math.abs(need / input.entry! - 1) * 100, 1)} % entfernt). Nimm es nur, wenn im Chart kein ${side === 'long' ? 'Hoch' : 'Tief'} im Weg ist.`;
     }
     const problems = [...trade.errors];
     if (!spot && limits && limits.marginStop !== 40) problems.push(`Kraken meldet eine geänderte Liquidationsgrenze (${limits.marginStop} statt 40 %). Der Rechner muss erst angepasst werden.`);
@@ -152,19 +163,20 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     $('echt').setAttribute('aria-pressed', String(kind === 'echt'));
     const r = trade.result, f = effectiveFees(input);
     pending = !r ? null : {
-      coin, kind, mode, side, date: berlinDay(now), entry: input.entry!, stop: input.stop!, target: input.target!, volume: r.volume, leverage: r.leverage,
+      coin, currency: cur, kind, mode, side, date: berlinDay(now), entry: input.entry!, stop: input.stop!, target: input.target!, volume: r.volume, leverage: r.leverage,
       fees: { entry: f.entry!, stop: f.stop!, target: f.target!, open: f.open! }, reason: reasonText.trim(), ruleBreak: !ok, exit: null,
     };
     $<HTMLButtonElement>('to-journal').disabled = !pending;
     $<HTMLElement>('to-journal').textContent = !pending ? 'Erst den Trade ausfüllen' : ok ? 'Ins Journal übernehmen' : 'Trotz Sperre eintragen';
     $<HTMLElement>('to-journal').classList.toggle('danger', !!pending && !ok);
     $<HTMLElement>('journal-note').textContent = pending && !ok ? 'Der Trade zählt dann dauerhaft als Regelbruch.' : 'Die App handelt nicht. Sie schreibt den Trade nur auf.';
-    $<HTMLElement>('result').innerHTML = resultCard(trade.result, side, mode, info);
+    $<HTMLElement>('result').innerHTML = resultCard(trade.result, side, mode, info, cur);
   }
 
   const save = () => {
     openFees[coin] = $('feeOpen').value;
-    writeLocal(KEY, { ...Object.fromEntries(SAVED.map((id) => [id, $(id).value])), ...Object.fromEntries(Object.entries(OPEN_KEY).map(([c, k]) => [k, openFees[c as Coin]])), entryOrder, mode, kind, coin });
+    accounts[cur] = $('account').value;
+    writeLocal(KEY, { [ACCOUNT_KEY.eur]: accounts.eur, [ACCOUNT_KEY.usd]: accounts.usd, ...Object.fromEntries(SAVED.map((id) => [id, $(id).value])), ...Object.fromEntries(Object.entries(OPEN_KEY).map(([c, k]) => [k, openFees[c as Coin]])), entryOrder, mode, kind, coin });
     update();
   };
   root.addEventListener('input', save);
@@ -220,11 +232,11 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     clear();
     onSaved(kind);
   };
-  const empty = () => {
+  function empty(): void {
     clearChecks();
     leverage = 0;
     for (const id of ['entry', 'stop', 'target', 'reason']) $(id).value = '';
-  };
+  }
   const clear = () => {
     empty();
     update();
@@ -237,21 +249,22 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
 }
 
 const row = (name: string, value: string, help: string) => `<div class="row"><div><b>${name}</b><small>${help}</small></div><strong>${value}</strong></div>`;
-function resultCard(r: TradeResult | null, side: Side, mode: Mode, coin: CoinInfo): string {
+function resultCard(r: TradeResult | null, side: Side, mode: Mode, coin: CoinInfo, cur: Currency): string {
+  const money = moneyIn(cur);
   if (!r) return `<section class="card"><h2>3. Ergebnis</h2><div class="big">${DASH}</div><p>Sobald alle Zahlen stimmen, siehst du hier die Berechnung.</p></section>`;
   const spot = mode === 'spot';
-  const liq = r.leverage === 1 ? 'keine' : r.liquidation === null ? 'praktisch keine' : `ca. ${eur(r.liquidation, coin.digits)}`;
+  const liq = r.leverage === 1 ? 'keine' : r.liquidation === null ? 'praktisch keine' : `ca. ${money(r.liquidation, coin.digits)}`;
   const leverageHelp = r.leverage !== r.recommended ? `Von dir gewählt. Empfohlen: ${r.recommended === 1 ? 'kein Hebel' : `${r.recommended}x`}`
     : r.leverage === 1 ? 'Kein Hebel nötig, ein normaler Kauf reicht'
     : side === 'short' && r.leverage === 2 ? 'Kleinster Hebel, den Kraken für Short anbietet' : 'Kleinster Hebel, bei dem höchstens das halbe Konto gebunden ist';
   return `<section class="card"><h2>3. Ergebnis</h2>
-  ${row(spot ? 'Du kaufst für' : 'Positionsgröße', eur(r.position), `${dec(r.volume, 8)} ${coin.symbol}${r.capped ? '. Begrenzt auf dein halbes Konto' : ''}`)}
-  ${row('Verlust am Stop', eur(r.riskEur), `Davon ${eur(r.feesAtStop)} Gebühren`)}
-  ${row(r.profitAtTarget >= 0 ? 'Gewinn am Ziel' : 'Ergebnis am Ziel', eur(r.profitAtTarget), 'Gebühren sind schon abgezogen')}
+  ${row(spot ? 'Du kaufst für' : 'Positionsgröße', money(r.position), `${dec(r.volume, 8)} ${coin.symbol}${r.capped ? '. Begrenzt auf dein halbes Konto' : ''}`)}
+  ${row('Verlust am Stop', money(r.riskEur), `Davon ${money(r.feesAtStop)} Gebühren`)}
+  ${row(r.profitAtTarget >= 0 ? 'Gewinn am Ziel' : 'Ergebnis am Ziel', money(r.profitAtTarget), 'Gebühren sind schon abgezogen')}
   ${row('CRV nach Gebühren', r.netCrv > 0 ? `1 : ${dec(Math.floor(r.netCrv * 100 + 1e-4) / 100)}` : 'kein Gewinn', `Muss mindestens 1 : 2 sein. Laut Chart, ohne Gebühren: 1 : ${dec(r.crv)}`)}
   ${row('Nötige Trefferquote', r.hitRate === null ? 'nicht erreichbar' : `${dec(r.hitRate * 100, 0)} %`, 'So oft musst du gewinnen, um auf null zu kommen')}
   ${spot ? '' : `${row('Hebel', `${r.leverage}x`, leverageHelp)}
-  ${row('Margin', eur(r.margin), 'So viel von deinem Konto ist gebunden')}
+  ${row('Margin', money(r.margin), 'So viel von deinem Konto ist gebunden')}
   ${row('Liquidation (grob)', liq, 'Bei diesem Kurs schließt Kraken die Position zwangsweise')}`}
-  <p class="fine">Bei schnellen Kursbewegungen kann der Stop schlechter ausgeführt werden, dann ist der Verlust höher.${spot ? '' : ' Nicht enthalten ist die Margin-Gebühr, die alle 4 Stunden anfällt. Die Liquidation gilt nur, wenn dein Konto aus Euro besteht und kein anderer Trade offen ist. Formel: Kraken-Hilfe, Stand 26.12.2026. Kraken rechnet dabei mit dem ganzen Konto, nicht nur mit der Margin dieses Trades.'}</p></section>`;
+  <p class="fine">Bei schnellen Kursbewegungen kann der Stop schlechter ausgeführt werden, dann ist der Verlust höher.${spot ? '' : ` Nicht enthalten ist die Margin-Gebühr, die alle 4 Stunden anfällt. Die Liquidation gilt nur, wenn dein Konto aus ${cur === 'usd' ? 'US-Dollar' : 'Euro'} besteht und kein anderer Trade offen ist. Formel: Kraken-Hilfe, Stand 26.12.2026. Kraken rechnet dabei mit dem ganzen Konto, nicht nur mit der Margin dieses Trades.`}</p></section>`;
 }

@@ -2,6 +2,7 @@ const nf = (min: number, max = min) => new Intl.NumberFormat('de-DE', { minimumF
 export const DASH = '–';
 export const eur = (n: number, digits = 2) => `${nf(digits).format(n)} €`;
 export const usd = (n: number, digits = 2) => `${nf(digits).format(n)} $`;
+export const moneyIn = (cur: 'eur' | 'usd') => (cur === 'usd' ? usd : eur);
 export const dec = (n: number, digits = 2, min = digits) => nf(min, digits).format(n);
 export const signedPct = (n: number) => `${n > 0 ? '▲ +' : n < 0 ? '▼ −' : ''}${nf(2).format(Math.abs(n))} %`;
 export const bigUsd = (n: number) => (n >= 1e12 ? `${nf(2).format(n / 1e12)} Bio. $` : `${nf(1).format(n / 1e9)} Mrd. $`);

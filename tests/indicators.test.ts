@@ -4,7 +4,7 @@ import { indicators as all, macdGap, pattern, rsi, structure, summarize, type In
 import { HOUR, type Bar } from '../src/signals';
 import { parsers } from '../src/sources';
 
-const indicators = (x: Input, m: (n: number) => string, coin = COINS.btc) => all(x, m, coin);
+const indicators = (x: Input, m: (n: number) => string, coin = COINS.btc) => all(x, m, coin, `${coin.symbol}/EUR`);
 const money = (n: number) => String(Math.round(n));
 const bars = (closes: number[], wick = 10): Bar[] => closes.map((c, i) => { const o = closes[i - 1] ?? c; return { t: 1_800_000_000 + i * HOUR, o, h: Math.max(o, c) + wick, l: Math.min(o, c) - wick, c, v: 1 }; });
 function path(start: number, legs: [number, number][]): number[] { const out = [start]; for (const [d, n] of legs) { const f = out.at(-1)!; for (let i = 1; i <= n; i++) out.push(f + (d * i) / n); } return out; }

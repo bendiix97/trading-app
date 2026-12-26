@@ -4,8 +4,7 @@ import { mountJournal } from './journalView';
 import { renderMarket } from './market';
 import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
-import type { Currency } from './sources';
-import type { Coin } from './coins';
+import type { Coin, Currency } from './coins';
 import { coinSwitch, renderSignals } from './signalsView';
 import { currency, onChange, refresh, showSignals, signalChoice } from './store';
 
@@ -59,7 +58,8 @@ function route(): void {
   const id = Object.hasOwn(TITLES, location.hash.slice(1)) ? location.hash.slice(1) : 'markt';
   for (const key of Object.keys(TITLES)) view(`v-${key}`).hidden = key !== id;
   view('title').textContent = TITLES[id]!;
-  button.hidden = view('currency').hidden = id !== 'markt';
+  button.hidden = id !== 'markt';
+  view('currency').hidden = !['markt', 'signale', 'rechner'].includes(id);
   const tab = id === 'regelwerk' || id === 'news' ? 'mehr' : id;
   document.querySelectorAll('nav a').forEach((a, i) => {
     if (a.getAttribute('href') !== `#${tab}`) return a.removeAttribute('aria-current');

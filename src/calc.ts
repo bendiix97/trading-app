@@ -24,7 +24,7 @@ const EPS = 1e-9;
 
 /** Liest deutsche und englische Schreibweise. Unklares ergibt null statt einer Vermutung. */
 export function parseNumber(text: string): number | null {
-  const t = text.replace(/[\s€%]/g, '');
+  const t = text.replace(/[\s€$%]/g, '');
   if (/^\d+$/.test(t)) return Number(t);
   // Punkt oder Komma als Tausendertrennung, das jeweils andere als Dezimalzeichen
   if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) return Number(t.replace(/\./g, '').replace(',', '.'));

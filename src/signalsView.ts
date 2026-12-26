@@ -1,12 +1,12 @@
 import { trafficLight } from './calendar';
 import { savedSettings } from './calculator';
-import { clock, DASH, dec, esc, eur } from './format';
+import { clock, DASH, dec, esc, moneyIn } from './format';
 import { badge, meta } from './market';
 import { newsWarning } from './news';
 import { checkSetup, closedBars, HOUR, moves, type Setup } from './signals';
 import { indicators, summarize, type Vote } from './indicators';
-import { COINS, type Coin } from './coins';
-import { get, quote, signalChoice, type View } from './store';
+import { COINS, pairOf, type Coin } from './coins';
+import { currency, get, quote, signalChoice, type View } from './store';
 
 const PHASES: Record<Setup['phase'], string> = { up: 'Aufwärtstrend', down: 'Abwärtstrend', range: 'Seitwärts', unclear: 'Marktphase unklar' };
 const VERDICT: Record<Setup['verdict'], [string, string]> = {
@@ -29,14 +29,14 @@ export const coinSwitch = `<div class="switch three" role="group" aria-label="Co
 const ARROW: Record<Vote, [string, string]> = { up: ['↗', 'nach oben'], down: ['↘', 'nach unten'], flat: ['→', 'neutral'], none: [DASH, 'nicht prüfbar'] };
 
 function overview(now: number, id: Coin, money: (n: number) => string): string {
-  const coin = COINS[id];
-  const bars = (v: View<`${Coin}${'15m' | '1h' | '4h' | '1d'}`>, step: number) => (v.status === 'fresh' && v.data ? closedBars(v.data, step, now) : null);
+  const coin = COINS[id], pair = pairOf(id, currency.value).label, end = currency.value === 'usd' ? 'Usd' : '';
+  const bars = (v: View<`${Coin}${'15m' | '1h' | '4h' | '1d'}${'' | 'Usd'}`>, step: number) => (v.status === 'fresh' && v.data ? closedBars(v.data, step, now) : null);
   const fu = get(`${id}Futures`, now), fg = get('fearGreed', now);
-  const views = [get(`${id}15m`, now), get(`${id}1h`, now), get(`${id}4h`, now), get(`${id}1d`, now)] as const;
+  const views = [get(`${id}15m${end}`, now), get(`${id}1h${end}`, now), get(`${id}4h${end}`, now), get(`${id}1d${end}`, now)] as const;
   const list = indicators({
     m15: bars(views[0], HOUR / 4), h1: bars(views[1], HOUR), h4: bars(views[2], 4 * HOUR), d1: bars(views[3], 24 * HOUR),
     futures: fu.status === 'fresh' ? fu.data : null, fearGreed: fg.status === 'fresh' ? fg.data!.value : null,
-  }, money, coin);
+  }, money, coin, pair);
   const s = summarize(list);
   const loading = [...views, fu].some((v) => v.loading && !v.data);
   if (s.total < 6) return `<section class="card"><h2>Indikator-Übersicht</h2><div class="big">${DASH}</div><p>${loading ? 'Die Daten werden geladen …' : 'Es fehlen gerade zu viele Daten für eine Übersicht.'}</p></section>`;
@@ -46,15 +46,16 @@ function overview(now: number, id: Coin, money: (n: number) => string): string {
   return `<section class="card overview"><h2>Indikator-Übersicht</h2>
     <div class="score"><div class="big ${s.direction}">${arrow} ${name}</div>${s.direction === 'mixed' ? '' : `<strong>${s.count}/${s.total}</strong>`}</div>
     <p>${s.up} nach oben, ${s.down} nach unten, ${s.flat} neutral${s.none ? `, ${s.none} nicht prüfbar` : ''}.</p>
-    <small>Kraken ${coin.symbol}/EUR, Kraken Futures, CoinMarketCap · abgerufen ${times.length ? clock(Math.min(...times), now) : DASH}</small>
+    <small>Kraken ${pair}, Kraken Futures, CoinMarketCap · abgerufen ${times.length ? clock(Math.min(...times), now) : DASH}</small>
     <details data-k="all" class="conditions-in"><summary>Alle ${list.length} ansehen</summary><div class="conditions">${list.map((i) => `<details data-k="i-${i.id}"><summary><i class="${i.vote === 'up' ? 'yes' : i.vote === 'down' ? 'no' : ''}" aria-hidden="true">${ARROW[i.vote][0]}</i><span>${esc(i.title)}<span class="sr">, ${ARROW[i.vote][1]}</span></span></summary><p>${esc(i.value)}</p><p>${esc(i.meaning)}</p></details>`).join('')}</div>
       <p><b>Open Interest:</b> ${fu.status === 'fresh' ? `${dec(fu.data!.openInterest, 0)} ${coin.symbol} stecken bei Kraken in offenen Futures.` : `${DASH} (gerade nicht verfügbar).`} Zählt nicht mit.</p></details>
     <p class="fine">Nur zur Einordnung, keine Wahrscheinlichkeit. Für deine Trades zählt allein „Meine Strategie“.</p></section>`;
 }
 
 export function renderSignals(now = Date.now()): string {
-  const id = signalChoice.value, coin = COINS[id], pair = `${coin.symbol}/EUR`, money = (n: number) => eur(n, coin.digits);
-  const v1 = get(`${id}1h`, now), v4 = get(`${id}4h`, now), fg = get('fearGreed', now);
+  const id = signalChoice.value, coin = COINS[id], pair = pairOf(id, currency.value).label, end = currency.value === 'usd' ? 'Usd' : '';
+  const format = moneyIn(currency.value), money = (n: number) => format(n, coin.digits);
+  const v1 = get(`${id}1h${end}`, now), v4 = get(`${id}4h${end}`, now), fg = get('fearGreed', now);
   const fresh = v1.status === 'fresh' && v4.status === 'fresh';
   const h1 = fresh && v1.data ? closedBars(v1.data, HOUR, now) : null, h4 = fresh && v4.data ? closedBars(v4.data, 4 * HOUR, now) : null;
   const light = trafficLight(get('calendar', now).data, now).color;
@@ -72,9 +73,8 @@ export function renderSignals(now = Date.now()): string {
     if (m.strong) warnings.push(m.strong);
     if (m.tooLate) warnings.push(m.tooLate);
   }
-  // Der Kurs bleibt immer in Euro, weil auch der geprüfte Chart in Euro ist.
   const { source, view: t, price: p } = quote(id, now);
-  const head = `<section class="card which ${t.status}"><i class="${id}" aria-hidden="true">${coin.icon}</i><h2>${coin.name} <span>${pair}</span></h2><div><strong>${p === null ? DASH : eur(p)}</strong>${badge(t)}<small>${meta(source, t, now)}</small></div></section>`;
+  const head = `<section class="card which ${t.status}"><i class="${id}" aria-hidden="true">${coin.icon}</i><h2>${coin.name} <span>${pair}</span></h2><div><strong>${p === null ? DASH : format(p)}</strong>${badge(t)}<small>${meta(source, t, now)}</small></div></section>`;
   const top = head + (warnings.length ? `<section class="card notes"><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></section>` : '');
 
   const how = `<details class="card help" data-k="how"><summary>So prüft die App</summary>${HOW.map(([k, x]) => `<p><b>${k}:</b> ${x}</p>`).join('')}

@@ -1,6 +1,6 @@
 // Datenquellen: Abruf und strenge Prüfung der Antworten. Unerwartetes gilt als Fehler, nie als Wert.
 import { parseCalendar } from './calendar';
-import { COINS, type Coin } from './coins';
+import { COINS, pairOf, type Coin, type Currency } from './coins';
 import type { FuturesData } from './indicators';
 import type { Bar } from './signals';
 
@@ -39,14 +39,14 @@ export const parsers = {
     const r = kraken(j);
     return { btc: price(r.XXBTZUSD.c[0]), eth: price(r.XETHZUSD.c[0]) };
   },
-  tickerSol: (j: Json): { sol: number } => ({ sol: price(kraken(j).SOLEUR.c[0]) }),
+  tickerSol: (cur: Currency) => (j: Json): { sol: number } => ({ sol: price(kraken(j)[COINS.sol.keys[cur]].c[0]) }),
   candles: (j: Json): Candle[] => {
     const list = Object.entries(kraken(j)).find(([k]) => k !== 'last')?.[1];
     if (!Array.isArray(list)) throw new Error('Kerzen fehlen');
     return list.map((c: Json) => [num(c[0], 1), price(c[1])]);
   },
-  bars: (coin: Coin) => (j: Json): Bar[] => {
-    const list = kraken(j)[COINS[coin].key]; // nur das erwartete Paar, sonst könnten Coins vertauscht werden
+  bars: (coin: Coin, cur: Currency) => (j: Json): Bar[] => {
+    const list = kraken(j)[COINS[coin].keys[cur]]; // nur das erwartete Paar, sonst könnten Coins vertauscht werden
     if (!Array.isArray(list)) throw new Error('Kerzen fehlen');
     return list.map((c: Json) => {
       const b = { t: num(c[0], 1), o: price(c[1]), h: price(c[2]), l: price(c[3]), c: price(c[4]), v: num(c[6], 0) };
@@ -66,8 +66,9 @@ export const parsers = {
     value: pct(j.data.value), label: String(j.data.value_classification ?? ''), time: time(j.data.update_time),
   }),
   altSeason: (j: Json): AltSeason => ({ value: pct(j.data.altcoin_index), time: time(j.data.snapshot_time) }),
-  pairs: (j: Json): Record<Coin, { minVolume: number; marginStop: number }> => {
-    const one = (c: Coin) => { const p = kraken(j)[COINS[c].key]; return { minVolume: price(p.ordermin), marginStop: price(p.margin_stop) }; };
+  limits: (j: Json): Record<Coin, Record<Currency, { minVolume: number; marginStop: number }>> => {
+    const pair = (key: string) => { const p = kraken(j)[key]; return { minVolume: price(p.ordermin), marginStop: price(p.margin_stop) }; };
+    const one = (c: Coin) => ({ eur: pair(COINS[c].keys.eur), usd: pair(COINS[c].keys.usd) });
     return { btc: one('btc'), eth: one('eth'), sol: one('sol') };
   },
 };
@@ -141,17 +142,21 @@ const MIN = 60_000;
 const KRAKEN = 'https://api.kraken.com/0/public';
 const CMC = 'https://pro-api.coinmarketcap.com/public-api';
 /** Je Coin volle Kerzen und Futures-Werte. Geladen nur bei offenem Signale-Tab, nie auf dem Gerät gespeichert. */
+type Span = '15m' | '1h' | '4h' | '1d';
 function signalSources<C extends Coin>(coin: C) {
-  const bars = (minutes: number, every: number, maxAge: number) => ({ name: 'Kraken', url: `${KRAKEN}/OHLC?pair=${COINS[coin].pair}&interval=${minutes}`, parse: parsers.bars(coin), every, maxAge });
+  const bars = (cur: Currency, minutes: number, every: number, maxAge: number) => ({ name: 'Kraken', url: `${KRAKEN}/OHLC?pair=${pairOf(coin, cur).query}&interval=${minutes}`, parse: parsers.bars(coin, cur), every, maxAge });
+  const all = (cur: Currency, end: string) => ({
+    [`${coin}15m${end}`]: bars(cur, 15, 2 * MIN, 15 * MIN), [`${coin}1h${end}`]: bars(cur, 60, 2 * MIN, 15 * MIN),
+    [`${coin}4h${end}`]: bars(cur, 240, 2 * MIN, 15 * MIN), [`${coin}1d${end}`]: bars(cur, 1440, 5 * MIN, 60 * MIN),
+  });
   return {
-    [`${coin}15m`]: bars(15, 2 * MIN, 15 * MIN), [`${coin}1h`]: bars(60, 2 * MIN, 15 * MIN),
-    [`${coin}4h`]: bars(240, 2 * MIN, 15 * MIN), [`${coin}1d`]: bars(1440, 5 * MIN, 60 * MIN),
+    ...all('eur', ''), ...all('usd', 'Usd'),
     [`${coin}Futures`]: { name: 'Kraken Futures', url: `wss://futures.kraken.com/ws/v1#${COINS[coin].future}`, parse: parsers.futures(coin), every: 2 * MIN, maxAge: 15 * MIN },
-  } as Record<`${C}${'15m' | '1h' | '4h' | '1d'}`, ReturnType<typeof bars>> & Record<`${C}Futures`, { name: string; url: string; parse: ReturnType<typeof parsers.futures>; every: number; maxAge: number }>;
+  } as Record<`${C}${Span}` | `${C}${Span}Usd`, ReturnType<typeof bars>> & Record<`${C}Futures`, { name: string; url: string; parse: ReturnType<typeof parsers.futures>; every: number; maxAge: number }>;
 }
 /** Welcher Coin braucht diese Quelle für die Signale? null: Sie wird auch anderswo gebraucht. */
 export function signalCoin(id: string): Coin | null {
-  return (/^(btc|eth|sol)(15m|1h|4h|1d|Futures)$/.exec(id)?.[1] as Coin) ?? null;
+  return (/^(btc|eth|sol)(?:(?:15m|1h|4h|1d)(?:Usd)?|Futures)$/.exec(id)?.[1] as Coin) ?? null;
 }
 /** every: frühestens so oft neu laden. maxAge: danach gilt der Wert als veraltet. */
 export const SOURCES = {
@@ -163,16 +168,19 @@ export const SOURCES = {
   btcCandlesUsd: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTUSD&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
   ethCandlesUsd: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=ETHUSD&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
   ...signalSources('btc'), ...signalSources('eth'), ...signalSources('sol'),
-  tickerSol: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=SOLEUR`, parse: parsers.tickerSol, every: 25_000, maxAge: 2 * MIN },
+  tickerSol: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=SOLEUR`, parse: parsers.tickerSol('eur'), every: 25_000, maxAge: 2 * MIN },
+  tickerSolUsd: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=SOLUSD`, parse: parsers.tickerSol('usd'), every: 25_000, maxAge: 2 * MIN },
   global: { name: 'CoinMarketCap', url: `${CMC}/v1/global-metrics/quotes/latest`, parse: parsers.global, every: 5 * MIN, maxAge: 60 * MIN },
   fearGreed: { name: 'CoinMarketCap', url: `${CMC}/v3/fear-and-greed/latest`, parse: parsers.fearGreed, every: 5 * MIN, maxAge: 60 * MIN },
   altSeason: { name: 'CoinMarketCap', url: `${CMC}/v1/altcoin-season-index/latest`, parse: parsers.altSeason, every: 5 * MIN, maxAge: 60 * MIN },
-  pairs: { name: 'Kraken', url: `${KRAKEN}/AssetPairs?pair=XBTEUR,ETHEUR,SOLEUR`, parse: parsers.pairs, every: 60 * MIN, maxAge: 24 * 60 * MIN },
+  limits: { name: 'Kraken', url: `${KRAKEN}/AssetPairs?pair=XBTEUR,ETHEUR,SOLEUR,XBTUSD,ETHUSD,SOLUSD`, parse: parsers.limits, every: 60 * MIN, maxAge: 24 * 60 * MIN },
   // Eigene Datei, die GitHub alle zwei Stunden aus amtlichen Seiten baut (scripts/termine.mjs)
   calendar: { name: 'Kalender', url: './data/termine.json', parse: parseCalendar, every: 10 * MIN, maxAge: 72 * 60 * MIN },
 } as const;
-export type Currency = 'eur' | 'usd';
-/** Quellen, die bei dieser Währung nicht gebraucht werden. Der Euro-Kurs bleibt, denn der Rechner nutzt ihn immer. */
-export const unused = (c: Currency): readonly string[] => (c === 'eur' ? ['tickerUsd', 'btcCandlesUsd', 'ethCandlesUsd'] : ['btcCandles', 'ethCandles']);
+/** Kurse und Kerzen der jeweils anderen Währung. Die ganze App nutzt nur die gewählte. */
+export const unused = (c: Currency, id: string): boolean => {
+  if (/^(ticker|limits|btc|eth|sol)/.test(id) && !/^limits$|Futures$/.test(id)) return id.endsWith('Usd') !== (c === 'usd');
+  return false;
+};
 export type SourceId = keyof typeof SOURCES;
 export type DataOf<K extends SourceId> = ReturnType<(typeof SOURCES)[K]['parse']>;

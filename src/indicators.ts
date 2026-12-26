@@ -80,7 +80,7 @@ export function pattern(bars: Bar[]): Pattern {
   return { name: 'Kein klares Muster', vote: 'flat', level: null };
 }
 
-export function indicators(x: Input, m: Money, coin: CoinInfo): Indicator[] {
+export function indicators(x: Input, m: Money, coin: CoinInfo, pair: string): Indicator[] {
   const out: Indicator[] = [];
   const add = (id: string, title: string, meaning: string, r: { vote: Vote; value: string } | null) =>
     void out.push({ id, title, meaning, ...(r ?? { vote: 'none', value: 'Gerade keine aktuellen Daten. Zählt nicht mit.' }) });
@@ -115,7 +115,7 @@ export function indicators(x: Input, m: Money, coin: CoinInfo): Indicator[] {
       const day = sum(b.slice(-24)), avg = sum(b.slice(-24 * 21, -24)) / 20, q = avg > 0 ? day / avg : 0, ch = (b.at(-1)!.c / b.at(-25)!.c - 1) * 100;
       r = { vote: (q >= 1.2 && ch !== 0 ? (ch > 0 ? 'up' : 'down') : 'flat') as Vote, value: `Letzte 24 Stunden: ${Math.round(day).toLocaleString('de-DE')} ${coin.symbol}, das ist das ${de(q)}-Fache vom Schnitt der 20 Tage davor. Kurs: ${ch > 0 ? '+' : ''}${de(ch)} %.` };
     }
-    add('vol', 'Volumen', `Viel Handel gibt einer Bewegung Gewicht. Es zählt ab dem 1,2-Fachen, in Richtung des Kurses. Gemessen nur bei Kraken in ${coin.symbol}/EUR.`, r);
+    add('vol', 'Volumen', `Viel Handel gibt einer Bewegung Gewicht. Es zählt ab dem 1,2-Fachen, in Richtung des Kurses. Gemessen nur bei Kraken in ${pair}.`, r);
   }
   const p = x.h4 && pattern(x.h4);
   add('pattern', 'Chart-Muster, 4 Std.', 'Es zählen frische Ausbrüche, Fehlausbrüche und bestätigte Doppeltops oder Doppelböden. Ein Dreieck zeigt noch keine Richtung, ein Kanal zählt schon bei der Marktstruktur.',

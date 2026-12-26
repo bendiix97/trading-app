@@ -45,9 +45,10 @@ describe('nur geschlossene Kerzen', () => {
   });
   it('unmögliche Kerzen fallen auf', () => {
     const j = (h: string) => ({ error: [], result: { XXBTZEUR: [[1, '10', h, '9', '11', '10', '1', 1]], last: 1 } });
-    expect(parsers.bars('btc')(j('12'))).toEqual([{ t: 1, o: 10, h: 12, l: 9, c: 11, v: 1 }]);
-    expect(() => parsers.bars('btc')(j('10.5'))).toThrow();
-    expect(() => parsers.bars('eth')(j('12')), 'fremder Coin').toThrow();
+    expect(parsers.bars('btc', 'eur')(j('12'))).toEqual([{ t: 1, o: 10, h: 12, l: 9, c: 11, v: 1 }]);
+    expect(() => parsers.bars('btc', 'eur')(j('10.5'))).toThrow();
+    expect(() => parsers.bars('eth', 'eur')(j('12')), 'fremder Coin').toThrow();
+    expect(() => parsers.bars('btc', 'usd')(j('12')), 'fremde Währung').toThrow();
   });
 });
 describe('Marktphase', () => {
