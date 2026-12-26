@@ -11,5 +11,6 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   const key = e.request.mode === 'navigate' ? new URL('./', self.registration.scope).href : e.request;
-  e.respondWith(fetch(e.request).catch(async () => (await caches.match(key, { ignoreVary: true })) ?? Response.error()));
+  // no-cache: immer beim Server nachfragen, sonst bleibt nach einem Update bis zu 10 Minuten die alte App stehen
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).catch(async () => (await caches.match(key, { ignoreVary: true })) ?? Response.error()));
 });

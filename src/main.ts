@@ -42,7 +42,20 @@ function route(): void {
   if (id === 'rechner') updateCalculator();
   scrollTo(0, 0);
 }
-const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); } };
+// Eine App auf dem Home-Bildschirm lädt beim Zurückkehren nicht neu. Deshalb selbst nach einer neuen Version schauen.
+let lastCheck = 0;
+async function checkVersion(): Promise<void> {
+  if (!import.meta.env.PROD || !navigator.onLine || Date.now() - lastCheck < 60_000) return;
+  lastCheck = Date.now();
+  try {
+    const res = await fetch('./', { cache: 'no-cache' });
+    const html = await res.text();
+    const mine = [...document.querySelectorAll('script[src*="assets/"],link[href*="assets/"]')].map((e) => (e.getAttribute('src') ?? e.getAttribute('href')!).split('/').at(-1)!);
+    if (res.ok && html.includes('id="v-markt"') && mine.some((f) => !html.includes(f))) view('update').hidden = false;
+  } catch { /* offline: beim nächsten Mal */ }
+}
+view('update').onclick = () => location.reload();
+const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); void checkVersion(); } };
 
 button.onclick = async () => { button.classList.add('busy'); await refresh(true); button.classList.remove('busy'); };
 onChange(paint);

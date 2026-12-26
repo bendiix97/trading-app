@@ -52,4 +52,5 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - `npm test` (Rechenregeln, Parser), `npm run build`, `npm run dev`. Veröffentlicht wird über `.github/workflows/pages.yml` bei jedem Push auf `main`, nur nach bestandenen Tests.
 - `src/calc.ts` Rechenregeln · `src/sources.ts` Quellen und Prüfung der Antworten · `src/store.ts` Laden und Alter · `src/market.ts`, `src/calculator.ts`, `src/more.ts` Anzeige · `src/journal.ts` Rechenregeln des Journals · `src/journalStore.ts` Speicher auf dem Gerät · `src/journalView.ts` Anzeige des Journals · `public/theme.js` Hell/Nacht vor dem ersten Bild · `public/sw.js` Offline-Start (nur App-Dateien).
 - Design: Glas-Look, alle Farben oben in `src/style.css`. Unschärfe nur bei Kopfzeile und Leiste. `-webkit-backdrop-filter` immer vor `backdrop-filter` schreiben, sonst wirft der Build eine der beiden weg.
+- Updates: GitHub Pages erlaubt 10 Minuten Zwischenspeicher. `sw.js` fragt deshalb immer nach, und `checkVersion` in `src/main.ts` zeigt bei neuer Version einen Knopf.
 - Neue Datenquelle: Adresse auch in der Content-Security-Policy in `index.html` eintragen.
