@@ -3,7 +3,8 @@ import { COINS, type Coin, type Currency } from './coins';
 import { pct, perCoin, type Mode, type Side } from './calc';
 
 export type Kind = 'uebung' | 'echt';
-export interface Exit { price: number; order: 'limit' | 'market'; date: string; at: number; rulesKept: boolean; feeling: string }
+export interface Exit { price: number; order: 'limit' | 'market'; date: string; at: number; rulesKept: boolean | null; feeling: string; auto?: { minutes: number; both: boolean } } // rulesKept null: noch nicht beantwortet · auto: von der App in Kerzen dieser Länge gefunden
+export interface Watch { filled: number | null; until: number } // Übung: Einstieg erreicht um, geprüft bis
 export interface Trade {
   coin?: Coin; currency?: Currency; // fehlen bei älteren Trades: Bitcoin in Euro
   id: string; kind: Kind; mode: Mode; side: Side; date: string; createdAt: number; updatedAt: number;
@@ -11,6 +12,7 @@ export interface Trade {
   fees: { entry: number; stop: number; target: number; open: number };
   reason: string; ruleBreak: boolean; // schon beim Eintragen gesperrt
   exit: Exit | null;
+  watch?: Watch;
 }
 
 const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
@@ -48,7 +50,7 @@ export function stats(trades: Trade[]): Stats {
 export function monthGoal(trades: Trade[], goal: number, today: string): { sum: number; breaks: number; reached: boolean } {
   const month = trades.filter((t) => t.exit?.date.slice(0, 7) === today.slice(0, 7));
   const { sum } = stats(month);
-  const breaks = month.filter((t) => !keptRules(t)).length;
+  const breaks = month.filter((t) => t.ruleBreak || t.exit!.rulesKept === false).length;
   return { sum, breaks, reached: sum >= goal - 1e-9 && breaks === 0 };
 }
 
@@ -69,7 +71,8 @@ export const isDay = (v: unknown): v is string =>
 
 function validExit(x: any, date: string): boolean {
   return x === null || (!!x && isPrice(x.price) && ['limit', 'market'].includes(x.order) && isDay(x.date) && x.date >= date && isNum(x.at, 1, 1e14)
-    && typeof x.rulesKept === 'boolean' && isText(x.feeling));
+    && (x.rulesKept === null || typeof x.rulesKept === 'boolean') && isText(x.feeling)
+    && (x.auto === undefined || (!!x.auto && isNum(x.auto.minutes, 1, 1440) && typeof x.auto.both === 'boolean')));
 }
 export function isTrade(t: any): t is Trade {
   return !!t && typeof t === 'object' && typeof t.id === 'string' && /^[\w-]{8,64}$/.test(t.id)
@@ -78,7 +81,8 @@ export function isTrade(t: any): t is Trade {
     && [t.entry, t.stop, t.target, t.volume].every(isPrice) && isNum(t.leverage, 1, 5)
     && (t.side === 'long' ? t.stop < t.entry && t.target > t.entry : t.stop > t.entry && t.target < t.entry)
     && !!t.fees && ['entry', 'stop', 'target', 'open'].every((k) => isNum(t.fees[k], 0, 5))
-    && isText(t.reason) && typeof t.ruleBreak === 'boolean' && validExit(t.exit, t.date);
+    && isText(t.reason) && typeof t.ruleBreak === 'boolean' && validExit(t.exit, t.date)
+    && (t.watch === undefined || (!!t.watch && isNum(t.watch.until, 1, 1e14) && (t.watch.filled === null || isNum(t.watch.filled, 1, 1e14))));
 }
 
 export interface JournalFile { app: 'trade-check'; version: 1; goal: number; trades: Trade[] }

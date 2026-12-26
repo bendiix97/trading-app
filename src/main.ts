@@ -16,7 +16,7 @@ const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', signale
 const view = (id: string) => document.getElementById(id)!;
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
-const showJournal = mountJournal(view('v-journal'));
+const { show: showJournal, watch: watchJournal } = mountJournal(view('v-journal'));
 const { update: updateCalculator, setCoin, take } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
 declare global { interface Window { theme: { readonly choice: string; set(next: string): void } } } // public/theme.js
@@ -83,7 +83,7 @@ function route(): void {
   showSignals(id === 'signale');
   if (id === 'signale') refreshBell();
   if (id === 'schule') showSchool(view('v-schule'), lesson ?? '');
-  if (id === 'journal') showJournal();
+  if (id === 'journal') { showJournal(); watchJournal(); }
   if (id === 'rechner') updateCalculator();
   scrollTo(0, 0);
 }
@@ -119,7 +119,7 @@ async function checkVersion(): Promise<void> {
   } catch { /* offline: beim nächsten Mal */ }
 }
 view('update').onclick = () => location.reload();
-const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); void checkVersion(); refreshBell(); } };
+const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); void checkVersion(); refreshBell(); watchJournal(); } };
 
 button.onclick = async () => { button.classList.add('busy'); await refresh(true); button.classList.remove('busy'); };
 onChange(paint);

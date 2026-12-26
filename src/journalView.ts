@@ -2,11 +2,15 @@ import { parseNumber } from './calc';
 import { age, DASH, dec, esc, moneyIn } from './format';
 import { berlinDay, coinOf, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
+import { pairOf } from './coins';
+import { lookAt, watchTrades } from './watch';
 
 const sign = (n: number) => (n > 0.004 ? '+' : n < -0.004 ? '−' : '');
 export const inR = (n: number) => `${sign(n)}${dec(Math.abs(n))}R`;
 const cls = (n: number) => (n > 0.004 ? 'up' : n < -0.004 ? 'down' : '');
 const moneyOf = (t: Trade) => moneyIn(t.currency ?? 'eur');
+const clock = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+const pairName = (t: Trade) => `Kraken ${pairOf(t.coin ?? 'btc', t.currency ?? 'eur').label}`;
 const day = (d: string) => d.split('-').reverse().join('.');
 
 interface Draft { id: string; how: 'stop' | 'target' | 'own' | null; price: string; date: string; rulesKept: boolean | null; feeling: string }
@@ -26,7 +30,26 @@ function draftProblem(t: Trade, d: Draft): string {
   return '';
 }
 
-export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
+/** Woher das automatische Ergebnis kommt. */
+function foundText(t: Trade): string {
+  const { at, auto } = t.exit!;
+  if (!auto) return '';
+  const when = auto.minutes >= 1440 ? '' : `, ${clock.format(at)} bis ${clock.format(at + auto.minutes * 60_000)} Uhr`;
+  return `Automatisch geprüft: ${pairName(t)}${when}.${auto.both ? ' Stop und Ziel lagen in derselben Kerze. Gezählt wird der Stop.' : ''}`;
+}
+/** Stand eines offenen Übungs-Trades. */
+function liveHtml(t: Trade): string {
+  const look = lookAt(t.id), now = Date.now(), money = moneyOf(t), digits = coinOf(t).digits;
+  const source = look.time === null ? '' : `<small>${pairName(t)}, geprüft ${age(look.time, now)}</small>`;
+  if (look.state === 'loading') return '<p>Wird mit Kraken-Kursen geprüft …</p>';
+  if (look.state === 'failed') return `<p class="down">Kraken-Kurse sind gerade nicht abrufbar. Die App holt die Prüfung nach.</p>${source}`;
+  if (look.state === 'unclear') return `<p class="down">Aus den Kerzen lässt sich nicht sicher sagen, was zuerst kam. Schau im Chart nach und schließ den Trade selbst ab.</p>${source}`;
+  if (!t.watch?.filled) return `<p>Wartet auf den Einstieg. Der Kurs war seit dem Eintragen noch nicht bei ${money(t.entry, digits)}.</p>${source}`;
+  const r = resultAt(t, look.price!, 'market').r;
+  return `<p>Läuft. Beim Kurs ${money(look.price!, digits)} wären es <b class="${cls(r)}">${inR(r)}</b> nach Gebühren.</p>${source}`;
+}
+
+export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; watch: () => void } {
   const pressed = (on: boolean) => `aria-pressed="${on}"`;
   const stat = (name: string, value: string, help: string, c = '') => `<div class="row"><div><b>${name}</b><small>${help}</small></div><strong class="${c}">${value}</strong></div>`;
 
@@ -53,10 +76,13 @@ export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
       res ? `<strong class="${cls(res.r)}">${inR(res.r)}</strong>` : '<span class="badge">offen</span>'}</h2>
       <div class="levels"><div><small>Einstieg</small>${money(t.entry, coin.digits)}</div><div><small>Stop</small>${money(t.stop, coin.digits)}</div><div><small>Ziel</small>${money(t.target, coin.digits)}</div></div>
       ${res ? `<p>${inR(res.r)} (${sign(res.eur)}${money(Math.abs(res.eur))}), Ausstieg ${money(t.exit!.price)} am ${day(t.exit!.date)}</p>
-        <p class="${keptRules(t) ? 'up' : 'down'}">${keptRules(t) ? '✓ Regeln eingehalten' : '✕ Regel gebrochen'}</p>${t.exit!.feeling ? `<p>Gefühl: ${esc(t.exit!.feeling)}</p>` : ''}`
+        ${t.exit!.auto ? `<small>${foundText(t)}</small>` : ''}
+        ${t.exit!.rulesKept === null && !t.ruleBreak ? (editing ? '' : '<div class="field"><span>Alle Regeln eingehalten?</span><div class="switch"><button type="button" data-answer="1">Ja</button><button type="button" data-answer="0">Nein</button></div></div>')
+          : `<p class="${keptRules(t) ? 'up' : 'down'}">${keptRules(t) ? '✓ Regeln eingehalten' : '✕ Regel gebrochen'}</p>`}${t.exit!.feeling ? `<p>Gefühl: ${esc(t.exit!.feeling)}</p>` : ''}`
         : t.ruleBreak ? '<p class="down">✕ War beim Eintragen gesperrt</p>' : ''}
+      ${!res && t.kind === 'uebung' && !editing ? `<div data-live>${liveHtml(t)}</div>` : ''}
       ${t.reason ? `<p>Grund: ${esc(t.reason)}</p>` : ''}
-      ${editing ? form(t, draft!) : `<div class="actions"><button type="button" data-act="edit">${res ? 'Bearbeiten' : 'Abschließen'}</button><button type="button" data-act="delete">Löschen</button></div>`}</section>`;
+      ${editing ? form(t, draft!) : `<div class="actions"><button type="button" data-act="edit">${res ? 'Bearbeiten' : t.kind === 'uebung' ? 'Selbst beenden' : 'Abschließen'}</button><button type="button" data-act="delete">Löschen</button></div>`}</section>`;
   }
 
   function preview(): void {
@@ -70,13 +96,31 @@ export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
     root.querySelector<HTMLButtonElement>('[data-act=save]')!.disabled = bad !== '';
   }
 
+  let waiting = false; // neues Ergebnis da, aber der Nutzer tippt gerade
+  function watch(): void {
+    const typing = () => draft !== null || (root.contains(document.activeElement) && document.activeElement!.matches('input,textarea'));
+    const repaint = () => {
+      if (root.hidden) { waiting = false; return; } // beim Öffnen wird ohnehin neu gezeichnet
+      if (waiting && !typing()) return render();
+      root.querySelectorAll<HTMLElement>('[data-live]').forEach((box) => {
+        const t = journal.trades.find((x) => x.id === box.closest<HTMLElement>('[data-trade]')!.dataset.trade);
+        if (t && !t.exit) box.innerHTML = liveHtml(t);
+      });
+    };
+    repaint();
+    if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+    void watchTrades(() => draft?.id ?? null, (changed) => { waiting ||= changed; repaint(); });
+  }
+
   function render(showKind?: Kind): void {
+    waiting = false;
     if (showKind) { kind = showKind; draft = null; message = ''; }
     const now = Date.now();
     const mine = journal.trades.filter((t) => t.kind === kind);
     const all = stats(mine), kept = stats(mine.filter(keptRules)), goal = monthGoal(mine, journal.goal, berlinDay(now));
     const newest = (a: Trade, b: Trade) => (b.exit?.date ?? b.date).localeCompare(a.exit?.date ?? a.date) || b.createdAt - a.createdAt;
-    const open = mine.filter((t) => !t.exit).sort(newest), done = mine.filter((t) => t.exit).sort(newest);
+    const asks = (t: Trade) => !t.exit || (t.exit.rulesKept === null && !t.ruleBreak); // offen oder Regelfrage fehlt: steht oben
+    const open = mine.filter(asks).sort(newest), done = mine.filter((t) => !asks(t)).sort(newest);
     const width = Math.max(0, Math.min(100, (goal.sum / journal.goal) * 100));
     root.innerHTML = `
       <div class="switch kind" role="group" aria-label="Art der Trades"><button type="button" data-kind="uebung" ${pressed(kind === 'uebung')}>Übung</button><button type="button" data-kind="echt" ${pressed(kind === 'echt')}>Echt</button></div>
@@ -141,17 +185,19 @@ export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
   root.addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!b) return;
-    const { act, how, rules, kind: k } = b.dataset;
+    const { act, how, rules, answer, kind: k } = b.dataset;
     const t = journal.trades.find((x) => x.id === b.closest<HTMLElement>('[data-trade]')?.dataset.trade);
     if (act === 'export') return void backup();
     message = '';
     if (k) return render(k as Kind);
     if (!t) return;
-    if (act === 'edit') {
-      const x = t.exit;
+    if (answer && t.exit) journal.put({ ...t, updatedAt: Date.now(), exit: { ...t.exit, rulesKept: answer === '1' } });
+    else if (act === 'edit') {
+      const x = t.exit, look = lookAt(t.id);
+      const current = !x && t.watch?.filled && look.state === 'ok' && Date.now() - look.time! < 120_000 ? look.price : null;
       draft = {
-        id: t.id, how: !x ? null : x.price === t.stop && x.order === 'market' ? 'stop' : x.order === 'limit' ? 'target' : 'own',
-        price: x ? dec(x.price, 2, 0) : '', date: x?.date ?? berlinDay(Date.now()), rulesKept: x?.rulesKept ?? null, feeling: x?.feeling ?? '',
+        id: t.id, how: !x ? (current ? 'own' : null) : x.price === t.stop && x.order === 'market' ? 'stop' : x.order === 'limit' ? 'target' : 'own',
+        price: x ? dec(x.price, 2, 0) : current ? dec(current, 2, 0) : '', date: x?.date ?? berlinDay(Date.now()), rulesKept: x?.rulesKept ?? null, feeling: x?.feeling ?? '',
       };
     } else if (act === 'cancel') draft = null;
     else if (act === 'delete') {
@@ -162,9 +208,11 @@ export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
     else if (draft && rules) draft.rulesKept = rules === '1';
     else if (draft && act === 'save') {
       if (draftProblem(t, draft)) return;
+      const x = t.exit, price = draftPrice(t, draft)!;
+      const same = x?.auto && x.price === price && x.order === orderOf(draft) && x.date === draft.date;
       const ok = journal.put({
         ...t, updatedAt: Date.now(),
-        exit: { price: draftPrice(t, draft)!, order: orderOf(draft), date: draft.date, at: t.exit?.at ?? Date.now(), rulesKept: !t.ruleBreak && draft.rulesKept === true, feeling: draft.feeling.trim() },
+        exit: { price, order: orderOf(draft), date: draft.date, at: t.exit?.at ?? Date.now(), rulesKept: !t.ruleBreak && draft.rulesKept === true, feeling: draft.feeling.trim(), ...(same ? { auto: x.auto } : {}) },
       });
       if (ok) draft = null;
     }
@@ -188,5 +236,5 @@ export function mountJournal(root: HTMLElement): (showKind?: Kind) => void {
       render();
     }
   });
-  return render;
+  return { show: render, watch };
 }

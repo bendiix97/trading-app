@@ -29,13 +29,13 @@ function setAside(raw: string, text: string): void {
 let data = read();
 addEventListener('storage', (e) => { if (e.key === KEY) data = read(); });
 
-function save(next: Data): boolean {
+function save(next: Data, quiet = false): boolean { // quiet: von selbst gespeichert, eine Meldung bleibt stehen
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch {
     problem = 'Speichern fehlgeschlagen. Der letzte Schritt wurde nicht übernommen.';
     return false;
   }
   data = next;
-  problem = '';
+  if (!quiet) problem = '';
   void navigator.storage?.persist?.().catch(() => false);
   return true;
 }
@@ -46,6 +46,7 @@ export const journal = {
   get lastBackup() { return data.lastBackup; },
   get problem() { return problem; },
   put: (t: Trade) => save({ ...data, trades: [...data.trades.filter((x) => x.id !== t.id), t] }),
+  track: (t: Trade) => save({ ...data, trades: data.trades.map((x) => (x.id === t.id ? t : x)) }, true),
   remove: (id: string) => save({ ...data, trades: data.trades.filter((t) => t.id !== id) }),
   setGoal: (goal: number) => save({ ...data, goal }),
   markBackup: () => save({ ...data, lastBackup: Date.now() }),

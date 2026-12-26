@@ -170,7 +170,7 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     $<HTMLButtonElement>('to-journal').disabled = !pending;
     $<HTMLElement>('to-journal').textContent = !pending ? 'Erst den Trade ausfüllen' : ok ? 'Ins Journal übernehmen' : 'Trotz Sperre eintragen';
     $<HTMLElement>('to-journal').classList.toggle('danger', !!pending && !ok);
-    $<HTMLElement>('journal-note').textContent = pending && !ok ? 'Der Trade zählt dann dauerhaft als Regelbruch.' : 'Die App handelt nicht. Sie schreibt den Trade nur auf.';
+    $<HTMLElement>('journal-note').textContent = pending && !ok ? 'Der Trade zählt dann dauerhaft als Regelbruch.' : kind === 'uebung' ? 'Ohne Geld. Die App prüft danach mit Kraken-Kursen, ob Stop oder Ziel zuerst kommt.' : 'Die App handelt nicht. Sie schreibt den Trade nur auf.';
     $<HTMLElement>('result').innerHTML = resultCard(trade.result, side, mode, info, cur);
   }
 
