@@ -14,8 +14,8 @@
 |---|---|---|
 | 0 | Fragen und Plan | fertig, Entwurf freigegeben |
 | 1 | Grundgerüst mit Leiste, Markt, Rechner, Regelwerk, Hosting | gebaut und getestet; Adresse: https://bendiix97.github.io/trading-app/; auf dem iPhone in Benutzung, Funktion abgenommen |
-| 2 | Journal | gebaut und getestet, Abnahme durch den Nutzer offen |
-| 3 | News & Kalender | offen |
+| 2 | Journal | fertig, Nutzer hat danach Phase 3 freigegeben |
+| 3 | News & Kalender | gebaut und getestet, Abnahme durch den Nutzer offen |
 | 4 | Signale (erst Teil a, dann Teil b) | offen |
 | 5 | Chart-Schule | offen |
 
@@ -57,4 +57,7 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - `src/calc.ts` Rechenregeln · `src/sources.ts` Quellen und Prüfung der Antworten · `src/store.ts` Laden und Alter · `src/market.ts`, `src/calculator.ts`, `src/more.ts` Anzeige · `src/journal.ts` Rechenregeln des Journals · `src/journalStore.ts` Speicher auf dem Gerät · `src/journalView.ts` Anzeige des Journals · `public/theme.js` Hell/Nacht vor dem ersten Bild · `public/sw.js` Offline-Start (nur App-Dateien).
 - Design: Glas-Look, alle Farben oben in `src/style.css`. Unschärfe nur bei Kopfzeile und Leiste. `-webkit-backdrop-filter` immer vor `backdrop-filter` schreiben, sonst wirft der Build eine der beiden weg.
 - Updates: GitHub Pages erlaubt 10 Minuten Zwischenspeicher. `sw.js` fragt deshalb immer nach, und `checkVersion` in `src/main.ts` zeigt bei neuer Version einen Knopf.
+- Kalender: `scripts/termine.mjs` schreibt `public/data/termine.json` (nicht im Repo) vor jedem Bau, auch alle zwei Stunden per Zeitplan. Fällt eine Quelle aus, bleibt ihr letzter veröffentlichter Stand mit altem Datum. Ampel und Prüfung in `src/calendar.ts`, Anzeige in `src/news.ts`. In der Cloud-Umgebung mit `NODE_USE_ENV_PROXY=1` starten.
+- **Jeden Herbst:** BLS-Termine des nächsten Jahres im Skript ergänzen (amtlicher Jahresplan auf whitehouse.gov). Ohne sie zeigt die Ampel ab Januar 2028 „Unbekannt“.
+- GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Änderung am Code ab. Dann im Reiter „Actions“ wieder einschalten. Nach drei Tagen ohne neue Daten zeigt die Ampel „Unbekannt“.
 - Neue Datenquelle: Adresse auch in der Content-Security-Policy in `index.html` eintragen.

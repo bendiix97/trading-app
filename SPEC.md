@@ -87,3 +87,6 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - Design: Glas-Look („Liquid Glass“) mit Nachtmodus. Unter „Mehr“ wählbar: Automatisch, Hell, Nacht. Dazu eine 24-Stunden-Kurslinie aus Kraken-Kerzen; bei Lücken in den Daten fehlt sie.
 - Markt-Übersicht: kompakt, ohne Erklärtext auf den Karten. Quelle und Alter bleiben an jedem Wert. Erklärungen stehen gesammelt unter „Was bedeuten die Werte?“.
 - Markt: Kurse in € oder $ wählbar. Dollar-Kurse kommen aus Krakens eigenen Dollar-Paaren, nichts wird umgerechnet. Rechner und Journal bleiben in Euro.
+- News & Kalender: Termine aus amtlichen Quellen (Fed, EZB, BEA automatisch; BLS von Hand, weil die BLS automatische Abrufe verbietet). Nur Zinsentscheide samt Pressekonferenz, Inflation, Arbeitsmarkt, Wirtschaftswachstum. Kein kostenloser, erlaubter Anbieter für Erwartung, Ergebnis und News mit Einschätzung: dort Strich und Link. Eine Einschätzung gibt die App nicht ab.
+- Ampel: rot von 2 Stunden vor bis 1 Stunde nach einem Termin, bei alten oder fehlenden Daten „Unbekannt“, nie grün. Der Rechner warnt, sperrt aber nicht.
+- Statt Cloudflare holt GitHub Actions alle zwei Stunden die Termine. Kein weiteres Konto nötig.

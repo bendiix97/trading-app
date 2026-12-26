@@ -2,6 +2,7 @@ import { checkReason, computeTrade, effectiveFees, parseNumber, targetForRule, t
 import { age, DASH, dec, esc, eur } from './format';
 import { berlinDay, journalLocks, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
+import { newsWarning } from './news';
 import { get, readLocal, refresh, writeLocal } from './store';
 
 const KEY = 'rechner-v2';
@@ -125,6 +126,8 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     problems.push(...journalLocks([...journal.trades], kind, berlinDay(now)));
     const notes = [...trade.warnings];
     if (!info) notes.push('Krakens aktuelle Vorgaben (z. B. Mindestmenge) konnten gerade nicht geprüft werden.');
+    const news = newsWarning(now);
+    if (news) notes.unshift(news);
     const ok = problems.length === 0;
     $<HTMLElement>('verdict').innerHTML = `<section class="card verdict ${ok ? 'ok' : 'locked'}"><h2>${ok ? '✓ Trade erlaubt' : '✕ Noch gesperrt'}</h2>
       ${ok ? `<p>${trade.result && trade.result.leverage > trade.result.recommended ? 'Die festen Regeln sind erfüllt, nur dein Hebel ist höher als empfohlen.' : 'Alle Regeln sind erfüllt.'} Das ist keine Empfehlung, die Entscheidung liegt bei dir.</p>` : `<ul>${problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`}</section>

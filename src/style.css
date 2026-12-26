@@ -157,3 +157,16 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 .tools{display:flex;align-items:center;gap:8px}
 #currency{width:104px}
 #currency button{min-height:44px;font-size:18px;padding:4px}
+
+/* Kalender */
+.light{display:flex;gap:16px;align-items:center}
+.light h2{font-size:20px;margin:0}
+.light p{margin:2px 0 0}
+.light i{flex:none;width:44px;height:44px;border-radius:50%;background:var(--dim);box-shadow:inset 0 2px 6px rgb(255 255 255/.35)}
+.light.red i{background:var(--down)}.light.green i{background:var(--up)}
+.light.unknown i{background:none;box-shadow:inset 0 0 0 3px var(--dim)}
+.event{align-items:flex-start;justify-content:flex-start;padding:9px 0}
+.event time{flex:none;width:86px;white-space:nowrap;font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums}
+.event time b{color:var(--text);font-size:16px}
+.event>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.help a{color:var(--accent)}

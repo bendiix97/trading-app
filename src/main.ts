@@ -2,11 +2,12 @@ import './style.css';
 import { mountCalculator } from './calculator';
 import { mountJournal } from './journalView';
 import { renderMarket } from './market';
+import { renderNews } from './news';
 import { moreHtml, rulesHtml, soon } from './more';
 import type { Currency } from './sources';
 import { currency, onChange, refresh } from './store';
 
-const TITLES: Record<string, string> = { markt: 'Markt', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk' };
+const TITLES: Record<string, string> = { markt: 'Markt', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender' };
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
 const view = (id: string) => document.getElementById(id)!;
 view('v-signale').innerHTML = soon('Signale', 4, 'Hier prüft die App später dein Regelwerk am echten Chart.');
@@ -27,12 +28,16 @@ currencyButtons.forEach((b) => { b.onclick = () => { currency.set(b.dataset.curr
 paintCurrency();
 
 const button = view('refresh') as HTMLButtonElement;
+/** Neu zeichnen, ohne aufgeklappte Bereiche zuzuklappen. */
+function redraw(root: HTMLElement, html: string): void {
+  const open = new Set([...root.querySelectorAll('details[open]>summary')].map((s) => s.textContent));
+  root.innerHTML = html;
+  root.querySelectorAll('details').forEach((d) => { d.open = open.has(d.querySelector('summary')!.textContent); });
+}
 function paint(): void {
   if (document.visibilityState === 'hidden') return;
-  const market = view('v-markt');
-  const helpOpen = market.querySelector('details')?.open ?? false; // Neuzeichnen soll die Erklärung nicht zuklappen
-  market.innerHTML = renderMarket();
-  market.querySelector('details')!.open = helpOpen;
+  redraw(view('v-markt'), renderMarket());
+  redraw(view('v-news'), renderNews());
   updateCalculator();
   view('offline').hidden = navigator.onLine;
 }
@@ -41,7 +46,7 @@ function route(): void {
   for (const key of Object.keys(TITLES)) view(`v-${key}`).hidden = key !== id;
   view('title').textContent = TITLES[id]!;
   button.hidden = view('currency').hidden = id !== 'markt';
-  const tab = id === 'regelwerk' ? 'mehr' : id;
+  const tab = id === 'regelwerk' || id === 'news' ? 'mehr' : id;
   document.querySelectorAll('nav a').forEach((a, i) => {
     if (a.getAttribute('href') !== `#${tab}`) return a.removeAttribute('aria-current');
     a.setAttribute('aria-current', 'page');

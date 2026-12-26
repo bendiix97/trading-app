@@ -1,4 +1,6 @@
 // Datenquellen: Abruf und strenge Prüfung der Antworten. Unerwartetes gilt als Fehler, nie als Wert.
+import { parseCalendar } from './calendar';
+
 type Json = any; // eslint-disable-line -- fremde Antworten, werden unten geprüft
 
 export type Candle = [time: number, open: number]; // Sekunden, Eröffnungskurs
@@ -115,6 +117,8 @@ export const SOURCES = {
   fearGreed: { name: 'CoinMarketCap', url: `${CMC}/v3/fear-and-greed/latest`, parse: parsers.fearGreed, every: 5 * MIN, maxAge: 60 * MIN },
   altSeason: { name: 'CoinMarketCap', url: `${CMC}/v1/altcoin-season-index/latest`, parse: parsers.altSeason, every: 5 * MIN, maxAge: 60 * MIN },
   pairInfo: { name: 'Kraken', url: `${KRAKEN}/AssetPairs?pair=XBTEUR`, parse: parsers.pairInfo, every: 60 * MIN, maxAge: 24 * 60 * MIN },
+  // Eigene Datei, die GitHub alle zwei Stunden aus amtlichen Seiten baut (scripts/termine.mjs)
+  calendar: { name: 'Kalender', url: './data/termine.json', parse: parseCalendar, every: 10 * MIN, maxAge: 72 * 60 * MIN },
 } as const;
 export type Currency = 'eur' | 'usd';
 /** Quellen, die bei dieser Währung nicht gebraucht werden. Der Euro-Kurs bleibt, denn der Rechner nutzt ihn immer. */
