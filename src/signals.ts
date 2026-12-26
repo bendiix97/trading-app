@@ -101,9 +101,7 @@ export function marketPhase(bars: Bar[]): PhaseInfo {
 
 export type State = 'yes' | 'no' | 'unknown';
 export interface Condition { id: 'structure' | 'ema' | 'pullback' | 'confirm' | 'room' | 'news'; state: State; title: string; value: string }
-export interface Setup { verdict: 'ready' | 'wait' | 'none'; side: Side | null; phase: Phase; met: number; conditions: Condition[]; entry: number; stop: number | null; need: number | null; info: PhaseInfo; ema20h: number; atrH: number; confirm: Confirm | null }
-/** Die Bestätigungskerze: Beginn in Sekunden und die Marke, die ihr Schluss überwunden hat. */
-export interface Confirm { t: number; level: number; side: Side }
+export interface Setup { verdict: 'ready' | 'wait' | 'none'; side: Side | null; phase: Phase; met: number; conditions: Condition[]; entry: number; stop: number | null; need: number | null; info: PhaseInfo; ema20h: number; atrH: number }
 type Money = (n: number) => string;
 
 const clock = (s: number) => new Date(s * 1000).toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
@@ -137,7 +135,7 @@ export function checkSetup(h4: Bar[], h1: Bar[], fees: Fees, news: boolean | nul
     add('ema', up || down ? right : 'unknown', up ? 'Kurs über der EMA 50' : down ? 'Kurs unter der EMA 50' : 'Kurs auf der richtigen Seite der EMA 50', `Kurs ${m(info.close)}, EMA 50: ${m(info.ema50)}.`);
   }
 
-  let stop: number | null = null, need: number | null = null, confirm: Confirm | null = null;
+  let stop: number | null = null, need: number | null = null;
   if (!side) {
     const skip = 'Wird erst geprüft, wenn die Marktphase klar ist.';
     add('pullback', 'unknown', 'Pullback an die EMA 20', skip);
@@ -162,7 +160,6 @@ export function checkSetup(h4: Bar[], h1: Bar[], fees: Fees, news: boolean | nul
     const over = long ? last.c > level : last.c < level;
     const back = phase === 'range' || (long ? last.c > ema20h : last.c < ema20h);
     add('confirm', touch >= 0 && over && back, 'Bestätigungskerze', `${touch >= 0 && over && back ? `Die 1-Stunden-Kerze von ${hours(last.t)} schloss bei ${m(last.c)}, also ${long ? 'über dem Hoch' : 'unter dem Tief'} der Kerze davor (${m(level)}).` : `Die letzte 1-Stunden-Kerze (${hours(last.t)}) schloss bei ${m(last.c)}, ${long ? 'Hoch' : 'Tief'} der Kerze davor: ${m(level)}.`}${touch < 0 ? ' Zählt erst nach einem Pullback.' : over && !back ? ` Der Kurs liegt noch auf der falschen Seite der EMA 20 (${m(ema20h)}).` : ''}`);
-    if (touch >= 0 && over && back) confirm = { t: last.t, level, side };
 
     const lastSwing = swings(h1, 2).filter((x) => x.high !== long).at(-1);
     const since = h1.slice(lastSwing ? Math.min(lastSwing.i, from) : from);
@@ -178,5 +175,5 @@ export function checkSetup(h4: Bar[], h1: Bar[], fees: Fees, news: boolean | nul
   }
   add('news', news ?? 'unknown', 'Kein großer Termin nah', news === null ? 'Die Termine sind gerade nicht aktuell. Prüf sie selbst.' : news ? 'Kein großer Termin in den nächsten 2 Stunden oder in der letzten Stunde.' : 'Ein großer Termin ist nah. Danach eine Stunde Pause.');
   const met = conditions.filter((c) => c.state === 'yes').length;
-  return { verdict: met === conditions.length ? 'ready' : side ? 'wait' : 'none', side, phase, met, conditions, entry: last.c, stop, need, info, ema20h, atrH, confirm };
+  return { verdict: met === conditions.length ? 'ready' : side ? 'wait' : 'none', side, phase, met, conditions, entry: last.c, stop, need, info, ema20h, atrH };
 }

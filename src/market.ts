@@ -1,5 +1,6 @@
 import { age, bigUsd, clock, DASH, dec, esc, eur, signedPct, usd } from './format';
 import { change24h, last24h, SOURCES, type Candle, type SourceId } from './sources';
+import { lightCard } from './news';
 import { currency, get, type View } from './store';
 
 export const badge = (v: View<SourceId>) => (v.status === 'stale' ? '<span class="badge">veraltet</span>' : '');
@@ -63,7 +64,7 @@ export function renderMarket(now = Date.now()): string {
   const g = get('global', now), f = get('fearGreed', now), a = get('altSeason', now);
   const alt = a.data?.value ?? null;
   const bar = (n: number) => `<progress max="100" value="${n}"></progress>`;
-  return `${priceCard('Bitcoin', 'btc', now)}${priceCard('Ethereum', 'eth', now)}
+  return `<a class="plain" href="#news">${lightCard(now, true)}</a>${priceCard('Bitcoin', 'btc', now)}${priceCard('Ethereum', 'eth', now)}
   <div class="tiles">
     ${tile('Angst & Gier', 'fearGreed', f, now, f.data ? `<div class="gaugebox">${gauge(f.data.value)}${big(dec(f.data.value, 0))}<b>${FNG[f.data.label.toLowerCase()] ?? esc(f.data.label)}</b></div>` : big(DASH))}
     ${tile('Altcoin-Saison', 'altSeason', a, now, alt === null ? big(DASH) : `${big(`${dec(alt, 0)} <span>von 100</span>`)}${bar(alt)}<b>${alt >= 75 ? 'Altcoins vorn' : alt <= 25 ? 'Bitcoin vorn' : 'Ausgeglichen'}</b>`)}

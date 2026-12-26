@@ -46,10 +46,15 @@ function paint(): void {
   updateCalculator();
   view('offline').hidden = navigator.onLine;
 }
+let newsFrom = 'mehr'; // „Zurück“ im Kalender führt dorthin, wo man herkam
+view('v-news').addEventListener('click', (e) => { if ((e.target as Element).closest('.back')) { e.preventDefault(); location.hash = newsFrom; } });
+let shown = 'mehr';
 function route(): void {
   if (/^#signale/.test(location.hash)) history.replaceState(null, '', '#lage'); // alte Adresse
   const lesson = /^#schule-([\w-]+)$/.exec(location.hash)?.[1];
   const id = lesson ? 'schule' : Object.hasOwn(TITLES, location.hash.slice(1)) ? location.hash.slice(1) : 'markt';
+  if (id === 'news' && shown !== 'news') newsFrom = shown;
+  shown = id;
   for (const key of Object.keys(TITLES)) view(`v-${key}`).hidden = key !== id;
   view('title').textContent = TITLES[id]!;
   button.hidden = id !== 'markt';
@@ -119,7 +124,6 @@ route();
 wake();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.addEventListener('message', (e) => { const url = (e.data as { open?: string } | null)?.open; if (url) location.hash = new URL(url).hash; });
   void navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
     const files = [...document.querySelectorAll<HTMLElement>('script[src],link[href]')].map((e) => (e as HTMLScriptElement).src || (e as HTMLLinkElement).href);
     reg.active?.postMessage([new URL('./', location.href).href, ...files]);

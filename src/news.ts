@@ -37,12 +37,12 @@ const row = (e: CalendarEvent, today: boolean, now: number) => `<div class="row 
   <div><b>${esc(e.title).replaceAll('-', '\u2011')}</b><small>${countdown(e.at, now)}${today ? `<br>${HELP[e.kind] ?? ''}` : ''}</small></div></div>`;
 
 /** Ampel mit dem nächsten Termin. */
-export function lightCard(now: number): string {
+export function lightCard(now: number, small = false): string {
   const v = get('calendar', now), c = v.data, l = trafficLight(c, now), next = c?.events.find((e) => e.at > now);
   const text = l.color === 'red' ? ['Jetzt lieber warten', `${l.events.map((e) => esc(e.title)).join(', ')}. Pause bis ${time(l.until!)}.`]
     : l.color === 'green' ? ['Kein großer Termin nah', next ? `Nächster: ${esc(next.title)}, ${countdown(next.at, now)}.` : '']
       : ['Unbekannt', c ? 'Die Termine sind zu alt. Prüf sie bitte selbst.' : v.loading ? 'Die Termine werden geladen …' : 'Die Termine sind gerade nicht erreichbar. Prüf sie bitte selbst.'];
-  return `<section class="card light ${l.color}"><i aria-hidden="true"></i><div><h2>${text[0]}</h2><p>${text[1]}</p></div></section>`;
+  return `<section class="card light ${small ? 'small ' : ''}${l.color}"><i aria-hidden="true"></i><div><h2>${text[0]}</h2><p>${text[1]}</p></div></section>`;
 }
 
 export function renderNews(now = Date.now()): string {

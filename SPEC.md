@@ -76,7 +76,7 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 
 **26.12.2026**
 - Die App ist auf BTC/EUR bei Kraken ausgelegt. Kurse und Kerzen kommen deshalb aus dem Paar BTC/EUR. Der Rechner nutzt Krakens Regeln für Spot-Margin.
-- Eine kleine kostenlose Hilfsfunktion (z. B. Cloudflare) ist erlaubt, geplant ab Phase 3.
+- Keine Dienste, für die man ein weiteres Konto braucht oder die etwas kosten.
 - GitHub Pages mit öffentlichem Programmcode ist in Ordnung.
 - Bestätigt: Gebühren in den Rechner aufnehmen; Trades sperren, deren Stop für die Hebel-Regel zu eng ist (unter 0,4 % bei 1 % Risiko).
 - Der Rechner nutzt pauschal Krakens Gebühren der untersten Stufe (0,40 % Limit, 0,80 % Sofort, 0,02 % Margin-Eröffnung, Stand 26.12.2026). Sie sind änderbar.
@@ -101,7 +101,7 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - Neuer Tab „Chart“ (sechster Tab): Live-Kerzen von Kraken für BTC, ETH, SOL in € oder $, 1 Minute bis 1 Woche, je Ansicht die letzten 720 Kerzen. Fällt die Live-Verbindung aus, wird alle 10 Sekunden abgerufen und das Alter gezeigt.
 - Chart: Indikatoren frei wählbar und mit dem Auge aus- und einblendbar, höchstens 3 unter den Kerzen. Werkzeuge mit Stern als Favoriten, die liegen direkt unter dem Chart. Zeichnungen bleiben auf dem Gerät, getrennt nach Coin und Währung.
 - Long/Short-Werkzeug: Ein Tipp setzt den Einstieg, Stop und Ziel lassen sich ziehen oder eintippen. Zeigt CRV vor und nach Gebühren (Gebühren aus dem Rechner) und die Regel 1:2. Die Startwerte sind nur ein Anfang, keine Empfehlung. „Im Rechner prüfen“ übernimmt alles, bei Short mit Margin.
-- Mitteilungen (ersetzt „Keine Push-Nachrichten“): Erfüllt ein Setup neu 6 von 6, kommt auf Wunsch eine Mitteilung, auch bei geschlossener App. Ein kostenloser Dienst bei Cloudflare prüft dafür alle 5 Minuten. Für denselben Coin und dieselbe Richtung liegen mindestens 4 Stunden dazwischen. Die Mitteilung sagt „Setup erfüllt“ und nie „Kaufen“ oder „Verkaufen“.
+- Mitteilungen: Es gibt keine. Der frühere Dienst (6/6, Cloudflare) ist entfernt.
 - Bestätigungskerze: Die App nennt die Uhrzeit der Kerze, und „Im Chart zeigen“ hebt sie im 1-Stunden-Chart hervor.
 - Chart-Schule: 11 Lektionen mit gezeichneten Beispielen (so beschriftet) und 3 Übungen: Marktphase erkennen, Trade planen, Range handeln. Jede Aufgabe ist ein neuer echter Ausschnitt aus Krakens Futures-Archiv (Bitcoin und Ethereum seit 2020, Solana seit 2022). Eine Stelle kommt erst wieder, wenn alle dran waren. Richtig ist, was die Regeln der Signale zum damaligen Zeitpunkt sagen. Datum und weiterer Verlauf erscheinen erst nach der Antwort. Ausbruch, Retest und Fehlausbruch werden erklärt, sind aber kein Einstieg im Regelwerk.
 - Range: Ist der Kurs gerade über den Rand hinausgelaufen, liegt der Stop auch hinter dieser Spitze.
@@ -124,7 +124,9 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
     - „Gewinner halten“: Zwischenstand ab +3, +5 oder +10 R. Richtig ist Nein, solange die Ausstiegsregel nicht erreicht ist. Dazwischen kommen Ausstiegstage, dort ist Ja richtig. Ausgewählt nach dem Zwischenstand, also auch Trades, die danach wieder abgaben.
     - „Wiedereinstieg nach dem Stop“: beginnt mit Bitcoin am 20.06.2023, auch Tage ohne neuen Einstieg.
     - Ergebnisse in R nach Gebühren (0,05 % je Seite), ohne Funding, weil es für die alten Jahre fehlt.
-  - Entschieden für Schritt 4: Der Dienst speichert nichts über Trades. Er meldet nach Tagesschluss je Coin nur Fakten, auch die Ausstiegsbedingungen für Long und Short. Er bleibt aus, bis er ausdrücklich freigegeben ist.
+  - Schritt 4 (Mitteilungen) ist nicht gebaut. Bedingung: ohne Konto bei einem weiteren Dienst und ohne Kosten. Cloudflare scheidet damit aus, der alte Dienst ist entfernt. Möglich wäre es nur über GitHub Actions, das ist noch nicht entschieden.
+    - Vorgaben, falls es kommt: erst senden, wenn die neue Tageskerze da ist, sonst „Daten veraltet“ ohne Werte. Je Coin nur Fakten: Long x/2, Short x/2, Einstieg erfüllt, Ausstieg Long und Short, Stop der laut Strategie offenen Position berührt. Nichts über Trades speichern.
   - Einstieg wie im Backtest: an jedem Tag mit 2/2, solange keine Position offen ist. Endet ein Trade, darf derselbe Tagesschluss schon der nächste Einstieg sein. „Lage“ zeigt, ob die Strategie gerade eine Position offen hätte (Richtung, seit wann, Einstieg, Stop, Ausstiegsmarke für den nächsten Tagesschluss). Der Knopf zum Rechner erscheint nur für Bitcoin und Ethereum, nur für den Einstieg zum letzten Tagesschluss und nur bis zum nächsten.
   - Rechner, Modus „Trendfolge (Übung)“: Richtung, Einstieg und Stop kommen von der Strategie und sind nicht änderbar. Keine Checkliste, kein Ziel, keine 1:2-Sperre. Risiko höchstens 1 %, Hebel höchstens 5x. Liquidation näher als 3 × Stop-Abstand: Warnung, vor dem Stop: gesperrt.
   - Journal: Die App beendet diese Übungen selbst (Stop oder 10-Tage-Ausstieg), selbst beenden geht nicht, nur löschen. Ergebnis in R nach Gebühren und echtem Funding, fehlende Stunden werden genannt. Eigene Statistik, zählt nicht zum Monatsziel.
+- „Markt“ zeigt ganz oben klein die Termin-Ampel mit dem nächsten Termin. Ein Tipp öffnet den Kalender.
