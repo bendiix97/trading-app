@@ -1,0 +1,52 @@
+import './style.css';
+import { mountCalculator } from './calculator';
+import { renderMarket } from './market';
+import { moreHtml, rulesHtml, soon } from './more';
+import { onChange, refresh } from './store';
+
+const TITLES: Record<string, string> = { markt: 'Markt', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk' };
+// Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
+const view = (id: string) => document.getElementById(id)!;
+view('v-signale').innerHTML = soon('Signale', 4, 'Hier prüft die App später dein Regelwerk am echten Chart.');
+view('v-journal').innerHTML = soon('Journal', 2, 'Hier hältst du bald deine Trades fest und siehst deine Statistik in R.');
+view('v-mehr').innerHTML = moreHtml;
+view('v-regelwerk').innerHTML = rulesHtml;
+const updateCalculator = mountCalculator(view('v-rechner'));
+
+const button = view('refresh') as HTMLButtonElement;
+function paint(): void {
+  if (document.visibilityState === 'hidden') return;
+  view('v-markt').innerHTML = renderMarket();
+  updateCalculator();
+  view('offline').hidden = navigator.onLine;
+}
+function route(): void {
+  const id = Object.hasOwn(TITLES, location.hash.slice(1)) ? location.hash.slice(1) : 'markt';
+  for (const key of Object.keys(TITLES)) view(`v-${key}`).hidden = key !== id;
+  view('title').textContent = TITLES[id]!;
+  button.hidden = id !== 'markt';
+  const tab = id === 'regelwerk' ? 'mehr' : id;
+  document.querySelectorAll('nav a').forEach((a) => {
+    if (a.getAttribute('href') === `#${tab}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  scrollTo(0, 0);
+}
+const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); } };
+
+button.onclick = async () => { button.classList.add('busy'); await refresh(true); button.classList.remove('busy'); };
+onChange(paint);
+addEventListener('hashchange', route);
+addEventListener('online', wake);
+addEventListener('offline', paint);
+addEventListener('pageshow', wake);
+document.addEventListener('visibilitychange', wake);
+setInterval(wake, 10_000); // Alter der Werte auffrischen, geladen wird nur, was fällig ist
+route();
+wake();
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+    const files = [...document.querySelectorAll<HTMLElement>('script[src],link[href]')].map((e) => (e as HTMLScriptElement).src || (e as HTMLLinkElement).href);
+    reg.active?.postMessage([new URL('./', location.href).href, ...files]);
+  }).catch((e) => console.warn('Offline-Speicher nicht verfügbar', e));
+}

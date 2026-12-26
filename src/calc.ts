@@ -1,0 +1,114 @@
+// Rechenregeln für den Trade-Check. Kein Zugriff auf Anzeige oder Netz.
+export type Side = 'long' | 'short';
+export interface Fees { entry: number | null; stop: number | null; target: number | null; open: number | null } // Prozent
+export interface TradeInput {
+  account: number | null; riskPct: number | null; side: Side;
+  entry: number | null; stop: number | null; target: number | null;
+  fees: Fees; minVolume?: number | null;
+}
+export interface TradeResult {
+  volume: number; position: number; riskEur: number; feesAtStop: number; profitAtTarget: number;
+  crv: number; netCrv: number; hitRate: number | null;
+  leverage: number; margin: number; liquidation: number | null;
+}
+export interface TradeCheck { errors: string[]; warnings: string[]; result: TradeResult | null }
+
+export const LIQUIDATION_LEVEL = 0.4; // Kraken: Zwangsschließung bei 40 % Margin-Level
+export const MAX_LEVERAGE = 5;
+const EPS = 1e-9;
+
+/** Liest deutsche und englische Schreibweise. Unklares ergibt null statt einer Vermutung. */
+export function parseNumber(text: string): number | null {
+  const t = text.replace(/[\s€%]/g, '');
+  if (/^\d+$/.test(t)) return Number(t);
+  // Punkt oder Komma als Tausendertrennung, das jeweils andere als Dezimalzeichen
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) return Number(t.replace(/\./g, '').replace(',', '.'));
+  if (/^[1-9]\d{0,2}(,\d{3})+\.\d+$/.test(t)) return Number(t.replace(/,/g, ''));
+  if (/^\d+[.,]\d+$/.test(t)) return Number(t.replace(',', '.'));
+  return null;
+}
+
+/** Krakens Formeln für Spot-Margin. Gelten nur für ein reines Euro-Konto ohne weitere Position. */
+export function liquidationPrice(
+  p: { side: Side; account: number; entry: number; volume: number; leverage: number }, level = LIQUIDATION_LEVEL,
+): number {
+  const cost = p.entry * p.volume;
+  return p.side === 'long'
+    ? p.entry - (p.account - (level * cost) / p.leverage) / p.volume
+    : (p.leverage * (p.account + cost)) / (p.volume * (level + p.leverage));
+}
+
+export function computeTrade(i: TradeInput): TradeCheck {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const need = (v: number | null, name: string) => { if (v === null || !(v > 0)) errors.push(`${name} fehlt oder ist ungültig.`); };
+  need(i.account, 'Kontostand'); need(i.riskPct, 'Risiko');
+  need(i.entry, 'Einstieg'); need(i.stop, 'Stop'); need(i.target, 'Ziel');
+  if (i.riskPct !== null && i.riskPct > 1) errors.push('Risiko über 1 % ist nach deinem Regelwerk nicht erlaubt.');
+  if (Object.values(i.fees).some((f) => f === null || f < 0 || f > 5)) {
+    errors.push('Eine Gebühr fehlt oder ist ungültig. Trag deine Sätze aus Kraken ein.');
+  }
+  if (errors.length) return { errors, warnings, result: null };
+
+  const K = i.account!, E = i.entry!, S = i.stop!, Z = i.target!;
+  const long = i.side === 'long';
+  if (long ? S >= E : S <= E) errors.push(`Der Stop muss bei ${long ? 'Long unter' : 'Short über'} dem Einstieg liegen.`);
+  if (long ? Z <= E : Z >= E) errors.push(`Das Ziel muss bei ${long ? 'Long über' : 'Short unter'} dem Einstieg liegen.`);
+  if (errors.length) return { errors, warnings, result: null };
+
+  const pct = (f: number | null) => f! / 100;
+  const openFee = E * (pct(i.fees.entry) + pct(i.fees.open));
+  const stopDist = Math.abs(E - S);
+  const lossPer = stopDist + openFee + S * pct(i.fees.stop);
+  const winPer = Math.abs(Z - E) - openFee - Z * pct(i.fees.target);
+  const riskEur = (K * i.riskPct!) / 100;
+  const volume = Math.floor((riskEur / lossPer) * 1e8) / 1e8; // Kraken: 8 Nachkommastellen, immer abrunden
+  if (volume <= 0 || (i.minVolume && volume < i.minVolume)) {
+    errors.push('Die Menge liegt unter Krakens Mindestmenge. Das Konto ist für diesen Trade zu klein.');
+    return { errors, warnings, result: null };
+  }
+
+  const crv = Math.abs(Z - E) / stopDist;
+  if (crv < 2 - EPS) errors.push('Das CRV laut Chart liegt unter 1:2.');
+
+  const position = volume * E;
+  let leverage = long ? 1 : 2; // Kraken bietet Short erst ab 2x an
+  while (leverage <= MAX_LEVERAGE && position / leverage > K / 2 + EPS) leverage++;
+  if (leverage > MAX_LEVERAGE) {
+    errors.push('Kein erlaubter Hebel passt: Selbst mit 5x wäre mehr als das halbe Konto als Margin gebunden. Der Stop ist zu eng für dieses Risiko.');
+    return { errors, warnings, result: null };
+  }
+  const liq = leverage === 1 ? null : liquidationPrice({ side: i.side, account: K, entry: E, volume, leverage });
+  const liquidation = liq !== null && liq > 0 ? liq : null;
+  if (liquidation !== null && Math.abs(liquidation - E) < 3 * stopDist) {
+    errors.push('Die Liquidation wäre weniger als 3 × so weit weg wie der Stop.');
+  }
+
+  const netCrv = winPer / lossPer;
+  if (winPer <= 0) warnings.push('Die Gebühren fressen den ganzen Gewinn. Selbst am Ziel machst du Verlust.');
+  else if (netCrv < 1) warnings.push('Nach Gebühren gewinnst du am Ziel weniger, als du am Stop verlierst.');
+
+  return {
+    errors, warnings,
+    result: {
+      volume, position, riskEur, feesAtStop: volume * (lossPer - stopDist), profitAtTarget: volume * winPer,
+      crv, netCrv, hitRate: winPer > 0 ? lossPer / (lossPer + winPer) : null,
+      leverage, margin: position / leverage, liquidation,
+    },
+  };
+}
+
+const FOMO = [
+  'kumpels?', 'freund(e|in|innen)?', 'kolleg\\p{L}*', '\\p{L}*hype\\p{L}*', 'gehypt', 'lucky', 'glück', 'glücks\\p{L}*', 'fomo', 'yolo',
+  'tipps?', 'tiktok', 'youtube\\p{L}*', 'instagram', 'telegram', 'whatsapp', 'discord', 'reddit', 'twitter', 'influencer\\p{L}*',
+  '\\p{L}*verpass\\p{L}*', 'moon', 'mond', 'rakete', 'bauchgefühl', 'rache', 'zurückholen', 'reinholen', 'alle kaufen', 'jeder kauft', 'empfohlen', 'zu spät',
+];
+const FOMO_RE = new RegExp(`(?<!\\p{L})(${FOMO.join('|')})(?!\\p{L})`, 'iu');
+
+export function checkReason(text: string): { ok: boolean; message: string } {
+  const t = text.trim();
+  const hit = FOMO_RE.exec(t);
+  if (hit) return { ok: false, message: `„${hit[0]}“ klingt nach FOMO. Kein Trade wegen anderer oder aus Angst, etwas zu verpassen.` };
+  if (t.length < 10) return { ok: false, message: 'Schreib in einem kurzen Satz, was du im Chart siehst.' };
+  return { ok: true, message: 'Kein FOMO-Wort gefunden. Die App erkennt nur eindeutige Wörter, sei ehrlich zu dir.' };
+}

@@ -1,0 +1,54 @@
+# Trading-App – Hinweise für Claude
+
+**Zuerst [SPEC.md](SPEC.md) lesen.** Dort steht der vollständige Auftrag. Bei Widersprüchen gilt SPEC.md samt dem Abschnitt „Änderungen und Entscheidungen“ am Ende.
+
+## Immer beachten
+- Einfaches Deutsch, vor größeren Entscheidungen fragen. **Alles hier ist öffentlich: niemals Angaben zu Personen (Name, Beruf, Kenntnisse, Handelsverhalten, Kontodaten) in Dateien, Commits oder Beschreibungen schreiben.**
+- Keine unwahren Zahlen. Jeder Wert zeigt Quelle und Alter. Fehlt er: Strich und Hinweis.
+- Die App handelt nie und sagt nie „Kaufen“ oder „Verkaufen“.
+- Nach jeder Phase auf das Okay des Nutzers warten.
+- SPEC.md und diese Datei aktuell halten.
+
+## Stand der Phasen
+| Phase | Inhalt | Stand |
+|---|---|---|
+| 0 | Fragen und Plan | fertig, Entwurf freigegeben |
+| 1 | Grundgerüst mit Leiste, Markt, Rechner, Regelwerk, Hosting | gebaut und getestet; offen: Veröffentlichung auf GitHub Pages, Test auf dem iPhone, Okay des Nutzers |
+| 2 | Journal | offen |
+| 3 | News & Kalender | offen |
+| 4 | Signale (erst Teil a, dann Teil b) | offen |
+| 5 | Chart-Schule | offen |
+
+## Datenquellen
+Eine Quelle erst einbauen, wenn „kostenlos“, „offiziell“ und „aus dem Browser erreichbar (CORS)“ geprüft sind.
+
+Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safari auf dem iPhone noch nicht getestet):
+
+| Quelle | Daten | Direkt im Browser |
+|---|---|---|
+| api.kraken.com (Ticker, OHLC, max. 720 Kerzen) | Spot-Kurse, Kerzen | ja |
+| wss://futures.kraken.com/ws/v1, Feed `ticker` | Futures-Kurs, Funding, Open Interest | ja |
+| futures.kraken.com (REST: Kerzen, Instrumente, Liquidationsvolumen) | Futures-Daten; Liquidationen nur als Summe ohne Long/Short | nein (CORS) |
+| pro-api.coinmarketcap.com/public-api/v1/global-metrics/quotes/latest | Marktkapitalisierung gesamt | ja, ohne Schlüssel |
+| pro-api.coinmarketcap.com/public-api/v1/altcoin-season-index/latest | Altcoin-Saison-Index | ja, ohne Schlüssel |
+| pro-api.coinmarketcap.com/public-api/v3/fear-and-greed/latest | Angst & Gier | ja, ohne Schlüssel |
+| api.alternative.me/fng | Angst & Gier | ja |
+| api.coingecko.com/api/v3/global | Marktkapitalisierung, Dominanz | ja, ohne Schlüssel |
+| api.coinpaprika.com/v1/global | Marktkapitalisierung, Dominanz | ja |
+
+- CoinMarketCap bezeichnet den Zugang ohne Schlüssel als für Tests gedacht und unterstützt Browser-Abrufe laut FAQ nicht offiziell. Er kann also wegfallen.
+- CoinMarketCap ohne Schlüssel bremst schnell (Status 429). Deshalb Abrufe nacheinander, mit Warten und frühestens alle 5 Minuten.
+- Quellen messen verschieden (Dominanz: CoinGecko 55,2 %, CoinPaprika 52,6 %; Angst & Gier: CMC 12, Alternative.me 15). Nie mischen, immer die Quelle nennen.
+- Keine kostenlose Quelle gefunden: Liquidationen Long/Short, Liquidations-Zonen, ETF-Zuflüsse. Dort Link statt Wert.
+- Noch ungeprüft: Wirtschaftskalender (Kandidat: Eulerpool, braucht Schlüssel) und News.
+
+## Kraken BTC/EUR
+- Kraken-API (AssetPairs): Hebel 2–10x möglich, Margin Call 80 %, Zwangsschließung 40 % Margin-Level. Gebührenfelder sind leer, also nicht automatisch abrufbar.
+- Spot-Margin, Liquidation Long laut Kraken-Hilfe: Einstieg − (Eigenkapital − 0,4 × Margin) ÷ Menge. Short hat eine andere Formel. Vor dem Einbau auf support.kraken.com prüfen.
+- Gebühren laut Kraken, Tier 1 seit 09.07.2026: Spot 0,40 % Maker / 0,80 % Taker, Futures 0,02 % / 0,05 %. Margin: Eröffnung 0,01–0,02 %, Rollover 0,01–0,02 % je 4 Stunden. Jeder trägt seinen eigenen Satz in der App ein.
+- Im Futures-Angebot gibt es keinen Bitcoin-Kontrakt in Euro (nur PF_EURUSD enthält EUR).
+
+## Entwickeln
+- `npm test` (Rechenregeln, Parser), `npm run build`, `npm run dev`. Veröffentlicht wird über `.github/workflows/pages.yml` bei jedem Push auf `main`, nur nach bestandenen Tests.
+- `src/calc.ts` Rechenregeln · `src/sources.ts` Quellen und Prüfung der Antworten · `src/store.ts` Laden und Alter · `src/market.ts`, `src/calculator.ts`, `src/more.ts` Anzeige · `public/sw.js` Offline-Start (nur App-Dateien).
+- Neue Datenquelle: Adresse auch in der Content-Security-Policy in `index.html` eintragen.

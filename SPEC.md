@@ -1,0 +1,81 @@
+# SPEC – Trading-App für Bitcoin und Krypto
+
+> Auftrag, neutral formuliert und ohne Angaben zu Personen. Spätere Entscheidungen stehen ganz unten unter „Änderungen und Entscheidungen“.
+
+Gebaut wird eine Trading-App für Bitcoin und Krypto. Erkläre mir alles in einfachem Deutsch und frag nach, bevor du größere Entscheidungen triffst.
+
+Speichere diesen kompletten Auftrag zuerst als SPEC.md im Projekt und lege eine CLAUDE.md an, die auf SPEC.md verweist und den Stand der Phasen festhält. Halte beide aktuell.
+
+## Wichtigste Regel
+Nichts, was die App anzeigt, darf unwahr sein. Jede Zahl kommt aus einer echten Datenquelle und zeigt, woher sie kommt und wie alt sie ist. Fehlt ein Wert oder ist eine Quelle nicht erreichbar, zeigt die App einen Strich und einen Hinweis. Sie schätzt nichts, erfindet nichts und füllt keine Lücken mit Beispieldaten.
+
+## Rahmen
+- Web-App (PWA), die sich auf dem iPhone-Home-Bildschirm installieren lässt. Kleiner Kreis, kein Login, keine Werbung.
+- Möglichst ohne eigenen Server: Beim Öffnen lädt die App alle Daten und bringt sich auf den aktuellen Stand. Falls eine Datenquelle aus dem Browser nicht direkt erreichbar ist (CORS), erklär mir die Möglichkeiten (z. B. eine kleine kostenlose Serverless-Funktion) und lass mich entscheiden.
+- Kostenlos hosten, z. B. über GitHub Pages. Führ mich Schritt für Schritt durch die Einrichtung.
+- Die App handelt niemals selbst. Keine Orders, keine Börsen-API-Schlüssel mit Handelsrechten.
+- Börse: Kraken. Nutze bevorzugt die öffentlichen Kraken-Daten (Kurse, Kerzen) ohne Schlüssel.
+- Nur kostenlose, offizielle Datenquellen mit API. Kein Scraping gegen die Nutzungsbedingungen. Wo es keine kostenlose Quelle gibt (z. B. Liquidations-Heatmap, ETF-Zuflüsse), zeig einen Link zur Quelle statt erfundener Werte und sag mir, was ein Bezahl-Dienst kosten würde.
+- Keine Push-Nachrichten oder Telegram, alles nur in der App.
+
+## Aufbau
+Untere Leiste mit 5 Tabs: Markt, Signale, Rechner, Journal, Mehr. Unter „Mehr“ liegen News, Chart-Schule und Regelwerk.
+
+### 1. Markt (Vorbild: CoinMarketCap-App)
+BTC- und ETH-Kurs mit 24-h-Veränderung, gesamte Marktkapitalisierung, Angst- und Gier-Index als Tacho, Bitcoin-Dominanz, Altcoin-Saison-Index, Liquidationen (Long/Short), ETF-Zuflüsse als Balken, Liquidations-Zonen über und unter dem Kurs. Unter jeder Karte ein einfacher Satz, was der Wert bedeutet. Bei jedem Wert Quelle und Uhrzeit.
+
+### 2. Signale
+Für BTC, später ETH und SOL, mit zwei getrennten Teilen.
+
+a) Meine Strategie: Prüft im 4-Stunden- und 1-Stunden-Chart jede Bedingung meines Regelwerks (Marktphase, Pullback an EMA 20, Bestätigungskerze, Platz bis zum letzten Hoch/Tief für mindestens 1:2, keine großen News). Ergebnis: „Setup erfüllt“, „Warten“ oder „Kein Trade“, mit Anzahl erfüllter Bedingungen, z. B. 5/6, und jede Bedingung antippbar mit echtem Wert. Nur dieser Teil zählt für meine Trades.
+
+b) Indikator-Übersicht: Richtung mit der Zahl der Indikatoren, die in diese Richtung zeigen, z. B. ↗️ (9/14). Beim Antippen alle Indikatoren mit Häkchen, echtem Wert und einem einfachen Satz zur Bedeutung. Vorschläge, prüfe was kostenlos möglich ist: Lage zu EMA 20/50/200 im 15-Min-, 1-Std-, 4-Std- und Tageschart; Marktstruktur (höhere/tiefere Hochs und Tiefs); RSI; MACD; Volumen im Vergleich zum Durchschnitt; Funding Rate und Open Interest; Angst-und-Gier-Index; Chart-Muster (Dreieck, Kanal, Ausbruch, Retest, Fehlausbruch, Doppelboden/-top). Indikatoren, die fast dasselbe messen, nicht mehrfach zählen und mir erklären, warum.
+
+Warnungen oben im Tab: großer Wirtschaftstermin in den nächsten 2 Stunden oder vor weniger als 1 Stunde; Angst-und-Gier-Index über 75 oder unter 20; Kurs weit von der EMA 20 weggelaufen („zu spät“); starke Bewegung durch News oder Hype.
+
+Die App sagt nie „Kaufen“ oder „Verkaufen“. Bei jedem Signal Zeitstempel und Quelle.
+
+### 3. Rechner (Trade-Check)
+Eingaben: Kontostand, Risiko (maximal 1 %), Long/Short, Einstieg, Stop, Ziel. Ausgaben: Positionsgröße, Risiko in €, Margin, CRV, nötige Trefferquote, grober Liquidationspreis. Hebel-Empfehlung: kleinster Hebel, bei dem die Margin höchstens das halbe Konto ist; Liquidation mindestens 3 × so weit weg wie der Stop; nie über 5x. Davor eine Checkliste, „Trade erlaubt“ wird erst grün, wenn alles erfüllt ist. Sperrt den Trade, wenn mein Grund nach FOMO klingt (z. B. Kumpel, Hype, lucky). Button „Ins Journal übernehmen“.
+
+### 4. Journal
+Jeder Trade: Datum, Long/Short, Einstieg, Stop, Ziel, Ergebnis in R, Regel eingehalten ja/nein, ein Satz zum Gefühl. Statistik: Trefferquote, Summe in R, Erwartung pro Trade, längste Verlustserie, Ergebnis nur der Trades mit eingehaltenen Regeln. Ziel in R statt in Euro, z. B. „+6R im Monat ohne Regelbruch“. Speichert lokal auf dem Handy, mit Export und Import als Datei.
+
+### 5. Mehr
+- News & Kalender: Wirtschaftstermine des Tages in deutscher Zeit mit Erwartung und Ergebnis, Ampel für das Handelsfenster, die wichtigsten Bitcoin-News des Tages kurz zusammengefasst mit Einschätzung „eher positiv / negativ / neutral“ und Quelle.
+- Chart-Schule: Lektionen mit Bildern (Trend, Trendwechsel, Seitwärts, Unterstützung/Widerstand, Pullback mit Bestätigungskerze, „zu spät“, Stop und Ziel, Ausbruch und Retest, Fehlausbruch, Dreieck, Kanal) und Übungen: Trend erkennen, Einstieg/Stop/Ziel per Kerzenauswahl setzen (kein genaues Tippen, Finger sind zu ungenau), Range-Setups. Bei Fehlern Erklärung mit Link zur Lektion. Am besten mit echten historischen Kraken-Kerzen, bei denen die Zukunft erst nach der Antwort aufgedeckt wird.
+- Regelwerk zum Nachlesen (siehe unten).
+
+## Regelwerk (Version 2)
+- Marktphase im 4-Stunden-Chart: Trend = höhere Hochs/Tiefs und Kurs über EMA 50 (Short umgekehrt). Seitwärts = flache EMAs und mindestens 2 Berührungen oben und unten. Unklar (z. B. Dreieck) = kein Trade.
+- Einstieg im 1-Stunden-Chart. Trend: Pullback an die EMA 20, dann geschlossene Bestätigungskerze über dem Hoch (Short: unter dem Tief) der Kerze davor. Range: nur an den Rändern, mit Bestätigungskerze; Stop knapp außerhalb, Ziel am anderen Rand.
+- Stop hinter das letzte Tief/Hoch. Ziel mindestens CRV 1:2, und das letzte Hoch/Tief darf nicht im Weg sein. Bei +1R Stop auf Einstieg. Stop nie weiter wegschieben.
+- Maximal 1 % Risiko pro Trade, ein Trade gleichzeitig, isolierte Margin, Hebel nach der Regel oben.
+- News-Check vor jedem Trade, eine Stunde Pause nach großen Terminen.
+- Nach 2 Verlusten am Tag ist Schluss. Kein Trade wegen anderer oder aus FOMO. Wenn ich „zu spät“ denke, ist es zu spät.
+- Am 1. jedes Monats die Hälfte des Gewinns abziehen.
+
+## Design
+Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, einfache Erklärungen, große Tippflächen fürs Handy. Funktioniert auch hell.
+
+## Arbeitsweise
+1. Stell mir zuerst deine Fragen und zeig mir den Plan. Baue dann in Phasen und warte nach jeder Phase auf mein Okay:
+   - Phase 1: Grundgerüst mit Leiste, Markt, Rechner, Regelwerk, Hosting
+   - Phase 2: Journal
+   - Phase 3: News & Kalender
+   - Phase 4: Signale (erst Teil a, dann Teil b)
+   - Phase 5: Chart-Schule
+2. Prüfe für jede Datenquelle, ob sie kostenlos, offiziell und aus dem Browser erreichbar ist, bevor du sie einbaust. Sag mir ehrlich, was nicht geht.
+3. Schreib Tests, vor allem für Rechner und Signal-Regeln. Vergleiche angezeigte Werte stichprobenartig mit der Originalquelle.
+4. Prüf nach jeder Phase selbst oder mit einem zweiten Agenten, was übersehen wurde: falsche Zahlen, fehlende Fehlermeldungen, alte Daten ohne Hinweis, Darstellung auf dem iPhone.
+5. Erklär mir am Ende jeder Phase in wenigen Sätzen, was neu ist und wie ich es teste.
+
+---
+
+# Änderungen und Entscheidungen
+
+**26.12.2026**
+- Die App ist auf BTC/EUR bei Kraken ausgelegt. Kurse und Kerzen kommen deshalb aus dem Paar BTC/EUR. Der Rechner nutzt Krakens Regeln für Spot-Margin.
+- Eine kleine kostenlose Hilfsfunktion (z. B. Cloudflare) ist erlaubt, geplant ab Phase 3.
+- GitHub Pages mit öffentlichem Programmcode ist in Ordnung.
+- Bestätigt: Gebühren in den Rechner aufnehmen; Trades sperren, deren Stop für die Hebel-Regel zu eng ist (unter 0,4 % bei 1 % Risiko). CRV nach Gebühren unter 1:1 gibt eine rote Warnung, sperrt aber nicht.
