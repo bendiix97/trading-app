@@ -82,6 +82,19 @@ Wunsch: 3 bis 6 Trades am Tag, 1:2. Getestet mit 5-Minuten-Kerzen von Kraken Fut
 - Ohne Gebühren 36 von 48 leicht im Plus (höchstens +0,065 R), aber zu wenig für die Gebühren.
 - Am nächsten am Wunsch: US-Start-Spanne, 15 Minuten, Stop 3 ATR (Spanne 13:30 bis 14:30 UTC, erster Schluss außerhalb): 3,1 Trades am Tag über alle Coins, −0,02 ± 0,03 beim Entwickeln, −0,01 ± 0,04 beim Prüfen. Nur zum Üben geeignet.
 
+## Suche nach einer besseren Strategie für 1:2 (26.12.2026)
+1. 6 Ideen auf 48 K-Perps (Stundenkerzen Kraken Futures seit März 2022, Notierung vor Oktober 2022), 1- und 4-Stunden-Chart, Stop 2 oder 3 ATR, Bitcoin-Ampel, Ziel 2 R nach Gebühren, höchstens 10 Tage. Ausgesucht mit der Hälfte der Coins bis 2024, geprüft mit der anderen Hälfte und mit 2025/2026. Keine Variante hielt. Beste beim Entwickeln: Ausbruch 55, 4 Std., 3 ATR, Long und Short: +0,05 R, andere Coins −0,01 ± 0,09, ab 2025 +0,05 ± 0,10 (3,1 Trades am Tag).
+2. Trendfolge (Ampel, 55-Tage-Ausbruch, Stop am 20-Tage-Tief) mit festem Ziel statt Nachziehen, Bereich 95 %:
+
+| Daten | Ziel 1:2 | Stop nachziehen |
+|---|---|---|
+| 14 Coins ab 2020, Tagesschlüsse | 211 Trades, 53 %, +0,43 R (0,04 bis 0,80) | +1,09 R (0,25 bis 2,12) |
+| 48 K-Perps ab 2022, mit Hoch und Tief | 475 Trades, 41 %, +0,16 R (−0,25 bis 0,58) | +0,39 R (−0,12 bis 0,93) |
+| davon ab 2025 | 159 Trades, 31 %, −0,14 R | +0,07 R |
+| davon BTC, ETH, SOL ab 2022 | 27 Trades, 56 %, +0,53 R (−0,29 bis 1,28) | |
+
+Das ist die beste gefundene 1:2-Strategie, aber nicht belegt. Auch die Trendfolge mit nachgezogenem Stop ist auf den 48 K-Perps schwächer als bei der ersten Prüfung. Die Prüfdaten sind jetzt mehrfach benutzt. Weitere Varianten würden nur Zufallstreffer finden; neue Belege kommen nur aus der Zukunft (Übungsmodus).
+
 ## Weitere Rückblicke
 Trendregeln im Tageschart (nur Long, Spot-Market-Gebühren; Kurs über EMA 50/100/200, EMA 20 über 50, EMA 50 über 200, Ausbruch 20/10 und 55/20): Bei Bitcoin und Ethereum teils besser als Halten und meist kleinere Rückgänge, aber immer noch 40–80 %. In der zweiten Hälfte bei Solana alle im Minus. Kein belegter Vorteil. Ändern sich die Regeln, Rückblick neu rechnen und die Karte in `src/signalsView.ts` anpassen.
 
