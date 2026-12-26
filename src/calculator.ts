@@ -17,24 +17,19 @@ const modeOf = (s: Record<string, string>): Mode => (s.mode === 'margin' || s.mo
 const OPEN_KEY: Record<Coin, string> = { btc: 'feeOpen', eth: 'feeOpenEth', sol: 'feeOpenSol' };
 const ACCOUNT_KEY: Record<Currency, string> = { eur: 'account', usd: 'accountUsd' }; // 1.000 € sind nicht 1.000 $
 const openDefault = (c: Coin) => dec(COINS[c].openFee, 2);
-/** Die im Rechner gespeicherten Gebühren und die Art zu handeln, damit die Signale genauso rechnen. */
+/** Die im Rechner gespeicherten Gebühren und die Art zu handeln, damit das Chart-Werkzeug genauso rechnet. */
 export function savedSettings(coin: Coin): { fees: Fees; mode: Mode; spot: boolean } {
   const s = readLocal<Record<string, string>>(KEY, {});
   const mode = modeOf(s), n = (id: string) => parseNumber(s[feeKey(mode, id)] || defaultsOf(mode)[id]!);
   return { fees: { entry: n(s.entryOrder === 'limit' ? 'feeMaker' : 'feeTaker'), stop: n('feeTaker'), target: n('feeMaker'), open: mode === 'futures' ? 0 : parseNumber(s[OPEN_KEY[coin]] || openDefault(coin)) }, mode, spot: mode === 'spot' };
 }
 const FEES = ['feeMaker', 'feeTaker'] as const; // nur auf dem Gerät
-const checksFor = (side: Side) => [
-  'Die Marktphase im 4-Stunden-Chart ist klar (Trend oder Seitwärts).',
-  'Die Bestätigungskerze im 1-Stunden-Chart ist geschlossen.',
-  `Der Stop liegt hinter dem letzten ${side === 'long' ? 'Tief' : 'Hoch'}.`,
-  `Das letzte ${side === 'long' ? 'Hoch' : 'Tief'} ist dem Ziel nicht im Weg.`,
-  'News geprüft: kein großer Termin in den nächsten 2 Stunden oder in der letzten Stunde.',
+/** Was der Rechner nicht selbst prüfen kann. 1 % Risiko und 1:2 nach Gebühren sperrt er von allein. */
+const CHECKS = [
+  'Kein großer Termin in den nächsten 2 Stunden oder in der letzten Stunde.',
   'Ich habe keinen anderen Trade offen.',
   'Ich habe heute weniger als 2 Verluste.',
-  'Ich denke nicht „zu spät“.',
 ];
-const CHECKS = checksFor('long');
 const LEVERAGES = [0, 2, 3, 4, 5]; // 0 = automatisch
 const field = (id: string, label: string, unit: string, help = '') =>
   `<label class="field"><span>${label}</span><div class="input"><input id="${id}" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-describedby="${id}-echo"><i>${unit}</i></div><em id="${id}-echo"></em>${help ? `<small>${help}</small>` : ''}</label>`;
@@ -43,7 +38,7 @@ export interface Idea { coin: Coin; side: Side; entry: number; stop: number; tar
 export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void): { update: () => void; setCoin: (c: Coin) => void; take: (t: Idea) => void } {
   root.innerHTML = `
   <div class="switch three coins" role="group" aria-label="Coin wählen">${Object.entries(COINS).map(([id, c]) => `<button type="button" id="coin-${id}">${c.name}</button>`).join('')}</div>
-  <section class="card"><details id="checklist" open><summary><span>1. Checkliste<small id="check-count"></small></span></summary><div class="checks">${CHECKS.map((c, i) => `<label class="check"><input type="checkbox" id="check${i}"><span id="check${i}-text">${c}</span></label>`).join('')}</div></details>
+  <section class="card"><details id="checklist" open><summary><span>1. Checkliste<small id="check-count"></small></span></summary><div class="checks">${CHECKS.map((c, i) => `<label class="check"><input type="checkbox" id="check${i}"><span>${c}</span></label>`).join('')}</div></details>
     <label class="field"><span>Warum dieser Trade?</span><textarea id="reason" rows="2" maxlength="300" placeholder="Was siehst du im Chart?"></textarea><em id="reason-echo"></em></label></section>
   <section class="card"><h2 id="pair"></h2>
     <div class="switch three" role="group" aria-label="Art zu handeln"><button type="button" id="spot">Ohne Hebel</button><button type="button" id="margin">Mit Margin</button><button type="button" id="futures">K-Perps</button></div>
@@ -131,7 +126,6 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     $<HTMLElement>('kraken-fees').textContent = perp ? 'Kraken Pro: 0,02 % und 0,05 %' : 'Auf Krakens Angaben zurücksetzen';
     $<HTMLElement>('fee-help').textContent = perp ? 'Voreingestellt sind die Sätze von Kraken Pro, unterste Stufe (Stand: 26.12.2026). Zahlst du andere, trag sie hier ein. In der normalen Kraken-App kostet der Ausstieg mindestens 1 $, das ist nicht eingerechnet.'
       : 'Voreingestellt sind Krakens Sätze für die unterste Stufe (Stand: 26.12.2026). Zahlst du andere, trag sie hier ein.';
-    checksFor(side).forEach((c, i) => { $<HTMLElement>(`check${i}-text`).textContent = c; });
     $('long').setAttribute('aria-pressed', String(side === 'long'));
     $('short').setAttribute('aria-pressed', String(side === 'short'));
     const wrongCurrency = perp && cur === 'eur'; // K-Perps rechnet Kraken nur in Dollar

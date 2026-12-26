@@ -100,7 +100,7 @@ export function marketPhase(bars: Bar[]): PhaseInfo {
 }
 
 export type State = 'yes' | 'no' | 'unknown';
-export interface Condition { id: 'structure' | 'ema' | 'pullback' | 'confirm' | 'room' | 'news' | 'range' | 'breakout' | 'lights'; state: State; title: string; value: string; hint?: string } // hint: was noch fehlt
+export interface Condition { id: 'structure' | 'ema' | 'pullback' | 'confirm' | 'room' | 'news'; state: State; title: string; value: string }
 export interface Setup { verdict: 'ready' | 'wait' | 'none'; side: Side | null; phase: Phase; met: number; conditions: Condition[]; entry: number; stop: number | null; need: number | null; info: PhaseInfo; ema20h: number; atrH: number; confirm: Confirm | null }
 /** Die Bestätigungskerze: Beginn in Sekunden und die Marke, die ihr Schluss überwunden hat. */
 export interface Confirm { t: number; level: number; side: Side }
@@ -179,17 +179,4 @@ export function checkSetup(h4: Bar[], h1: Bar[], fees: Fees, news: boolean | nul
   add('news', news ?? 'unknown', 'Kein großer Termin nah', news === null ? 'Die Termine sind gerade nicht aktuell. Prüf sie selbst.' : news ? 'Kein großer Termin in den nächsten 2 Stunden oder in der letzten Stunde.' : 'Ein großer Termin ist nah. Danach eine Stunde Pause.');
   const met = conditions.filter((c) => c.state === 'yes').length;
   return { verdict: met === conditions.length ? 'ready' : side ? 'wait' : 'none', side, phase, met, conditions, entry: last.c, stop, need, info, ema20h, atrH, confirm };
-}
-
-export interface MoveInfo { tooLate: string | null; strong: string | null }
-/** price: aktueller Kurs. Misst in üblichen Kerzenlängen (ATR), damit es zu ruhigen und wilden Zeiten passt. */
-export function moves(h1: Bar[], price: number, money: Money): MoveInfo {
-  const a = atr(h1), e = ema(h1.map((b) => b.c), 20).at(-1)!;
-  const away = Math.abs(price - e) / a;
-  const start = h1.at(-3)!.o, change = price - start; // letzte drei geschlossene Stunden plus die laufende
-  const pct = `${(Math.abs(change / start) * 100).toFixed(1).replace('.', ',')} %`;
-  return {
-    tooLate: away > 2.5 ? `Der Kurs ist weit von der EMA 20 weg (${money(price)} gegen ${money(e)}). Für einen Einstieg ist es vielleicht zu spät.` : null,
-    strong: Math.abs(change) > 4 * a ? `Starke Bewegung: ${change > 0 ? '+' : '−'}${pct} in rund 3 Stunden. Prüf, ob News oder Hype dahinterstecken.` : null,
-  };
 }

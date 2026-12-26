@@ -1,7 +1,6 @@
 // Hält je Quelle den letzten echten Wert samt Uhrzeit. Merkt ihn sich auf dem Gerät, damit er offline als „veraltet“ sichtbar bleibt.
-import { COINS, type Coin, type Currency } from './coins';
-import type { StrategyId } from './strategies';
-import { fetchFutures, fetchPatiently, freshness, isDue, signalCoin, SOURCES, unused, type DataOf, type Freshness, type SourceId } from './sources';
+import type { Coin, Currency } from './coins';
+import { fetchFutures, fetchPatiently, freshness, isCandles, isDue, onDemand, SOURCES, unused, type DataOf, type Freshness, type SourceId } from './sources';
 
 interface Entry { data: unknown; time: number; fetched: number; fromSource: boolean }
 interface State { entry: Entry | null; failed: boolean; loading: boolean; lastTry: number }
@@ -25,23 +24,8 @@ export const currency = {
   set(next: Currency) { chosen = next; writeLocal('waehrung', next); emit(); void refresh(); },
 };
 
-let signalsOpen = false;
-export const showSignals = (open: boolean) => { signalsOpen = open; if (open) void refresh(); };
-const COIN_KEY = 'signal-coin';
-let coin: Coin = ((c) => (Object.hasOwn(COINS, c) ? (c as Coin) : 'btc'))(String(readLocal<string>(COIN_KEY, 'btc')));
-export const signalChoice = {
-  get value() { return coin; },
-  set(next: Coin) { coin = next; writeLocal(COIN_KEY, next); emit(); void refresh(); },
-};
-
-const STRATEGY_KEY = 'signal-strategie';
-let strategy: StrategyId = ((s) => (s === 'trend' ? s : 'us'))(readLocal<string>(STRATEGY_KEY, 'us'));
-export const strategyChoice = {
-  get value() { return strategy; },
-  set(next: StrategyId) { strategy = next; writeLocal(STRATEGY_KEY, next); emit(); void refresh(); },
-};
-/** Kerzen, die die gewählte Strategie für alle drei Coins braucht. Die Trendfolge rechnet immer in Dollar. */
-const strategyNeeds = (id: string) => signalsOpen && (strategy === 'trend' ? /^(btc|eth|sol)1dUsd$/ : /^(btc|eth|sol)15m(Usd)?$/).test(id) && (strategy === 'trend' || !unused(chosen, id));
+let lageOpen = false;
+export const showLage = (open: boolean) => { lageOpen = open; if (open) void refresh(); };
 
 let solInCalculator = false;
 let perpCoin: Coin | null = null, calculatorOpen = false;
@@ -88,7 +72,7 @@ async function load(id: SourceId): Promise<void> {
     s.failed = true;
   }
   s.loading = false;
-  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !signalCoin(i)).map((i) => [i, state[i].entry])));
+  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !onDemand(i)).map((i) => [i, state[i].entry])));
   emit();
 }
 
@@ -97,10 +81,9 @@ export async function refresh(force = false): Promise<void> {
   const now = Date.now();
   const due = ids.filter((id) => {
     const s = state[id];
-    if (id.startsWith('tickerSol') && !solInCalculator && !(signalsOpen && coin === 'sol')) return false;
-    const only = signalCoin(id);
-    if (only && (!signalsOpen || only !== coin) && !perpNeeds(id) && !strategyNeeds(id)) return false;
-    return (!unused(chosen, id) || perpNeeds(id) || strategyNeeds(id)) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, perpNeeds(id) ? PERP_EVERY : SOURCES[id].every, force, now);
+    if (id.startsWith('tickerSol') && !solInCalculator && !lageOpen) return false;
+    if (onDemand(id) && !perpNeeds(id) && !(lageOpen && isCandles(id))) return false;
+    return (!unused(chosen, id) || perpNeeds(id)) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, perpNeeds(id) ? PERP_EVERY : SOURCES[id].every, force, now);
   });
   if (!due.length) return;
   for (const id of due) state[id].loading = true;

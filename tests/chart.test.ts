@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { computeTrade, targetForRule, type Fees, type Side } from '../src/calc';
 import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, type Candle } from '../src/chartTools';
-import { macdGap } from '../src/indicators';
-import { atr } from '../src/signals';
+import { atr, ema } from '../src/signals';
 
+// Zweite Rechnung zum Vergleich: Abstand des MACD (12/26) zu seiner Signallinie (9)
+function macdGap(closes: number[]): number {
+  const a = ema(closes, 12), b = ema(closes, 26);
+  const line = closes.map((_, i) => a[i]! - b[i]!).slice(25);
+  return line.at(-1)! - ema(line, 9).at(-1)!;
+}
 const H = 3_600_000, T = 1_798_290_000_000 - (1_798_290_000_000 % H);
 const c = (i: number, close = 100): Candle => ({ timestamp: T + i * H, open: close, high: close + 1, low: close - 1, close, volume: 1 });
 const wave = Array.from({ length: 300 }, (_, i) => c(i, 100 + Math.sin(i / 7) * 9 + Math.cos(i * 1.7) * 2));
@@ -51,7 +56,7 @@ describe('Live-Kerzen', () => {
 });
 
 describe('Indikatoren im Chart', () => {
-  it('MACD und ATR wie in den Signalen', () => {
+  it('MACD und ATR stimmen mit einer zweiten Rechnung überein', () => {
     const m = macd(wave.map((b) => b.close), [12, 26, 9]);
     expect(m.at(-1)!.macd).toBeCloseTo(macdGap(wave.map((b) => b.close)), 9);
     expect(m[24]).toEqual({});

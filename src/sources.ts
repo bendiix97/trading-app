@@ -1,8 +1,8 @@
 // Datenquellen: Abruf und strenge Prüfung der Antworten. Unerwartetes gilt als Fehler, nie als Wert.
 import { parseCalendar } from './calendar';
 import { COINS, pairOf, type Coin, type Currency } from './coins';
-import type { FuturesData } from './indicators';
 import type { Bar } from './signals';
+export interface FuturesData { funding: number; openInterest: number; price?: number | null } // Funding in Prozent je Stunde, Open Interest in Coins
 
 type Json = any; // eslint-disable-line -- fremde Antworten, werden unten geprüft
 
@@ -141,23 +141,21 @@ export function isDue(s: { lastTry: number; fetched: number; failed: boolean }, 
 const MIN = 60_000;
 const KRAKEN = 'https://api.kraken.com/0/public';
 const CMC = 'https://pro-api.coinmarketcap.com/public-api';
-/** Je Coin volle Kerzen und Futures-Werte. Geladen nur bei offenem Signale-Tab, nie auf dem Gerät gespeichert. */
-type Span = '15m' | '1h' | '4h' | '1d';
+/** Je Coin volle Kerzen und Futures-Werte. Geladen nur bei Bedarf, nie auf dem Gerät gespeichert. */
+type Span = '1h' | '1d';
 function signalSources<C extends Coin>(coin: C) {
   const bars = (cur: Currency, minutes: number, every: number, maxAge: number) => ({ name: 'Kraken', url: `${KRAKEN}/OHLC?pair=${pairOf(coin, cur).query}&interval=${minutes}`, parse: parsers.bars(coin, cur), every, maxAge });
   const all = (cur: Currency, end: string) => ({
-    [`${coin}15m${end}`]: bars(cur, 15, 2 * MIN, 15 * MIN), [`${coin}1h${end}`]: bars(cur, 60, 2 * MIN, 15 * MIN),
-    [`${coin}4h${end}`]: bars(cur, 240, 2 * MIN, 15 * MIN), [`${coin}1d${end}`]: bars(cur, 1440, 5 * MIN, 60 * MIN),
+    [`${coin}1h${end}`]: bars(cur, 60, 2 * MIN, 15 * MIN), [`${coin}1d${end}`]: bars(cur, 1440, 5 * MIN, 60 * MIN),
   });
   return {
     ...all('eur', ''), ...all('usd', 'Usd'),
     [`${coin}Futures`]: { name: 'Kraken Futures', url: `wss://futures.kraken.com/ws/v1#${COINS[coin].future}`, parse: parsers.futures(coin), every: 2 * MIN, maxAge: 15 * MIN },
   } as Record<`${C}${Span}` | `${C}${Span}Usd`, ReturnType<typeof bars>> & Record<`${C}Futures`, { name: string; url: string; parse: ReturnType<typeof parsers.futures>; every: number; maxAge: number }>;
 }
-/** Welcher Coin braucht diese Quelle für die Signale? null: Sie wird auch anderswo gebraucht. */
-export function signalCoin(id: string): Coin | null {
-  return (/^(btc|eth|sol)(?:(?:15m|1h|4h|1d)(?:Usd)?|Futures)$/.exec(id)?.[1] as Coin) ?? null;
-}
+/** Kerzen für „Lage“ und Futures-Werte für den Rechner: nur bei Bedarf geladen. */
+export const isCandles = (id: string) => /^(btc|eth|sol)1[hd](Usd)?$/.test(id);
+export const onDemand = (id: string) => isCandles(id) || /^(btc|eth|sol)Futures$/.test(id);
 /** every: frühestens so oft neu laden. maxAge: danach gilt der Wert als veraltet. */
 export const SOURCES = {
   ticker: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=XBTEUR,ETHEUR`, parse: parsers.ticker, every: 25_000, maxAge: 2 * MIN },

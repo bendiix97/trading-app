@@ -125,8 +125,14 @@ describe('Währung', () => {
   it('geladen wird nur die gewählte', () => {
     const ids = Object.keys(SOURCES);
     const eur = ids.filter((i) => !unused('eur', i)), usd = ids.filter((i) => !unused('usd', i));
-    for (const i of ['ticker', 'tickerSol', 'btcCandles', 'eth4h']) { expect(eur).toContain(i); expect(usd).not.toContain(i); expect(usd).toContain(`${i}Usd`); expect(eur).not.toContain(`${i}Usd`); }
+    for (const i of ['ticker', 'tickerSol', 'btcCandles', 'eth1d']) { expect(eur).toContain(i); expect(usd).not.toContain(i); expect(usd).toContain(`${i}Usd`); expect(eur).not.toContain(`${i}Usd`); }
     for (const i of ['limits', 'btcFutures', 'global', 'fearGreed', 'calendar']) { expect(eur).toContain(i); expect(usd).toContain(i); }
   });
   it('Adresse passt zu Coin und Währung', () => { expect(SOURCES.sol1hUsd.url).toContain('pair=SOLUSD&interval=60'); expect(SOURCES.btc1d.url).toContain('pair=XBTEUR&interval=1440'); });
+});
+
+describe('Kraken Futures', () => {
+  const j = { product_id: 'PF_XBTUSD', relative_funding_rate: 2.9985375e-6, openInterest: 2337.6, time: 1798291672891 };
+  it('Prozent je Stunde', () => expect(parsers.futures('btc')(j).funding).toBeCloseTo(0.00029985, 8));
+  it('Fremdes fällt auf', () => { for (const x of [{ ...j, product_id: 'X' }, { ...j, product_id: 'PF_ETHUSD' }, { ...j, relative_funding_rate: undefined }, { ...j, openInterest: 0 }]) expect(() => parsers.futures('btc')(x)).toThrow(); });
 });

@@ -36,17 +36,23 @@ export function newsWarning(now: number): string | null {
 const row = (e: CalendarEvent, today: boolean, now: number) => `<div class="row event"><time>${today ? '' : `${dayFmt.format(e.at)}<br>`}<b>${timeFmt.format(e.at)}</b></time>
   <div><b>${esc(e.title).replaceAll('-', '\u2011')}</b><small>${countdown(e.at, now)}${today ? `<br>${HELP[e.kind] ?? ''}` : ''}</small></div></div>`;
 
+/** Ampel mit dem nächsten Termin. */
+export function lightCard(now: number): string {
+  const v = get('calendar', now), c = v.data, l = trafficLight(c, now), next = c?.events.find((e) => e.at > now);
+  const text = l.color === 'red' ? ['Jetzt lieber warten', `${l.events.map((e) => esc(e.title)).join(', ')}. Pause bis ${time(l.until!)}.`]
+    : l.color === 'green' ? ['Kein großer Termin nah', next ? `Nächster: ${esc(next.title)}, ${countdown(next.at, now)}.` : '']
+      : ['Unbekannt', c ? 'Die Termine sind zu alt. Prüf sie bitte selbst.' : v.loading ? 'Die Termine werden geladen …' : 'Die Termine sind gerade nicht erreichbar. Prüf sie bitte selbst.'];
+  return `<section class="card light ${l.color}"><i aria-hidden="true"></i><div><h2>${text[0]}</h2><p>${text[1]}</p></div></section>`;
+}
+
 export function renderNews(now = Date.now()): string {
   const v = get('calendar', now), c = v.data;
   const l = trafficLight(c, now);
   const today = isoDay.format(now);
   const todays = c?.events.filter((e) => isoDay.format(e.at) === today) ?? [];
   const next = c?.events.filter((e) => isoDay.format(e.at) > today) ?? [];
-  const text = l.color === 'red' ? ['Jetzt lieber warten', `${l.events.map((e) => esc(e.title)).join(', ')}. Pause bis ${time(l.until!)}.`]
-    : l.color === 'green' ? ['Kein großer Termin nah', next[0] || todays.some((e) => e.at > now) ? `Nächster: ${esc([...todays.filter((e) => e.at > now), ...next][0]!.title)}, ${countdown([...todays.filter((e) => e.at > now), ...next][0]!.at, now)}.` : '']
-      : ['Unbekannt', c ? 'Die Termine sind zu alt. Prüf sie bitte selbst.' : v.loading ? 'Die Termine werden geladen …' : 'Die Termine sind gerade nicht erreichbar. Prüf sie bitte selbst.'];
   return `<a class="back" href="#mehr">‹ Zurück</a>
-  <section class="card light ${l.color}"><i aria-hidden="true"></i><div><h2>${text[0]}</h2><p>${text[1]}</p></div></section>
+  ${lightCard(now)}
   <section class="card"><h2>Heute</h2>${!c ? `<div class="big">${DASH}</div>` : todays.length ? todays.map((e) => row(e, true, now)).join('') : l.color === 'unknown' ? `<p>${DASH} Keine aktuellen Daten</p>` : '<p>Heute steht kein großer Termin an.</p>'}</section>
   ${next.length ? `<section class="card"><h2>Demnächst</h2>${next.slice(0, 6).map((e) => row(e, false, now)).join('')}
     <details><summary>Weitere Termine</summary>${next.slice(6, 30).map((e) => row(e, false, now)).join('')}</details></section>` : ''}

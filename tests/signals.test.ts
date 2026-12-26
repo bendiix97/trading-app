@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atr, checkSetup, closedBars, ema, HOUR, marketPhase, moves, swings, type Bar } from '../src/signals';
+import { atr, checkSetup, closedBars, ema, HOUR, marketPhase, swings, type Bar } from '../src/signals';
 import { parsers } from '../src/sources';
 
 const money = (n: number) => String(Math.round(n));
@@ -100,10 +100,4 @@ it('Range: Stop liegt auch hinter einer frischen Spitze außerhalb des Randes', 
   expect(calm.stop!).toBeLessThan(g.bottom);
   expect(calm.stop!).toBeGreaterThan(low);
   expect(spiky.stop!).toBeLessThan(low);
-});
-
-describe('Warnungen', () => {
-  const calm = bars(path(50_000, [[100, 150]]));
-  it('ruhig: keine', () => expect(moves(calm, calm.at(-1)!.c, money)).toEqual({ tooLate: null, strong: null }));
-  it('weggelaufen und starke Bewegung', () => { const m = moves(calm, 50_300, money); expect(m.tooLate).toContain('zu spät'); expect(m.strong).toContain('+0,4 %'); });
 });
