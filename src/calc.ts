@@ -18,6 +18,7 @@ export interface TradeCheck { errors: string[]; warnings: string[]; result: Trad
 
 export const LIQUIDATION_LEVEL = 0.4; // Kraken: Zwangsschließung bei 40 % Margin-Level
 export const MAX_LEVERAGE = 5;
+export const MIN_CRV = 2; // feste Regel: nach Gebühren
 const EPS = 1e-9;
 
 /** Liest deutsche und englische Schreibweise. Unklares ergibt null statt einer Vermutung. */
@@ -41,6 +42,29 @@ export function liquidationPrice(
     : (p.leverage * (p.account + cost)) / (p.volume * (level + p.leverage));
 }
 
+const effectiveFees = (i: TradeInput): Fees => (i.mode === 'spot' ? { ...i.fees, open: 0 } : i.fees);
+const feesBad = (f: Fees) => Object.values(f).some((v) => v === null || v < 0 || v > 5);
+const pct = (f: number | null) => f! / 100;
+const ratio = (n: number) => `1 : ${(Math.floor(n * 100 + EPS) / 100).toFixed(2).replace('.', ',')}`;
+
+/** Kosten beim Einstieg und Verlust am Stop, je BTC und mit Gebühren. */
+function perCoin(entry: number, stop: number, f: Fees): { openFee: number; loss: number } {
+  const openFee = entry * (pct(f.entry) + pct(f.open));
+  return { openFee, loss: Math.abs(entry - stop) + openFee + stop * pct(f.stop) };
+}
+
+/** Nächstes Ziel, bei dem nach Gebühren mindestens 1:2 bleibt, auf Krakens Kursschritt von 0,1 gerundet. */
+export function targetForRule(i: TradeInput): number | null {
+  const f = effectiveFees(i);
+  if (!i.entry || !i.stop || feesBad(f)) return null;
+  const long = i.side === 'long';
+  if (long ? i.stop >= i.entry : i.stop <= i.entry) return null;
+  const { openFee, loss } = perCoin(i.entry, i.stop, f);
+  const need = openFee + MIN_CRV * loss;
+  const t = long ? Math.ceil(((i.entry + need) / (1 - pct(f.target))) * 10 - 1e-6) / 10 : Math.floor(((i.entry - need) / (1 + pct(f.target))) * 10 + 1e-6) / 10;
+  return t > 0 ? t : null;
+}
+
 export function computeTrade(i: TradeInput): TradeCheck {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -52,8 +76,8 @@ export function computeTrade(i: TradeInput): TradeCheck {
   const chosen = spot ? null : i.leverage ?? null;
   if (chosen !== null && ![2, 3, 4, 5].includes(chosen)) errors.push('Erlaubt ist nur ein Hebel von 2x bis 5x.');
   if (spot && i.side === 'short') errors.push('Short geht nur mit Margin.');
-  const fees = spot ? { ...i.fees, open: 0 } : i.fees;
-  if (Object.values(fees).some((f) => f === null || f < 0 || f > 5)) {
+  const fees = effectiveFees(i);
+  if (feesBad(fees)) {
     errors.push('Deine Kraken-Gebühren fehlen noch oder sind ungültig.');
   }
   const incomplete = errors.length > 0;
@@ -68,15 +92,14 @@ export function computeTrade(i: TradeInput): TradeCheck {
     if (wrongTarget) errors.push(`Das Ziel muss bei ${long ? 'Long über' : 'Short unter'} dem Einstieg liegen.`);
     if (wrongStop || wrongTarget) return { errors, warnings, result: null };
     crv = Math.abs(target - entry) / Math.abs(entry - stop);
-    if (crv < 2 - EPS) errors.push(`Das CRV laut Chart ist nur 1 : ${(Math.floor(crv * 100) / 100).toFixed(2).replace('.', ',')}. Es muss mindestens 1 : 2 sein.`);
+    // Ohne vollständige Angaben lässt sich nur das CRV laut Chart prüfen.
+    if (incomplete && crv < MIN_CRV - EPS) errors.push(`Das CRV ist schon ohne Gebühren nur ${ratio(crv)}. Nötig ist mindestens 1 : 2 nach Gebühren.`);
   }
   if (incomplete) return { errors, warnings, result: null };
 
   const K = i.account!, E = entry!, S = stop!, Z = target!;
-  const pct = (f: number | null) => f! / 100;
-  const openFee = E * (pct(fees.entry) + pct(fees.open));
   const stopDist = Math.abs(E - S);
-  const lossPer = stopDist + openFee + S * pct(fees.stop);
+  const { openFee, loss: lossPer } = perCoin(E, S, fees);
   const winPer = Math.abs(Z - E) - openFee - Z * pct(fees.target);
   const maxRisk = (K * i.riskPct!) / 100;
   const wanted = maxRisk / lossPer;
@@ -106,8 +129,8 @@ export function computeTrade(i: TradeInput): TradeCheck {
   }
 
   const netCrv = winPer / lossPer;
-  if (winPer <= 0) warnings.push('Die Gebühren fressen den ganzen Gewinn. Selbst am Ziel machst du Verlust.');
-  else if (netCrv < 1) warnings.push('Nach Gebühren gewinnst du am Ziel weniger, als du am Stop verlierst.');
+  if (winPer <= 0) errors.push('Die Gebühren fressen den ganzen Gewinn. Selbst am Ziel machst du keinen Gewinn.');
+  else if (netCrv < MIN_CRV - 1e-6) errors.push(`Nach Gebühren ist das CRV nur ${ratio(netCrv)}. Es muss mindestens 1 : 2 sein.`);
 
   return {
     errors, warnings,

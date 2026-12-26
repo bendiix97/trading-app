@@ -77,3 +77,5 @@ details[open]>summary::after{content:'⌃'}
 .switch+.switch{margin-top:8px}
 .switch.five{grid-template-columns:repeat(5,1fr);gap:6px}
 .five button{padding:10px 0}
+.need{background:var(--field);border-radius:12px;padding:10px 12px;font-size:15px}
+.need b{color:var(--text)}

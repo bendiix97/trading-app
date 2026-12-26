@@ -1,4 +1,4 @@
-import { checkReason, computeTrade, parseNumber, type Mode, type Side, type TradeResult } from './calc';
+import { checkReason, computeTrade, parseNumber, targetForRule, type TradeInput, type Mode, type Side, type TradeResult } from './calc';
 import { age, DASH, dec, esc, eur } from './format';
 import { get, readLocal, refresh, writeLocal } from './store';
 
@@ -32,6 +32,7 @@ export function mountCalculator(root: HTMLElement): () => void {
     <div class="grid">${field('account', 'Kontostand', '€')}${field('riskPct', 'Risiko (höchstens 1)', '%')}</div>
     ${field('entry', 'Einstieg', '€')}<button type="button" class="button ghost" id="take"></button>
     <div class="grid">${field('stop', 'Stop', '€')}${field('target', 'Ziel', '€')}</div>
+    <p id="need" class="need" hidden></p>
     <div class="field"><span>Wie steigst du ein?</span><div class="switch" role="group" aria-label="Art der Order"><button type="button" id="limit">Limit-Order</button><button type="button" id="market">Sofort kaufen</button></div>
     <small>Limit: Du legst den Kurs fest und wartest. Das kostet weniger Gebühr, wenn die Order nicht sofort ausgeführt wird.</small></div></section>
   <section class="card">
@@ -92,11 +93,17 @@ export function mountCalculator(root: HTMLElement): () => void {
     const isDefault = Object.entries(KRAKEN_FEES).every(([id, v]) => (spot && id === 'feeOpen') || parseNumber($(id).value) === parseNumber(v));
     $<HTMLElement>('fee-line').textContent = maker === null || taker === null || (!spot && open === null)
       ? 'Unvollständig, bitte prüfen' : `${isDefault ? 'Pauschal laut Kraken: ' : 'Eigene Sätze: '}Limit ${dec(maker, 4, 0)} % · Sofort ${dec(taker, 4, 0)} %${spot ? '' : ` · Margin ${dec(open!, 4, 0)} %`}`;
-    const trade = computeTrade({
+    const input: TradeInput = {
       account: read('account'), riskPct: read('riskPct'), side, mode, leverage: leverage || null, entry: read('entry'), stop: read('stop'), target: read('target'),
       fees: { entry: entryOrder === 'limit' ? maker : taker, stop: taker, target: maker, open },
       minVolume: info?.minVolume ?? null,
-    });
+    };
+    const trade = computeTrade(input);
+    const need = targetForRule(input);
+    $('need').hidden = need === null;
+    if (need !== null) {
+      $<HTMLElement>('need').innerHTML = `Für 1 : 2 nach Gebühren muss dein Ziel ${side === 'long' ? 'mindestens bei' : 'höchstens bei'} <b>${eur(need, 1)}</b> liegen (${dec(Math.abs(need / input.entry! - 1) * 100, 1)} % entfernt). Nimm es nur, wenn im Chart kein ${side === 'long' ? 'Hoch' : 'Tief'} im Weg ist.`;
+    }
     const problems = [...trade.errors];
     if (!spot && info && info.marginStop !== 40) problems.push(`Kraken meldet eine geänderte Liquidationsgrenze (${info.marginStop} statt 40 %). Der Rechner muss erst angepasst werden.`);
     const missing = CHECKS.filter((_, i) => !$(`check${i}`).checked).length;
@@ -173,11 +180,10 @@ function resultCard(r: TradeResult | null, side: Side, mode: Mode): string {
   ${row(spot ? 'Du kaufst für' : 'Positionsgröße', eur(r.position), `${dec(r.volume, 8)} BTC${r.capped ? '. Begrenzt auf dein halbes Konto' : ''}`)}
   ${row('Verlust am Stop', eur(r.riskEur), `Davon ${eur(r.feesAtStop)} Gebühren`)}
   ${row(r.profitAtTarget >= 0 ? 'Gewinn am Ziel' : 'Ergebnis am Ziel', eur(r.profitAtTarget), 'Gebühren sind schon abgezogen')}
+  ${row('CRV nach Gebühren', r.netCrv > 0 ? `1 : ${dec(Math.floor(r.netCrv * 100 + 1e-4) / 100)}` : 'kein Gewinn', `Muss mindestens 1 : 2 sein. Laut Chart, ohne Gebühren: 1 : ${dec(r.crv)}`)}
   ${row('Nötige Trefferquote', r.hitRate === null ? 'nicht erreichbar' : `${dec(r.hitRate * 100, 0)} %`, 'So oft musst du gewinnen, um auf null zu kommen')}
   ${spot ? '' : `${row('Hebel', `${r.leverage}x`, leverageHelp)}
   ${row('Margin', eur(r.margin), 'So viel von deinem Konto ist gebunden')}
   ${row('Liquidation (grob)', liq, 'Bei diesem Kurs schließt Kraken die Position zwangsweise')}`}
-  ${row('CRV laut Chart', `1 : ${dec(r.crv)}`, 'Muss mindestens 1 : 2 sein')}
-  ${row('CRV nach Gebühren', r.netCrv > 0 ? `1 : ${dec(r.netCrv)}` : 'kein Gewinn', 'Das bleibt dir wirklich')}
   <p class="fine">Bei schnellen Kursbewegungen kann der Stop schlechter ausgeführt werden, dann ist der Verlust höher.${spot ? '' : ' Nicht enthalten ist die Margin-Gebühr, die alle 4 Stunden anfällt. Die Liquidation gilt nur, wenn dein Konto aus Euro besteht und kein anderer Trade offen ist. Formel: Kraken-Hilfe, Stand 26.12.2026. Kraken rechnet dabei mit dem ganzen Konto, nicht nur mit der Margin dieses Trades.'}</p></section>`;
 }

@@ -8,7 +8,7 @@ const RULES: [string, string[]][] = [
     'In der Range: nur an den Rändern und mit Bestätigungskerze. Stop knapp außerhalb, Ziel am anderen Rand.']],
   ['Stop und Ziel', [
     'Der Stop liegt hinter dem letzten Tief. Bei Short hinter dem letzten Hoch.',
-    'Das Ziel hat mindestens CRV 1:2, und das letzte Hoch oder Tief ist nicht im Weg.',
+    'Das Ziel hat mindestens CRV 1:2 nach Gebühren, und das letzte Hoch oder Tief ist nicht im Weg.',
     'Bei +1R kommt der Stop auf den Einstieg.', 'Den Stop nie weiter wegschieben.']],
   ['Risiko und Hebel', [
     'Höchstens 1 % Risiko pro Trade.', 'Nur ein Trade gleichzeitig.', 'Ohne Hebel: Der Trade ist höchstens so groß wie das halbe Konto.', 'Mit Margin: isolierte Margin.',

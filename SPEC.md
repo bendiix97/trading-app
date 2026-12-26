@@ -49,7 +49,7 @@ Jeder Trade: Datum, Long/Short, Einstieg, Stop, Ziel, Ergebnis in R, Regel einge
 ## Regelwerk (Version 2)
 - Marktphase im 4-Stunden-Chart: Trend = höhere Hochs/Tiefs und Kurs über EMA 50 (Short umgekehrt). Seitwärts = flache EMAs und mindestens 2 Berührungen oben und unten. Unklar (z. B. Dreieck) = kein Trade.
 - Einstieg im 1-Stunden-Chart. Trend: Pullback an die EMA 20, dann geschlossene Bestätigungskerze über dem Hoch (Short: unter dem Tief) der Kerze davor. Range: nur an den Rändern, mit Bestätigungskerze; Stop knapp außerhalb, Ziel am anderen Rand.
-- Stop hinter das letzte Tief/Hoch. Ziel mindestens CRV 1:2, und das letzte Hoch/Tief darf nicht im Weg sein. Bei +1R Stop auf Einstieg. Stop nie weiter wegschieben.
+- Stop hinter das letzte Tief/Hoch. Ziel mindestens CRV 1:2 **nach Gebühren**, und das letzte Hoch/Tief darf nicht im Weg sein. Bei +1R Stop auf Einstieg. Stop nie weiter wegschieben.
 - Maximal 1 % Risiko pro Trade, ein Trade gleichzeitig, isolierte Margin, Hebel nach der Regel oben.
 - News-Check vor jedem Trade, eine Stunde Pause nach großen Terminen.
 - Nach 2 Verlusten am Tag ist Schluss. Kein Trade wegen anderer oder aus FOMO. Wenn ich „zu spät“ denke, ist es zu spät.
@@ -78,7 +78,8 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - Die App ist auf BTC/EUR bei Kraken ausgelegt. Kurse und Kerzen kommen deshalb aus dem Paar BTC/EUR. Der Rechner nutzt Krakens Regeln für Spot-Margin.
 - Eine kleine kostenlose Hilfsfunktion (z. B. Cloudflare) ist erlaubt, geplant ab Phase 3.
 - GitHub Pages mit öffentlichem Programmcode ist in Ordnung.
-- Bestätigt: Gebühren in den Rechner aufnehmen; Trades sperren, deren Stop für die Hebel-Regel zu eng ist (unter 0,4 % bei 1 % Risiko). CRV nach Gebühren unter 1:1 gibt eine rote Warnung, sperrt aber nicht.
+- Bestätigt: Gebühren in den Rechner aufnehmen; Trades sperren, deren Stop für die Hebel-Regel zu eng ist (unter 0,4 % bei 1 % Risiko).
 - Der Rechner nutzt pauschal Krakens Gebühren der untersten Stufe (0,40 % Limit, 0,80 % Sofort, 0,02 % Margin-Eröffnung, Stand 26.12.2026). Sie sind änderbar.
 - Rechner: Standard ist „Ohne Hebel“ (normaler Kauf, nur Long, Position höchstens halbes Konto). „Mit Margin“ schaltet Short, Hebel, Margin-Zuschlag und Liquidation dazu.
 - „Mit Margin“: Hebel wählbar (Auto, 2x bis 5x). Zu niedrig für die Halbes-Konto-Regel sperrt, höher als empfohlen warnt nur. Jeder neue Trade startet mit „Auto“.
+- Feste Regel: mindestens 1:2 **nach Gebühren**, sonst gesperrt. Der Rechner nennt das nötige Ziel. Gilt später auch für die Prüfung „Platz bis zum letzten Hoch/Tief“ in den Signalen.

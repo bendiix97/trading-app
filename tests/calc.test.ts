@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkReason, computeTrade, liquidationPrice, parseNumber, type TradeInput } from '../src/calc';
+import { checkReason, computeTrade, liquidationPrice, parseNumber, targetForRule, type TradeInput } from '../src/calc';
 
 const fees = { entry: 0.4, stop: 0.8, target: 0.4, open: 0.02 };
 const long: TradeInput = { account: 1000, riskPct: 1, side: 'long', entry: 50000, stop: 49500, target: 51000, fees };
@@ -29,8 +29,7 @@ describe('liquidationPrice: Beispiele von support.kraken.com', () => {
 
 describe('computeTrade', () => {
   it('hält den Verlust samt Gebühren bei 1 %', () => {
-    const { result: r, errors } = trade();
-    expect(errors).toEqual([]);
+    const { result: r } = trade();
     const loss = r!.volume * 500 + r!.volume * 50000 * 0.0042 + r!.volume * 49500 * 0.008;
     expect(r!.riskEur).toBe(10);
     expect(loss).toBeLessThanOrEqual(10);
@@ -45,15 +44,34 @@ describe('computeTrade', () => {
     expect(r.leverage).toBe(2);
     expect(r.margin).toBeCloseTo(500, 2);
   });
-  it('Gebühren drücken 1:2 deutlich, das warnt, sperrt aber nicht', () => {
-    const t = trade();
-    expect(t.result!.netCrv).toBeCloseTo((1000 - 210 - 204) / (500 + 210 + 396), 9);
-    expect(t.warnings.join()).toContain('Gebühren');
-    expect(t.errors).toEqual([]);
-  });
-  it('Gewinn komplett von Gebühren gefressen: Trefferquote nicht erreichbar', () => {
-    const t = trade({ stop: 49900, target: 50200 });
-    expect(t.result!.hitRate).toBeNull();
+  describe('Regel: mindestens 1:2 nach Gebühren', () => {
+    it('1:2 nur laut Chart ist gesperrt, das Ergebnis bleibt sichtbar', () => {
+      const t = trade();
+      expect(t.result!.crv).toBeCloseTo(2, 9);
+      expect(t.result!.netCrv).toBeCloseTo((1000 - 210 - 204) / (500 + 210 + 396), 9);
+      expect(t.errors.join()).toContain('Nach Gebühren');
+    });
+    it('Gebühren fressen alles: gesperrt, Trefferquote nicht erreichbar', () => {
+      const t = trade({ stop: 49900, target: 50200 });
+      expect(t.errors.join()).toContain('ganzen Gewinn');
+      expect(t.result!.hitRate).toBeNull();
+    });
+    it.each<[string, Partial<TradeInput>]>([
+      ['Long', {}], ['Long ohne Hebel', { mode: 'spot' }], ['Short', { side: 'short', stop: 50500 }], ['ohne Gebühren', { fees: noFees }],
+      ['krumme Kurse', { entry: 45988.3, stop: 45600.7 }],
+    ])('nötiges Ziel ist genau die Grenze: %s', (_n, over) => {
+      const target = targetForRule({ ...long, ...over, target: null })!;
+      const step = over.side === 'short' ? 1 : -1;
+      expect(trade({ ...over, target }).errors).toEqual([]);
+      expect(trade({ ...over, target: target + step }).errors.join()).toMatch(/Nach Gebühren/);
+    });
+    it('Beispiel: Limit ohne Hebel, Stop 2 % entfernt, Ziel rund 7,2 %', () =>
+      expect(targetForRule({ ...long, mode: 'spot', stop: 49000 })! / 50000).toBeCloseTo(1.072, 3));
+    it('kein Ziel, wenn Angaben fehlen, der Stop falsch liegt oder Short unter 0 müsste', () => {
+      for (const over of [{ entry: null }, { stop: null }, { stop: 50100 }, { fees: { ...fees, stop: null } }, { side: 'short' as const, stop: 90000 }]) {
+        expect(targetForRule({ ...long, ...over })).toBeNull();
+      }
+    });
   });
   it('Long mit kleiner Position: 1x, keine Liquidation', () => {
     const r = trade().result!;
@@ -140,7 +158,7 @@ describe('computeTrade', () => {
     }
   });
   it('CRV genau 2 trotz Rundungsfehler erlaubt', () => {
-    expect(trade({ entry: 45821.1, stop: 45621.3, target: 46220.7 }).errors).toEqual([]);
+    expect(trade({ fees: noFees, entry: 45821.1, stop: 45621.3, target: 46220.7 }).errors).toEqual([]);
   });
 });
 

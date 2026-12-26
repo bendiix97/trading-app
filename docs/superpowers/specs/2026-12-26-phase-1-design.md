@@ -53,7 +53,7 @@ Liquidation (Kraken, 40 % Margin-Level):
 - Gilt nur, wenn das Konto aus Euro besteht und keine andere Position offen ist. Beides steht am Ergebnis, dazu „grob“.
 - Beide Formeln vor dem Einbau an einem Rechenbeispiel von Kraken prüfen.
 
-Sperren mit Begründung: Stop oder Ziel auf der falschen Seite, CRV laut Chart unter 1:2, kein passender Hebel, Menge unter Krakens Mindestmenge, fehlende Werte. CRV nach Gebühren unter 1:1 gibt eine rote Warnung, sperrt aber nicht (vom Nutzer entschieden).
+Sperren mit Begründung: Stop oder Ziel auf der falschen Seite, CRV nach Gebühren unter 1:2, kein passender Hebel, Menge unter Krakens Mindestmenge, fehlende Werte. Der Rechner nennt das Ziel, ab dem 1:2 nach Gebühren erreicht ist.
 
 Checkliste zum Abhaken: Marktphase klar, Bestätigungskerze geschlossen, letztes Hoch/Tief nicht im Weg, keine großen News, kein anderer Trade offen, heute weniger als 2 Verluste, nicht „zu spät“. Sie wird bei jedem neuen Trade zurückgesetzt.
 
