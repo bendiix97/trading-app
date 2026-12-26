@@ -10,7 +10,7 @@ export const inR = (n: number) => `${sign(n)}${dec(Math.abs(n))}R`;
 const cls = (n: number) => (n > 0.004 ? 'up' : n < -0.004 ? 'down' : '');
 const moneyOf = (t: Trade) => moneyIn(t.currency ?? 'eur');
 const clock = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
-const pairName = (t: Trade) => `Kraken ${pairOf(t.coin ?? 'btc', t.currency ?? 'eur').label}`;
+const pairName = (t: Trade) => `Kraken ${pairOf(t.coin ?? 'btc', t.currency ?? 'eur').label}${t.mode === 'futures' ? ' (der K-Perp-Kurs weicht leicht ab)' : ''}`;
 const day = (d: string) => d.split('-').reverse().join('.');
 
 interface Draft { id: string; how: 'stop' | 'target' | 'own' | null; price: string; date: string; rulesKept: boolean | null; feeling: string }
@@ -63,7 +63,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
         : `<div class="field"><span>Alle Regeln eingehalten?</span><div class="switch"><button type="button" data-rules="1" ${pressed(d.rulesKept === true)}>Ja</button><button type="button" data-rules="0" ${pressed(d.rulesKept === false)}>Nein</button></div></div>`}
       <label class="field"><span>Wie hast du dich gefühlt?</span><textarea id="exit-feeling" rows="2" maxlength="300" placeholder="Ein Satz reicht">${esc(d.feeling)}</textarea></label>
       <p id="exit-preview" class="need"></p>
-      ${t.mode === 'margin' ? '<small>Nicht enthalten: Krakens laufende Margin-Gebühr alle 4 Stunden.</small>' : ''}
+      ${t.mode === 'spot' ? '' : `<small>Nicht enthalten: ${t.mode === 'margin' ? 'Krakens laufende Margin-Gebühr alle 4 Stunden' : 'das Funding'}.</small>`}
       <button type="button" class="button main" data-act="save">Trade abschließen</button>
       <button type="button" class="button ghost" data-act="cancel">Abbrechen</button></div>`;
   }
@@ -71,7 +71,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
   function tradeCard(t: Trade): string {
     const res = resultOf(t), coin = coinOf(t), money = moneyOf(t);
     const editing = draft?.id === t.id;
-    const tags = [t.side === 'long' ? 'Long ↗' : 'Short ↘', t.mode === 'margin' ? `${t.leverage}x` : 'ohne Hebel'];
+    const tags = [t.side === 'long' ? 'Long ↗' : 'Short ↘', t.mode === 'margin' ? `${t.leverage}x` : t.mode === 'futures' ? `K-Perp ${t.leverage}x` : 'ohne Hebel'];
     return `<section class="card" data-trade="${t.id}"><h2>${coin.name} · ${day(t.date)} · ${tags.join(' · ')}<span class="spacer"></span>${
       res ? `<strong class="${cls(res.r)}">${inR(res.r)}</strong>` : '<span class="badge">offen</span>'}</h2>
       <div class="levels"><div><small>Einstieg</small>${money(t.entry, coin.digits)}</div><div><small>Stop</small>${money(t.stop, coin.digits)}</div><div><small>Ziel</small>${money(t.target, coin.digits)}</div></div>

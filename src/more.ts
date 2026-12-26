@@ -11,9 +11,9 @@ const RULES: [string, string[]][] = [
     'Das Ziel hat mindestens CRV 1:2 nach Gebühren, und das letzte Hoch oder Tief ist nicht im Weg.',
     'Bei +1R kommt der Stop auf den Einstieg.', 'Den Stop nie weiter wegschieben.']],
   ['Risiko und Hebel', [
-    'Höchstens 1 % Risiko pro Trade.', 'Nur ein Trade gleichzeitig.', 'Ohne Hebel: Der Trade ist höchstens so groß wie das halbe Konto.', 'Mit Margin: isolierte Margin.',
-    'Mit Margin: der kleinste Hebel, bei dem die Margin höchstens das halbe Konto ist. Nie über 5x.',
-    'Mit Margin: Die Liquidation ist mindestens 3 × so weit weg wie der Stop.']],
+    'Höchstens 1 % Risiko pro Trade.', 'Nur ein Trade gleichzeitig.', 'Ohne Hebel: Der Trade ist höchstens so groß wie das halbe Konto.', 'Mit Margin und K-Perps: isolierte Margin.',
+    'Mit Margin und K-Perps: der kleinste Hebel, bei dem die Margin höchstens das halbe Konto ist. Nie über 5x.',
+    'Mit Margin und K-Perps: Die Liquidation ist mindestens 3 × so weit weg wie der Stop.']],
   ['News', ['Vor jedem Trade die News prüfen.', 'Nach großen Terminen eine Stunde Pause.']],
   ['Kopf', [
     'Nach 2 Verlusten am Tag ist Schluss.', 'Kein Trade wegen anderer oder aus FOMO.', 'Wenn ich „zu spät“ denke, ist es zu spät.']],

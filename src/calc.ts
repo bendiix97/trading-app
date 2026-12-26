@@ -1,12 +1,13 @@
 // Rechenregeln für den Trade-Check. Kein Zugriff auf Anzeige oder Netz.
 export type Side = 'long' | 'short';
-export type Mode = 'spot' | 'margin'; // spot: normaler Kauf ohne Hebel
+export type Mode = 'spot' | 'margin' | 'futures'; // spot: normaler Kauf ohne Hebel · futures: Krakens K-Perps
 export interface Fees { entry: number | null; stop: number | null; target: number | null; open: number | null } // Prozent
 export interface TradeInput {
   account: number | null; riskPct: number | null; side: Side;
   entry: number | null; stop: number | null; target: number | null;
   fees: Fees; minVolume?: number | null; mode?: Mode;
   tick?: number; // Nachkommastellen für Kurse bei Kraken, sonst 1
+  lot?: number; // Nachkommastellen der Menge, sonst 8
   leverage?: number | null; // selbst gewählt, sonst automatisch
 }
 export interface TradeResult {
@@ -18,6 +19,7 @@ export interface TradeResult {
 export interface TradeCheck { errors: string[]; warnings: string[]; result: TradeResult | null }
 
 export const LIQUIDATION_LEVEL = 0.4; // Kraken: Zwangsschließung bei 40 % Margin-Level
+export const PERP_MAINTENANCE = 0.05; // K-Perps in Europa, Privatkunden, unterste Stufe (Krakens Schnittstelle „instruments“, Stand 26.12.2026)
 export const MAX_LEVERAGE = 5;
 export const MIN_CRV = 2; // feste Regel: nach Gebühren
 const EPS = 1e-9;
@@ -43,7 +45,11 @@ export function liquidationPrice(
     : (p.leverage * (p.account + cost)) / (p.volume * (level + p.leverage));
 }
 
-export const effectiveFees = (i: TradeInput): Fees => (i.mode === 'spot' ? { ...i.fees, open: 0 } : i.fees);
+/** Liquidation eines K-Perps mit isolierter Margin: Das hinterlegte Geld fällt auf die Mindest-Margin. */
+export const perpLiquidation = (side: Side, entry: number, leverage: number): number =>
+  (side === 'long' ? (entry * (1 - 1 / leverage)) / (1 - PERP_MAINTENANCE) : (entry * (1 + 1 / leverage)) / (1 + PERP_MAINTENANCE));
+
+export const effectiveFees = (i: TradeInput): Fees => (i.mode === 'spot' || i.mode === 'futures' ? { ...i.fees, open: 0 } : i.fees);
 const feesBad = (f: Fees) => Object.values(f).some((v) => v === null || v < 0 || v > 5);
 export const pct = (f: number | null) => f! / 100;
 const ratio = (n: number) => `1 : ${(Math.floor(n * 100 + EPS) / 100).toFixed(2).replace('.', ',')}`;
@@ -74,10 +80,10 @@ export function computeTrade(i: TradeInput): TradeCheck {
   need(i.account, 'Kontostand'); need(i.riskPct, 'Risiko');
   need(i.entry, 'Einstieg'); need(i.stop, 'Stop'); need(i.target, 'Ziel');
   if (i.riskPct !== null && i.riskPct > 1) errors.push('Risiko über 1 % ist nach deinem Regelwerk nicht erlaubt.');
-  const spot = i.mode === 'spot';
+  const spot = i.mode === 'spot', perp = i.mode === 'futures';
   const chosen = spot ? null : i.leverage ?? null;
   if (chosen !== null && ![2, 3, 4, 5].includes(chosen)) errors.push('Erlaubt ist nur ein Hebel von 2x bis 5x.');
-  if (spot && i.side === 'short') errors.push('Short geht nur mit Margin.');
+  if (spot && i.side === 'short') errors.push('Short geht nur mit Margin oder K-Perps.');
   const fees = effectiveFees(i);
   if (feesBad(fees)) {
     errors.push('Deine Kraken-Gebühren fehlen noch oder sind ungültig.');
@@ -106,14 +112,14 @@ export function computeTrade(i: TradeInput): TradeCheck {
   const maxRisk = (K * i.riskPct!) / 100;
   const wanted = maxRisk / lossPer;
   const capped = spot && wanted * E > K / 2;
-  const volume = Math.floor((capped ? K / 2 / E : wanted) * 1e8) / 1e8; // Kraken: 8 Nachkommastellen, immer abrunden
+  const volume = Math.floor((capped ? K / 2 / E : wanted) * 10 ** (i.lot ?? 8) + (i.lot === undefined ? 0 : 1e-9)) / 10 ** (i.lot ?? 8); // Kraken: 8 Nachkommastellen, K-Perps weniger, immer abrunden
   if (volume <= 0 || (i.minVolume && volume < i.minVolume)) {
     errors.push('Die Menge liegt unter Krakens Mindestmenge. Das Konto ist für diesen Trade zu klein.');
     return { errors, warnings, result: null };
   }
 
   const position = volume * E;
-  let recommended = long ? 1 : 2; // Kraken bietet Short erst ab 2x an
+  let recommended = long || perp ? 1 : 2; // Kraken bietet Short mit Margin erst ab 2x an
   while (recommended <= MAX_LEVERAGE && position / recommended > K / 2 + EPS) recommended++;
   if (recommended > MAX_LEVERAGE) {
     errors.push('Kein erlaubter Hebel passt: Selbst mit 5x wäre mehr als das halbe Konto als Margin gebunden. Der Stop ist zu eng für dieses Risiko.');
@@ -122,9 +128,9 @@ export function computeTrade(i: TradeInput): TradeCheck {
   const leverage = chosen ?? recommended;
   if (leverage < recommended) errors.push(`Mit ${leverage}x wäre mehr als das halbe Konto als Margin gebunden. Nötig sind mindestens ${recommended}x.`);
   if (leverage > recommended) {
-    warnings.push(`Dein Hebel ist höher als nötig. Für diesen Trade ${recommended === 1 ? 'brauchst du gar keinen Hebel' : `reichen ${recommended}x`}, mehr Gewinn bringt er hier nicht.`);
+    warnings.push(`Dein Hebel ist höher als nötig. Für diesen Trade ${recommended === 1 ? (perp ? 'reicht 1x' : 'brauchst du gar keinen Hebel') : `reichen ${recommended}x`}, mehr Gewinn bringt er hier nicht.`);
   }
-  const liq = leverage === 1 ? null : liquidationPrice({ side: i.side, account: K, entry: E, volume, leverage });
+  const liq = perp ? perpLiquidation(i.side, E, leverage) : leverage === 1 ? null : liquidationPrice({ side: i.side, account: K, entry: E, volume, leverage });
   const liquidation = liq !== null && liq > 0 ? liq : null;
   if (liquidation !== null && Math.abs(liquidation - E) < 3 * stopDist) {
     errors.push('Die Liquidation wäre weniger als 3 × so weit weg wie der Stop.');
@@ -137,7 +143,7 @@ export function computeTrade(i: TradeInput): TradeCheck {
   return {
     errors, warnings,
     result: {
-      volume, position, capped, riskEur: spot ? volume * lossPer : maxRisk, feesAtStop: volume * (lossPer - stopDist), profitAtTarget: volume * winPer,
+      volume, position, capped, riskEur: spot || perp ? volume * lossPer : maxRisk, feesAtStop: volume * (lossPer - stopDist), profitAtTarget: volume * winPer,
       crv, netCrv, hitRate: winPer > 0 ? lossPer / (lossPer + winPer) : null,
       leverage, recommended, margin: position / leverage, liquidation,
     },

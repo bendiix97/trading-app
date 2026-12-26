@@ -26,6 +26,8 @@ const HOW: [string, string][] = [
 
 export const coinSwitch = `<div class="switch three" role="group" aria-label="Coin wählen">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-coin="${id}">${c.name}</button>`).join('')}</div><div id="bell"></div><div id="signals"></div>`;
 
+/** Rückblick auf Trades nach 6/6. Zahlen und Methode: CLAUDE.md. */
+const lookBack = (perp: boolean) => `<section class="card warn"><b>6/6 war bisher kein Vorteil</b><p>Im Rückblick gewannen nach 6/6 nur ${perp ? 32 : 22} von 100 Trades. Nötig sind 34, um nicht zu verlieren. ${perp ? 'Im Schnitt kam pro Trade etwa null heraus (−0,04 R).' : 'Im Schnitt gingen 0,35 R pro Trade verloren.'}</p><small>Eigener Test mit ${perp ? 'K-Perp-Gebühren (0,02 % und 0,05 %, ohne Funding)' : 'Spot-Gebühren (Market-Einstieg)'}: ${perp ? 983 : 351} Trades, alle drei Coins, März 2022 bis Dezember 2026, Kerzen von Kraken Futures, ohne Wirtschaftstermine</small></section>`;
 const ARROW: Record<Vote, [string, string]> = { up: ['↗', 'nach oben'], down: ['↘', 'nach unten'], flat: ['→', 'neutral'], none: [DASH, 'nicht prüfbar'] };
 
 function overview(now: number, id: Coin, money: (n: number) => string): string {
@@ -59,7 +61,7 @@ export function renderSignals(now = Date.now()): string {
   const fresh = v1.status === 'fresh' && v4.status === 'fresh';
   const h1 = fresh && v1.data ? closedBars(v1.data, HOUR, now) : null, h4 = fresh && v4.data ? closedBars(v4.data, 4 * HOUR, now) : null;
   const light = trafficLight(get('calendar', now).data, now).color;
-  const { fees, spot } = savedSettings(id);
+  const { fees, spot, mode } = savedSettings(id);
 
   const warnings: string[] = [];
   const news = newsWarning(now);
@@ -92,9 +94,9 @@ export function renderSignals(now = Date.now()): string {
   <section class="card setup ${s.verdict}"><h2>Meine Strategie <span class="spacer"></span><span class="phase">${PHASES[s.phase]}${s.side ? `, ${s.side === 'long' ? 'Long ↗' : 'Short ↘'}` : ''}</span></h2>
     <div class="score"><div class="big">${title}</div><strong>${s.met}/${s.conditions.length}</strong></div>
     <div class="dots" aria-hidden="true">${s.conditions.map((c) => `<i class="${c.state}"></i>`).join('')}</div>
-    <p>${text}${s.side === 'short' && spot ? ' Short geht nur mit Margin, im Rechner steht „Ohne Hebel“.' : ''}</p>
+    <p>${text}${s.side === 'short' && spot ? ' Short geht nur mit Margin oder K-Perps, im Rechner steht „Ohne Hebel“.' : ''}</p>
     <small>Kraken ${pair} · 1-Std.-Kerze bis ${clock(end1, now)} · 4-Std.-Kerze bis ${clock(end4, now)}</small></section>
-  <section class="card warn"><b>6/6 war bisher kein Vorteil</b><p>Im Rückblick gewannen nach 6/6 nur 22 von 100 Trades. Nötig sind 34, um nicht zu verlieren. Im Schnitt gingen 0,35 R pro Trade verloren.</p><small>Eigener Test mit Spot-Gebühren (Market-Einstieg): 351 Trades, alle drei Coins, März 2022 bis Dezember 2026, Kerzen von Kraken Futures, ohne Wirtschaftstermine</small></section>
+  ${lookBack(mode === 'futures')}
   <section class="card conditions">${s.conditions.map((c) => `<details data-k="${c.id}"><summary><i class="${c.state}" aria-hidden="true">${ICON[c.state][0]}</i><span>${esc(c.title)}<span class="sr">, ${ICON[c.state][1]}</span></span></summary><p>${esc(c.value)}</p>${c.id === 'confirm' && s.confirm ? `<button type="button" class="button" data-show='${JSON.stringify({ coin: id, ...s.confirm })}'>Im Chart zeigen</button>` : ''}</details>`).join('')}</section>
   ${s.verdict === 'ready' ? `<a class="button main" href="#rechner" data-check="${id}">Im Rechner prüfen</a>` : ''}
   <p class="fine">Das ist keine Empfehlung. Die Entscheidung liegt bei dir.</p>${later}${how}`;

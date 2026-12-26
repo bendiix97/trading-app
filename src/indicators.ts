@@ -4,7 +4,7 @@ import { atr, ema, swings, type Bar } from './signals';
 
 export type Vote = 'up' | 'down' | 'flat' | 'none'; // none: gerade nicht prüfbar, zählt nicht mit
 export interface Indicator { id: string; title: string; vote: Vote; value: string; meaning: string }
-export interface FuturesData { funding: number; openInterest: number } // Funding in Prozent je Stunde, Open Interest in Coins
+export interface FuturesData { funding: number; openInterest: number; price?: number | null } // Funding in Prozent je Stunde, Open Interest in Coins
 export interface Input { m15: Bar[] | null; h1: Bar[] | null; h4: Bar[] | null; d1: Bar[] | null; futures: FuturesData | null; fearGreed: number | null }
 type Money = (n: number) => string;
 const de = (n: number, d = 1) => n.toFixed(d).replace('.', ',').replace('-', '−');

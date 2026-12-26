@@ -9,7 +9,7 @@ import { moreHtml, rulesHtml } from './more';
 import { COINS, type Coin, type Currency } from './coins';
 import { showSchool } from './schoolView';
 import { coinSwitch, renderSignals } from './signalsView';
-import { currency, onChange, refresh, showSignals, signalChoice } from './store';
+import { currency, onChange, refresh, showCalculator, showSignals, signalChoice } from './store';
 
 const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender', schule: 'Chart-Schule' };
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
@@ -53,6 +53,7 @@ function redraw(root: HTMLElement, html: string): void {
   root.querySelectorAll('details').forEach((d) => { d.open = open.has(name(d)); });
 }
 function paint(): void {
+  paintCurrency();
   if (document.visibilityState === 'hidden') return;
   redraw(view('v-markt'), renderMarket());
   redraw(view('v-news'), renderNews());
@@ -81,6 +82,7 @@ function route(): void {
   void showChart(id === 'chart');
   if (id === 'signale') redraw(view('signals'), renderSignals());
   showSignals(id === 'signale');
+  showCalculator(id === 'rechner');
   if (id === 'signale') refreshBell();
   if (id === 'schule') showSchool(view('v-schule'), lesson ?? '');
   if (id === 'journal') { showJournal(); watchJournal(); }

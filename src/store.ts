@@ -34,7 +34,16 @@ export const signalChoice = {
 };
 
 let solInCalculator = false;
-export const calculatorCoin = (c: Coin) => { solInCalculator = c === 'sol'; if (solInCalculator) void refresh(); };
+let perpCoin: Coin | null = null, calculatorOpen = false;
+export const calculatorCoin = (c: Coin, perp: boolean) => { solInCalculator = c === 'sol'; perpCoin = perp ? c : null; if (solInCalculator || perp) void refresh(); };
+export const showCalculator = (open: boolean) => { calculatorOpen = open; if (open) void refresh(); };
+const PERP_EVERY = 30_000, PERP_MAX_AGE = 2 * 60_000; // als Einstiegskurs muss der Wert frischer sein als fürs Funding
+const perpNeeds = (id: string) => calculatorOpen && perpCoin !== null && id === `${perpCoin}Futures`;
+/** Kurs und Funding eines K-Perps, immer in Dollar. */
+export function perpQuote(c: Coin, now = Date.now()) {
+  const source = `${c}Futures` as const, view = get(source, now), price = view.data?.price ?? null;
+  return { source, view, price, fresh: view.status === 'fresh' && price !== null && now - view.time! <= PERP_MAX_AGE };
+}
 /** Aktueller Kurs eines Coins in der gewählten Währung samt Quelle und Alter. */
 export function quote(c: Coin, now = Date.now()) {
   const dollar = chosen === 'usd';
@@ -80,8 +89,8 @@ export async function refresh(force = false): Promise<void> {
     const s = state[id];
     if (id.startsWith('tickerSol') && !solInCalculator && !(signalsOpen && coin === 'sol')) return false;
     const only = signalCoin(id);
-    if (only && (!signalsOpen || only !== coin)) return false;
-    return !unused(chosen, id) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, SOURCES[id].every, force, now);
+    if (only && (!signalsOpen || only !== coin) && !perpNeeds(id)) return false;
+    return (!unused(chosen, id) || perpNeeds(id)) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, perpNeeds(id) ? PERP_EVERY : SOURCES[id].every, force, now);
   });
   if (!due.length) return;
   for (const id of due) state[id].loading = true;

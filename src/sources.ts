@@ -57,7 +57,7 @@ export const parsers = {
   futures: (coin: Coin) => (j: Json): FuturesData & Timed => {
     if (j?.product_id !== COINS[coin].future || typeof j.relative_funding_rate !== 'number') throw new Error('Futures: unerwartete Antwort');
     const t = num(j.time, 1.6e12);
-    return { funding: num(j.relative_funding_rate, -0.01, 0.01) * 100, openInterest: price(j.openInterest), time: t };
+    return { funding: num(j.relative_funding_rate, -0.01, 0.01) * 100, openInterest: price(j.openInterest), price: j.last === undefined ? null : price(j.last), time: t };
   },
   global: (j: Json): Global => ({
     marketCap: price(j.data.quote.USD.total_market_cap), dominance: pct(j.data.btc_dominance), time: time(j.data.last_updated),

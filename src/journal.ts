@@ -76,7 +76,7 @@ function validExit(x: any, date: string): boolean {
 }
 export function isTrade(t: any): t is Trade {
   return !!t && typeof t === 'object' && typeof t.id === 'string' && /^[\w-]{8,64}$/.test(t.id)
-    && (t.coin === undefined || (typeof t.coin === 'string' && Object.hasOwn(COINS, t.coin))) && [undefined, 'eur', 'usd'].includes(t.currency) && ['uebung', 'echt'].includes(t.kind) && ['spot', 'margin'].includes(t.mode) && ['long', 'short'].includes(t.side)
+    && (t.coin === undefined || (typeof t.coin === 'string' && Object.hasOwn(COINS, t.coin))) && [undefined, 'eur', 'usd'].includes(t.currency) && ['uebung', 'echt'].includes(t.kind) && ['spot', 'margin', 'futures'].includes(t.mode) && ['long', 'short'].includes(t.side)
     && !(t.mode === 'spot' && t.side === 'short') && isDay(t.date) && isNum(t.createdAt, 1, 1e14) && isNum(t.updatedAt, 1, 1e14)
     && [t.entry, t.stop, t.target, t.volume].every(isPrice) && isNum(t.leverage, 1, 5)
     && (t.side === 'long' ? t.stop < t.entry && t.target > t.entry : t.stop > t.entry && t.target < t.entry)
