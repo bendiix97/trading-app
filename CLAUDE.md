@@ -59,6 +59,23 @@ Dritter Rückblick: nur Long mit Trend im Tageschart, K-Perps Pro (sofort) mit F
 - Einstieg 4 Std.: alle 8 beim Entwickeln im Plus (+0,33 bis +0,51 R), beim Prüfen −0,18 bis +0,07 R.
 - Beste Variante beim Entwickeln (4 Std., Kurs über EMA 200, fester Stop): 79 Trades, 50,6 %, +0,51 ± 0,17 R. Beim Prüfen: 18 Trades, 33,3 %, −0,01 ± 0,34 R. Nicht bestätigt, aber auch zu wenige Trades für ein klares Nein. Das meiste Plus stammt aus 2020 und 2021.
 
+## Neue Strategie „Trendfolge“ (ausgearbeitet 26.12.2026, noch nicht in der App, Freigabe durch den Nutzer offen)
+Nur Long, Tageschart, Entscheidung einmal am Tag nach Tagesschluss (0 Uhr UTC):
+1. Ampel: Bitcoin schließt über dem Durchschnitt seiner letzten 200 Tagesschlüsse (gilt für alle Coins).
+2. Einstieg: Tagesschluss des Coins über dem höchsten Schluss der 55 Tage davor.
+3. Stop: tiefster Schluss der letzten 20 Tage, fest als Order bei Kraken, täglich nachziehen, nie nach unten.
+4. Kein Ziel, der Stop beendet den Trade. Größe: 1 % Risiko bis zum Stop, je Coin ein Trade (höchstens 3 gleichzeitig). Position im Mittel 6 %, höchstens 16 % des Kontos, also ohne Hebel und auch mit Spot möglich.
+
+Weicht bewusst vom alten Regelwerk ab (kein festes 1:2, bis zu 3 Trades gleichzeitig).
+
+Prüfung: Entwickelt mit BTC, ETH, LTC, XRP bis 2019 (Tagesschlüsse Coin Metrics, nur zur Auswertung benutzt, nicht im Projekt), 6 Varianten, dann festgelegt. Kosten 0,05 % je Seite, 0,1 % schlechtere Ausführung je Seite, Funding 0,03 % am Tag. Bereich in Klammern: 95 %, ganze Quartale gezogen.
+- 14 neue Coins ab 2020 (bis Mai 2026): 236 Trades, 40 % Gewinner, +1,07 R (0,25 bis 2,10). Ab 2022: 128 Trades, +0,84 R (0,08 bis 1,72).
+- BTC/ETH/SOL mit Kraken-Stundenkerzen und Stop-Order, 2020 bis 2026: 57 Trades, 51 %, +1,07 R (0,08 bis 2,60), Konto x1,74 bei 1 % Risiko, größter Rückgang 9 %, höchstens 4 Verluste in Folge. Ab 2024: 32 Trades, +0,42 R, rund 4 % im Jahr. 2025 war im Minus. Mit Spot-Gebühren (0,8 %): +0,96 R.
+- Andere Einstellungen (20 bis 100 Tage, Filter 100 bis 250 Tage) bleiben im Plus.
+
+Schwächen: Ohne die 5 besten der 57 Trades nur +0,18 R, der typische Trade bringt etwa null. Zufällige Einstiege mit gleicher Ampel und gleichem Ausstieg waren nicht schlechter (+1,35 R), der Nutzen kommt also aus Ampel, Ausstieg und Größe. Mit nur einem Trade gleichzeitig: 28 Trades, +0,57 R (−0,07 bis 1,45). Die getesteten Coins haben alle überlebt, das verschönert. Monatelang kein Signal möglich (2022 keines).
+
+## Weitere Rückblicke
 Trendregeln im Tageschart (nur Long, Spot-Market-Gebühren; Kurs über EMA 50/100/200, EMA 20 über 50, EMA 50 über 200, Ausbruch 20/10 und 55/20): Bei Bitcoin und Ethereum teils besser als Halten und meist kleinere Rückgänge, aber immer noch 40–80 %. In der zweiten Hälfte bei Solana alle im Minus. Kein belegter Vorteil. Ändern sich die Regeln, Rückblick neu rechnen und die Karte in `src/signalsView.ts` anpassen.
 
 ## Datenquellen
