@@ -75,6 +75,13 @@ Prüfung: Entwickelt mit BTC, ETH, LTC, XRP bis 2019 (Tagesschlüsse Coin Metric
 
 Schwächen: Ohne die 5 besten der 57 Trades nur +0,18 R, der typische Trade bringt etwa null. Zufällige Einstiege mit gleicher Ampel und gleichem Ausstieg waren nicht schlechter (+1,35 R), der Nutzen kommt also aus Ampel, Ausstieg und Größe. Mit nur einem Trade gleichzeitig: 28 Trades, +0,57 R (−0,07 bis 1,45). Die getesteten Coins haben alle überlebt, das verschönert. Monatelang kein Signal möglich (2022 keines).
 
+## Rückblick Daytrading (26.12.2026)
+Wunsch: 3 bis 6 Trades am Tag, 1:2. Getestet mit 5-Minuten-Kerzen von Kraken Futures (BTC, ETH, SOL, 24.03.2022 bis 26.12.2026, lückenlos), 8 bekannte Strategien (Ausbruch aus der Asien- und US-Start-Spanne, Pullback im Trend, Ausbruch im Trend, Ausbruch mit Volumen, RSI-Umkehr, Vortageshoch-Falle, VWAP im Trend) im 5-, 15- und 60-Minuten-Chart mit Stop 1,5 und 3 ATR = 48 Varianten. Ziel 2 R nach Gebühren, Schluss nach 24 Stunden, Kosten 0,05 % Einstieg, 0,07 % Stop (mit 0,02 % Abweichung), 0,02 % Ziel, ohne Funding. Entwickelt bis Ende 2024, geprüft 2025 und 2026.
+- Nach Gebühren: beim Entwickeln 1 von 48 im Plus (+0,005 R), beim Prüfen 2 von 48 (höchstens +0,006 R). Kein Vorteil.
+- 5 Minuten mit engem Stop: −0,17 bis −0,27 R pro Trade, kaum anders als Zufall (−0,24 R). 60 Minuten: etwa −0,14 bis +0,01 R.
+- Ohne Gebühren 36 von 48 leicht im Plus (höchstens +0,065 R), aber zu wenig für die Gebühren.
+- Am nächsten am Wunsch: US-Start-Spanne, 15 Minuten, Stop 3 ATR (Spanne 13:30 bis 14:30 UTC, erster Schluss außerhalb): 3,1 Trades am Tag über alle Coins, −0,02 ± 0,03 beim Entwickeln, −0,01 ± 0,04 beim Prüfen. Nur zum Üben geeignet.
+
 ## Weitere Rückblicke
 Trendregeln im Tageschart (nur Long, Spot-Market-Gebühren; Kurs über EMA 50/100/200, EMA 20 über 50, EMA 50 über 200, Ausbruch 20/10 und 55/20): Bei Bitcoin und Ethereum teils besser als Halten und meist kleinere Rückgänge, aber immer noch 40–80 %. In der zweiten Hälfte bei Solana alle im Minus. Kein belegter Vorteil. Ändern sich die Regeln, Rückblick neu rechnen und die Karte in `src/signalsView.ts` anpassen.
 
