@@ -154,3 +154,6 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(prefers-reduced-transparency:reduce){:root{--bar:#102a35}:root[data-theme=light]{--bar:#f6fbfd}header::before{background:var(--bg)}}
+.tools{display:flex;align-items:center;gap:8px}
+#currency{width:104px}
+#currency button{min-height:44px;font-size:18px;padding:4px}

@@ -30,6 +30,10 @@ export const parsers = {
     const r = kraken(j);
     return { btc: price(r.XXBTZEUR.c[0]), eth: price(r.XETHZEUR.c[0]) };
   },
+  tickerUsd: (j: Json): Prices => {
+    const r = kraken(j);
+    return { btc: price(r.XXBTZUSD.c[0]), eth: price(r.XETHZUSD.c[0]) };
+  },
   candles: (j: Json): Candle[] => {
     const list = Object.entries(kraken(j)).find(([k]) => k !== 'last')?.[1];
     if (!Array.isArray(list)) throw new Error('Kerzen fehlen');
@@ -103,10 +107,17 @@ export const SOURCES = {
   ticker: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=XBTEUR,ETHEUR`, parse: parsers.ticker, every: 25_000, maxAge: 2 * MIN },
   btcCandles: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTEUR&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
   ethCandles: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=ETHEUR&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
+  // Dollar: eigene Handelspaare bei Kraken, nicht umgerechnet. Geladen nur, wenn $ gewählt ist.
+  tickerUsd: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=XBTUSD,ETHUSD`, parse: parsers.tickerUsd, every: 25_000, maxAge: 2 * MIN },
+  btcCandlesUsd: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTUSD&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
+  ethCandlesUsd: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=ETHUSD&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
   global: { name: 'CoinMarketCap', url: `${CMC}/v1/global-metrics/quotes/latest`, parse: parsers.global, every: 5 * MIN, maxAge: 60 * MIN },
   fearGreed: { name: 'CoinMarketCap', url: `${CMC}/v3/fear-and-greed/latest`, parse: parsers.fearGreed, every: 5 * MIN, maxAge: 60 * MIN },
   altSeason: { name: 'CoinMarketCap', url: `${CMC}/v1/altcoin-season-index/latest`, parse: parsers.altSeason, every: 5 * MIN, maxAge: 60 * MIN },
   pairInfo: { name: 'Kraken', url: `${KRAKEN}/AssetPairs?pair=XBTEUR`, parse: parsers.pairInfo, every: 60 * MIN, maxAge: 24 * 60 * MIN },
 } as const;
+export type Currency = 'eur' | 'usd';
+/** Quellen, die bei dieser Währung nicht gebraucht werden. Der Euro-Kurs bleibt, denn der Rechner nutzt ihn immer. */
+export const unused = (c: Currency): readonly string[] => (c === 'eur' ? ['tickerUsd', 'btcCandlesUsd', 'ethCandlesUsd'] : ['btcCandles', 'ethCandles']);
 export type SourceId = keyof typeof SOURCES;
 export type DataOf<K extends SourceId> = ReturnType<(typeof SOURCES)[K]['parse']>;

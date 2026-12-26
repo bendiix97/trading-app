@@ -86,3 +86,4 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - Journal: Übung und Echt getrennt, Übung ist voreingestellt. Ergebnis in R nach Gebühren (Stop = −1R). Gesperrte Trades lassen sich eintragen, zählen aber dauerhaft als Regelbruch. Laufende Margin-Gebühren (Rollover) sind nicht enthalten. Daten nur auf dem Gerät, mit Sicherung als Datei.
 - Design: Glas-Look („Liquid Glass“) mit Nachtmodus. Unter „Mehr“ wählbar: Automatisch, Hell, Nacht. Dazu eine 24-Stunden-Kurslinie aus Kraken-Kerzen; bei Lücken in den Daten fehlt sie.
 - Markt-Übersicht: kompakt, ohne Erklärtext auf den Karten. Quelle und Alter bleiben an jedem Wert. Erklärungen stehen gesammelt unter „Was bedeuten die Werte?“.
+- Markt: Kurse in € oder $ wählbar. Dollar-Kurse kommen aus Krakens eigenen Dollar-Paaren, nichts wird umgerechnet. Rechner und Journal bleiben in Euro.

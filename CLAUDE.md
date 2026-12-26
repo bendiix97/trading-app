@@ -40,7 +40,11 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - CoinMarketCap ohne Schlüssel bremst schnell (Status 429). Deshalb Abrufe nacheinander, mit Warten und frühestens alle 5 Minuten.
 - Quellen messen verschieden (Dominanz: CoinGecko 55,2 %, CoinPaprika 52,6 %; Angst & Gier: CMC 12, Alternative.me 15). Nie mischen, immer die Quelle nennen.
 - Keine kostenlose Quelle gefunden: Liquidationen Long/Short, Liquidations-Zonen, ETF-Zuflüsse. Dort Link statt Wert.
-- Noch ungeprüft: Wirtschaftskalender (Kandidat: Eulerpool, braucht Schlüssel) und News.
+- Geprüft für Phase 3 (26.12.2026), alle ohne CORS-Test:
+  - Fed: Sitzungstermine 2027 auf federalreserve.gov (HTML), dazu RSS der Pressemitteilungen. BEA: Kalender als .ics bis Ende 2027 (BIP, PCE). EZB: Termine auf der Webseite.
+  - BLS (Inflation, Arbeitsmarkt) verbietet automatische Abrufe der Webseite und antwortet mit 403. Nicht umgehen.
+  - Eulerpool hat Erwartung und Ergebnis, braucht einen Schlüssel; eigene Angaben zum Gratis-Umfang widersprechen sich (1.000 Testabrufe bis 100.000 im Monat).
+  - News: Cointelegraph verbietet die Weiterverwendung. Crypto Briefing ist gratis nur für private Projekte, öffentliche Anzeige kostet 59 $/Monat (39 $ bei Jahreszahlung). BTC-ECHO hat einen deutschen RSS-Feed, Regeln zur Nutzung noch nicht gefunden.
 
 ## Kraken BTC/EUR
 - Kraken-API (AssetPairs): Hebel 2–10x möglich, Margin Call 80 %, Zwangsschließung 40 % Margin-Level. Gebührenfelder sind leer, also nicht automatisch abrufbar.

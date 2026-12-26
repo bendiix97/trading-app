@@ -3,7 +3,8 @@ import { mountCalculator } from './calculator';
 import { mountJournal } from './journalView';
 import { renderMarket } from './market';
 import { moreHtml, rulesHtml, soon } from './more';
-import { onChange, refresh } from './store';
+import type { Currency } from './sources';
+import { currency, onChange, refresh } from './store';
 
 const TITLES: Record<string, string> = { markt: 'Markt', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk' };
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
@@ -20,6 +21,11 @@ const paintTheme = () => themeButtons.forEach((b) => b.setAttribute('aria-presse
 themeButtons.forEach((b) => { b.onclick = () => { window.theme.set(b.dataset.themeChoice!); paintTheme(); }; });
 paintTheme();
 
+const currencyButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-currency]')];
+const paintCurrency = () => currencyButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.currency === currency.value)));
+currencyButtons.forEach((b) => { b.onclick = () => { currency.set(b.dataset.currency as Currency); paintCurrency(); }; });
+paintCurrency();
+
 const button = view('refresh') as HTMLButtonElement;
 function paint(): void {
   if (document.visibilityState === 'hidden') return;
@@ -34,7 +40,7 @@ function route(): void {
   const id = Object.hasOwn(TITLES, location.hash.slice(1)) ? location.hash.slice(1) : 'markt';
   for (const key of Object.keys(TITLES)) view(`v-${key}`).hidden = key !== id;
   view('title').textContent = TITLES[id]!;
-  button.hidden = id !== 'markt';
+  button.hidden = view('currency').hidden = id !== 'markt';
   const tab = id === 'regelwerk' ? 'mehr' : id;
   document.querySelectorAll('nav a').forEach((a, i) => {
     if (a.getAttribute('href') !== `#${tab}`) return a.removeAttribute('aria-current');

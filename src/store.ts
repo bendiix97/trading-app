@@ -1,5 +1,5 @@
 // Hält je Quelle den letzten echten Wert samt Uhrzeit. Merkt ihn sich auf dem Gerät, damit er offline als „veraltet“ sichtbar bleibt.
-import { fetchPatiently, freshness, isDue, SOURCES, type DataOf, type Freshness, type SourceId } from './sources';
+import { fetchPatiently, freshness, isDue, SOURCES, unused, type Currency, type DataOf, type Freshness, type SourceId } from './sources';
 
 interface Entry { data: unknown; time: number; fetched: number; fromSource: boolean }
 interface State { entry: Entry | null; failed: boolean; loading: boolean; lastTry: number }
@@ -16,6 +16,12 @@ export function writeLocal(key: string, value: unknown): void {
 
 const saved = readLocal<Partial<Record<SourceId, Entry>>>(KEY, {});
 const state = Object.fromEntries(ids.map((id) => [id, { entry: saved[id] ?? null, failed: false, loading: false, lastTry: 0 }])) as Record<SourceId, State>;
+
+let chosen: Currency = readLocal<string>('waehrung', 'eur') === 'usd' ? 'usd' : 'eur';
+export const currency = {
+  get value() { return chosen; },
+  set(next: Currency) { chosen = next; writeLocal('waehrung', next); emit(); void refresh(); },
+};
 
 export const onChange = (f: () => void) => void listeners.add(f);
 const emit = () => listeners.forEach((f) => f());
@@ -52,7 +58,7 @@ export async function refresh(force = false): Promise<void> {
   const now = Date.now();
   const due = ids.filter((id) => {
     const s = state[id];
-    return !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, SOURCES[id].every, force, now);
+    return !unused(chosen).includes(id) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, SOURCES[id].every, force, now);
   });
   if (!due.length) return;
   for (const id of due) state[id].loading = true;

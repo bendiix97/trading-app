@@ -6,6 +6,10 @@ const ticker = { error: [], result: { XXBTZEUR: { c: ['45821.6', '1'], o: '46599
 
 describe('Parser', () => {
   it('Kraken-Kurse', () => expect(parsers.ticker(ticker)).toEqual({ btc: 45821.6, eth: 1464.78 }));
+  it('Dollar-Kurse sind eigene Paare, kein Ersatz durch Euro', () => {
+    expect(parsers.tickerUsd({ error: [], result: { XXBTZUSD: { c: ['49310.7'] }, XETHZUSD: { c: ['1577.7'] } } })).toEqual({ btc: 49310.7, eth: 1577.7 });
+    expect(() => parsers.tickerUsd(ticker)).toThrow();
+  });
   it('Kraken-Fehler trotz Status 200', () => expect(() => parsers.ticker({ error: ['EGeneral:Too many requests'] })).toThrow());
   it('Kerzen: Zeit und Eröffnung', () =>
     expect(parsers.candles({ error: [], result: { XXBTZEUR: [[100, '5', '6', '4', '5.5', '5', '1', 1]], last: 100 } })).toEqual([[100, 5]]));

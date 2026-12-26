@@ -15,7 +15,7 @@
   <title>Trade-Check</title>
 </head>
 <body>
-  <header><h1 id="title">Markt</h1><button id="refresh" type="button" aria-label="Aktualisieren">↻</button></header>
+  <header><h1 id="title">Markt</h1><div class="tools"><div class="switch" id="currency" role="group" aria-label="Währung"><button type="button" data-currency="eur" aria-label="Euro">€</button><button type="button" data-currency="usd" aria-label="US-Dollar">$</button></div><button id="refresh" type="button" aria-label="Aktualisieren">↻</button></div></header>
   <p id="offline" hidden>Du bist offline. Angezeigte Werte sind alt.</p>
   <button id="update" type="button" class="button main" hidden>Neue Version da. Jetzt laden</button>
   <main>
