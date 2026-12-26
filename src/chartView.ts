@@ -320,7 +320,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   }
   function load(): void {
     stop?.();
-    if (focus && (settings.coin !== focus.coin || settings.frame !== '1h' || currency.value !== focus.currency)) focus = null;
+    if (focus && (settings.coin !== focus.coin || settings.frame !== '15m' || currency.value !== focus.currency)) focus = null;
     showFocus();
     const coin = COINS[settings.coin];
     key = spotKey();
@@ -439,7 +439,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   paintTheme();
   applyIndicators();
 
-  focusOn = (f) => { focus = f; Object.assign(settings, { coin: f.coin, frame: '1h' }); keep(); key = ''; };
+  focusOn = (f) => { focus = f; Object.assign(settings, { coin: f.coin, frame: '15m' }); keep(); key = ''; };
   shown = (next) => {
     if (next === open) return;
     open = next;

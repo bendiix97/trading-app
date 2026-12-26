@@ -1,5 +1,6 @@
 // Hält je Quelle den letzten echten Wert samt Uhrzeit. Merkt ihn sich auf dem Gerät, damit er offline als „veraltet“ sichtbar bleibt.
 import { COINS, type Coin, type Currency } from './coins';
+import type { StrategyId } from './strategies';
 import { fetchFutures, fetchPatiently, freshness, isDue, signalCoin, SOURCES, unused, type DataOf, type Freshness, type SourceId } from './sources';
 
 interface Entry { data: unknown; time: number; fetched: number; fromSource: boolean }
@@ -32,6 +33,15 @@ export const signalChoice = {
   get value() { return coin; },
   set(next: Coin) { coin = next; writeLocal(COIN_KEY, next); emit(); void refresh(); },
 };
+
+const STRATEGY_KEY = 'signal-strategie';
+let strategy: StrategyId = ((s) => (s === 'trend' ? s : 'us'))(readLocal<string>(STRATEGY_KEY, 'us'));
+export const strategyChoice = {
+  get value() { return strategy; },
+  set(next: StrategyId) { strategy = next; writeLocal(STRATEGY_KEY, next); emit(); void refresh(); },
+};
+/** Kerzen, die die gewählte Strategie für alle drei Coins braucht. Die Trendfolge rechnet immer in Dollar. */
+const strategyNeeds = (id: string) => signalsOpen && (strategy === 'trend' ? /^(btc|eth|sol)1dUsd$/ : /^(btc|eth|sol)15m(Usd)?$/).test(id) && (strategy === 'trend' || !unused(chosen, id));
 
 let solInCalculator = false;
 let perpCoin: Coin | null = null, calculatorOpen = false;
@@ -89,8 +99,8 @@ export async function refresh(force = false): Promise<void> {
     const s = state[id];
     if (id.startsWith('tickerSol') && !solInCalculator && !(signalsOpen && coin === 'sol')) return false;
     const only = signalCoin(id);
-    if (only && (!signalsOpen || only !== coin) && !perpNeeds(id)) return false;
-    return (!unused(chosen, id) || perpNeeds(id)) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, perpNeeds(id) ? PERP_EVERY : SOURCES[id].every, force, now);
+    if (only && (!signalsOpen || only !== coin) && !perpNeeds(id) && !strategyNeeds(id)) return false;
+    return (!unused(chosen, id) || perpNeeds(id) || strategyNeeds(id)) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, perpNeeds(id) ? PERP_EVERY : SOURCES[id].every, force, now);
   });
   if (!due.length) return;
   for (const id of due) state[id].loading = true;

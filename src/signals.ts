@@ -100,7 +100,7 @@ export function marketPhase(bars: Bar[]): PhaseInfo {
 }
 
 export type State = 'yes' | 'no' | 'unknown';
-export interface Condition { id: 'structure' | 'ema' | 'pullback' | 'confirm' | 'room' | 'news'; state: State; title: string; value: string }
+export interface Condition { id: 'structure' | 'ema' | 'pullback' | 'confirm' | 'room' | 'news' | 'range' | 'breakout' | 'lights'; state: State; title: string; value: string; hint?: string } // hint: was noch fehlt
 export interface Setup { verdict: 'ready' | 'wait' | 'none'; side: Side | null; phase: Phase; met: number; conditions: Condition[]; entry: number; stop: number | null; need: number | null; info: PhaseInfo; ema20h: number; atrH: number; confirm: Confirm | null }
 /** Die Bestätigungskerze: Beginn in Sekunden und die Marke, die ihr Schluss überwunden hat. */
 export interface Confirm { t: number; level: number; side: Side }

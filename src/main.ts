@@ -8,8 +8,9 @@ import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
 import { COINS, type Coin, type Currency } from './coins';
 import { showSchool } from './schoolView';
-import { coinSwitch, renderSignals } from './signalsView';
-import { currency, onChange, refresh, showCalculator, showSignals, signalChoice } from './store';
+import { renderSignals, scores, signalSwitches } from './signalsView';
+import type { StrategyId } from './strategies';
+import { currency, onChange, refresh, showCalculator, showSignals, signalChoice, strategyChoice } from './store';
 
 const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender', schule: 'Chart-Schule' };
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
@@ -17,7 +18,7 @@ const view = (id: string) => document.getElementById(id)!;
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
 const { show: showJournal, watch: watchJournal } = mountJournal(view('v-journal'));
-const { update: updateCalculator, setCoin, take } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
+const { update: updateCalculator, take } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
 declare global { interface Window { theme: { readonly choice: string; set(next: string): void } } } // public/theme.js
 const themeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]')];
@@ -30,16 +31,24 @@ const paintCurrency = () => currencyButtons.forEach((b) => b.setAttribute('aria-
 currencyButtons.forEach((b) => { b.onclick = () => { currency.set(b.dataset.currency as Currency); paintCurrency(); }; });
 paintCurrency();
 
-view('v-signale').innerHTML = coinSwitch;
+view('v-signale').innerHTML = signalSwitches;
 const coinButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-coin]')];
 const paintCoin = () => coinButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.coin === signalChoice.value)));
 coinButtons.forEach((b) => { b.onclick = () => { signalChoice.set(b.dataset.coin as Coin); paintCoin(); }; });
 paintCoin();
+const strategyButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-strategy]')];
+const paintStrategy = () => strategyButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.strategy === strategyChoice.value)));
+strategyButtons.forEach((b) => { b.onclick = () => { strategyChoice.set(b.dataset.strategy as StrategyId); paintStrategy(); }; });
+paintStrategy();
 const refreshBell = mountBell(view('bell'));
 
 view('signals').addEventListener('click', (e) => {
-  const link = (e.target as Element).closest<HTMLElement>('[data-check]');
-  if (link) setCoin(link.dataset.check as Coin);
+  const idea = (e.target as Element).closest<HTMLElement>('[data-idea]')?.dataset.idea;
+  if (idea) {
+    const { currency: unit, ...t } = JSON.parse(idea);
+    if (unit !== currency.value) { currency.set(unit); paintCurrency(); }
+    take(t);
+  }
   const show = (e.target as Element).closest<HTMLElement>('[data-show]')?.dataset.show;
   if (show) { focus = { ...JSON.parse(show), currency: currency.value }; location.hash = 'chart'; }
 });
@@ -52,12 +61,20 @@ function redraw(root: HTMLElement, html: string): void {
   root.innerHTML = html;
   root.querySelectorAll('details').forEach((d) => { d.open = open.has(name(d)); });
 }
+function paintSignals(): void {
+  redraw(view('signals'), renderSignals());
+  for (const { id, text, ready } of scores()) {
+    const e = document.querySelector<HTMLElement>(`[data-score="${id}"]`)!;
+    e.textContent = text;
+    e.classList.toggle('up', ready);
+  }
+}
 function paint(): void {
   paintCurrency();
   if (document.visibilityState === 'hidden') return;
   redraw(view('v-markt'), renderMarket());
   redraw(view('v-news'), renderNews());
-  if (!view('v-signale').hidden) redraw(view('signals'), renderSignals());
+  if (!view('v-signale').hidden) paintSignals();
   updateCalculator();
   view('offline').hidden = navigator.onLine;
 }
@@ -80,7 +97,7 @@ function route(): void {
     view('pill').style.setProperty('--i', String(i));
   });
   void showChart(id === 'chart');
-  if (id === 'signale') redraw(view('signals'), renderSignals());
+  if (id === 'signale') paintSignals();
   showSignals(id === 'signale');
   showCalculator(id === 'rechner');
   if (id === 'signale') refreshBell();

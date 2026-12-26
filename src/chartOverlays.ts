@@ -63,7 +63,7 @@ const custom: OverlayTemplate[] = [
       ];
     },
   },
-  { // Hebt die Bestätigungskerze hervor und zeigt die Marke, die ihr Schluss überwunden hat.
+  { // Hebt die Ausbruchskerze hervor und zeigt die Marke, die ihr Schluss überwunden hat.
     name: 'confirm', totalStep: 2,
     createPointFigures: ({ chart, coordinates: [a], bounding, overlay: { extendData } }) => {
       if (!a) return [];
@@ -71,7 +71,7 @@ const custom: OverlayTemplate[] = [
       return [
         { type: 'rect', ignoreEvent: true, attrs: { x: a.x - w / 2 - 1, y: 0, width: w + 2, height: bounding.height }, styles: { style: 'fill', color: `${color}2e` } },
         { type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x: a.x - 1.5 * w, y: a.y }, { x: bounding.width, y: a.y }] }, styles: { style: 'dashed', color, size: 1.5 } },
-        label(a.x + w / 2, bounding.height - 14, `Bestätigung: Schluss ${long ? 'über' : 'unter'} der Linie`, color, { align: 'right' }),
+        label(a.x + w / 2, bounding.height - 14, `Ausbruch: Schluss ${long ? 'über' : 'unter'} der Linie`, color, { align: 'right' }),
       ];
     },
   },
