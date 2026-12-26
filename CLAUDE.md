@@ -13,7 +13,7 @@
 | Phase | Inhalt | Stand |
 |---|---|---|
 | 0 | Fragen und Plan | fertig, Entwurf freigegeben |
-| 1 | Grundgerüst mit Leiste, Markt, Rechner, Regelwerk, Hosting | gebaut und getestet; offen: Veröffentlichung auf GitHub Pages, Test auf dem iPhone, Okay des Nutzers |
+| 1 | Grundgerüst mit Leiste, Markt, Rechner, Regelwerk, Hosting | gebaut und getestet; Adresse: https://bendiix97.github.io/trading-app/; offen: Test auf dem iPhone, Okay des Nutzers |
 | 2 | Journal | offen |
 | 3 | News & Kalender | offen |
 | 4 | Signale (erst Teil a, dann Teil b) | offen |
