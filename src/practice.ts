@@ -1,13 +1,14 @@
 // Übungen aus echten Kerzen. Richtig ist, was die Regeln in signals.ts sagen. Kein Zugriff auf Anzeige oder Netz.
 import type { Fees } from './calc';
 import type { LessonId, PracticeId } from './lessons';
-import type { Marks } from './schoolChart';
+import type { AverageName, Marks } from './schoolChart';
 import { atr, checkSetup, ema, HOUR, marketPhase, swings, type Bar, type Phase, type PhaseInfo } from './signals';
 
-interface Base { ask: string; good: string; bad: string; lesson: LessonId; after: Marks; before?: Marks } // before: Marken schon während der Frage
+interface Base { ask: string; good: string; bad: string; lesson: LessonId; after: Marks; before?: Marks; rows?: [string, string][]; until?: number; lines?: Line[] } // before: Marken schon während der Frage · rows: Angaben zur Frage · until: so weit sind die Kerzen hier zu sehen · lines: Linien nach der Antwort
+interface Line { values: number[]; name: AverageName }
 export type Step = Base & ({ kind: 'choice'; options: [string, string][]; right: string } | { kind: 'pick'; low: boolean; right: number; ok: (i: number) => boolean });
 /** bars: alle Kerzen. Zu sehen ist from bis cut, erst am Ende auch until. Alle Nummern in Marken und Schritten zählen ab from. */
-export interface Task { id: PracticeId; frame: 1 | 4; bars: Bar[]; from: number; cut: number; until: number; averages: { values: number[]; name: 20 | 50 }[]; intro: string; steps: Step[]; end: string }
+export interface Task { id: PracticeId; frame: 1 | 4 | 24; bars: Bar[]; from: number; cut: number; until: number; averages: Line[]; intro: string; steps: Step[]; end: string }
 type Money = (n: number) => string;
 type Random = () => number;
 

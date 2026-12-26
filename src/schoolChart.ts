@@ -9,7 +9,8 @@ export interface Marks {
   lines?: [number, number, number, number][]; // Trendlinien: Kerze, Kurs, Kerze, Kurs
   band?: { i: number; tone: Tone }; // hervorgehobene Kerze
 }
-export interface Picture extends Marks { bars: Bar[]; label: string; averages?: { values: number[]; name: 20 | 50 }[]; future?: number; pick?: number | null; price?: (n: number) => string }
+export type AverageName = 10 | 20 | 50 | 200; // 10: mitlaufende Ausstiegsmarke der Trendfolge
+export interface Picture extends Marks { bars: Bar[]; label: string; averages?: { values: number[]; name: AverageName }[]; future?: number; pick?: number | null; price?: (n: number) => string }
 const W = 340, H = 250, TOP = 22, BOTTOM = 22, AXIS = 58; // AXIS: Platz für Preise rechts
 
 export const slotOf = (x: number, width: number, count: number, axis: boolean) => Math.max(0, Math.min(count - 1, Math.floor((x / width) * W / ((W - (axis ? AXIS : 0)) / count))));

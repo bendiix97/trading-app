@@ -1,51 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { unpack } from '../src/archive';
 import { computeTrade } from '../src/calc';
-import ampel from '../public/training/ampel.json';
 import day from '../public/training/day-btc-7.json';
-import eth from '../public/training/trend-eth.json';
 import type { Bar } from '../src/signals';
-import { atrAt, begin, byHand, checks, closes, COSTS, green, plan, readLights, settle, signal, stats, usRange, type Open } from '../src/training';
+import { atrAt, begin, checks, COSTS, plan, settle, signal, stats, usRange, type Open } from '../src/training';
 
 const bar = (t: number, o: number, h: number, l: number, c: number): Bar => ({ t, o, h, l, c, v: 0 });
-const lights = readLights(ampel), days = unpack(eth, 86400).bars, quarters = unpack(day, 900).bars;
-const make = (side: 'long' | 'short', stop: number, at = 0): Open => ({ side, at, entry: 100, stop, target: plan('day', side, 100, stop)!.target, rule: false });
+const quarters = unpack(day, 900).bars;
+const make = (side: 'long' | 'short', stop: number, at = 0): Open => ({ side, at, entry: 100, stop, target: plan(side, 100, stop)!.target, rule: false });
 
 describe('Trade im Training', () => {
   it('Ziel bringt genau 2 R nach Kosten, der Stop kostet 1 R', () => {
     for (const [side, stop] of [['long', 98], ['short', 103]] as const) {
       const t = make(side, stop), up = side === 'long';
-      const hit = settle('day', t, [bar(0, 100, 100, 100, 100), up ? bar(900, 100, 120, 99, 119) : bar(900, 100, 101, 80, 81)], 1)!;
+      const hit = settle(t, [bar(0, 100, 100, 100, 100), up ? bar(900, 100, 120, 99, 119) : bar(900, 100, 101, 80, 81)], 1)!;
       expect(hit.how).toBe('target');
       expect(hit.r).toBeCloseTo(2, 9);
-      const out = settle('day', t, [bar(0, 100, 100, 100, 100), up ? bar(900, 100, 101, 97, 98) : bar(900, 100, 104, 99, 101)], 1)!;
+      const out = settle(t, [bar(0, 100, 100, 100, 100), up ? bar(900, 100, 101, 97, 98) : bar(900, 100, 104, 99, 101)], 1)!;
       expect(out).toMatchObject({ how: 'stop', both: false });
       expect(out.r).toBeCloseTo(-1, 9);
     }
   });
   it('rechnet wie der Rechner', () => {
-    const p = plan('day', 'long', 50000, 49000)!;
-    const { result } = computeTrade({ side: 'long', mode: 'futures', entry: 50000, stop: 49000, target: p.target, account: 100000, riskPct: 1, tick: 6, fees: { ...COSTS.day, open: 0 } });
+    const p = plan('long', 50000, 49000)!;
+    const { result } = computeTrade({ side: 'long', mode: 'futures', entry: 50000, stop: 49000, target: p.target, account: 100000, riskPct: 1, tick: 6, fees: { ...COSTS, open: 0 } });
     expect(result!.netCrv).toBeCloseTo(2, 3);
   });
   it('Stop zählt vor Ziel, Sprung über den Stop kostet mehr', () => {
     const t = make('long', 98);
-    expect(settle('day', t, [bar(0, 100, 100, 100, 100), bar(900, 100, 130, 90, 100)], 1)).toMatchObject({ how: 'stop', both: true });
-    expect(settle('day', t, [bar(0, 100, 100, 100, 100), bar(900, 96, 97, 95, 96)], 1)!.r).toBeLessThan(-1.8);
+    expect(settle(t, [bar(0, 100, 100, 100, 100), bar(900, 100, 130, 90, 100)], 1)).toMatchObject({ how: 'stop', both: true });
+    expect(settle(t, [bar(0, 100, 100, 100, 100), bar(900, 96, 97, 95, 96)], 1)!.r).toBeLessThan(-1.8);
   });
-  it('endet beim Daytrading nach 24 Stunden, bei der Trendfolge nicht, dort kostet die Zeit Funding', () => {
+  it('endet nach 24 Stunden', () => {
     const flat = Array.from({ length: 97 }, (_, i) => bar(i * 900, 100, 100, 100, 100)), t = make('long', 98);
-    expect(settle('day', t, flat, 95)).toBeNull();
-    expect(settle('day', t, flat, 96)).toMatchObject({ how: 'time' });
-    expect(settle('trend', t, flat, 96)).toBeNull();
-    expect(byHand('trend', t, flat, 96).r).toBeLessThan(byHand('trend', t, flat, 1).r);
-    expect(byHand('trend', { ...t, side: 'short', stop: 102 }, flat, 96).r).toBeGreaterThan(byHand('trend', { ...t, side: 'short', stop: 102 }, flat, 1).r);
+    expect(settle(t, flat, 95)).toBeNull();
+    expect(settle(t, flat, 96)).toMatchObject({ how: 'time' });
   });
   it('lehnt unmögliche Stops ab', () => {
-    expect(plan('day', 'long', 100, 100)).toBeNull();
-    expect(plan('day', 'short', 100, 99)).toBeNull();
-    expect(plan('trend', 'short', 100, 180)).toBeNull(); // Ziel läge unter null
-    expect(plan('trend', 'long', 100, NaN)).toBeNull();
+    expect(plan('long', 100, 100)).toBeNull();
+    expect(plan('short', 100, 99)).toBeNull();
   });
 });
 
@@ -63,29 +56,22 @@ describe('Strategien', () => {
     });
     expect(found).toBeGreaterThan(20);
     const perDay = new Map<string, number>();
-    quarters.forEach((b, i) => { const s = signal('day', quarters, i, lights), k = `${Math.floor(b.t / 86400)}${s}`; if (s) perDay.set(k, (perDay.get(k) ?? 0) + 1); });
+    quarters.forEach((b, i) => { const s = signal(quarters, i), k = `${Math.floor(b.t / 86400)}${s}`; if (s) perDay.set(k, (perDay.get(k) ?? 0) + 1); });
     expect(Math.max(...perDay.values())).toBe(1);
   });
   it('Regelkonform ist ein Trade nur mit allen Punkten', () => {
-    const i = quarters.findIndex((_, k) => k > 192 && signal('day', quarters, k, lights) === 'long'), entry = quarters[i]!.c, a = atrAt(quarters, i);
-    const ok = (side: 'long' | 'short', stop: number) => checks('day', { side, at: i, entry, stop }, quarters, lights).map(([x]) => x);
+    const i = quarters.findIndex((_, k) => k > 192 && signal(quarters, k) === 'long'), entry = quarters[i]!.c, a = atrAt(quarters, i);
+    const ok = (side: 'long' | 'short', stop: number) => checks({ side, at: i, entry, stop }, quarters).map(([x]) => x);
     expect(ok('long', entry - 3 * a)).toEqual([true, true]);
     expect(ok('long', entry - 2.5 * a)).toEqual([true, false]);
     expect(ok('short', entry + 3 * a)).toEqual([false, true]);
-    const d = days.findIndex((_, k) => k > 75 && signal('trend', days, k, lights) !== null), e = days[d]!.c;
-    expect(checks('trend', { side: 'long', at: d, entry: e, stop: closes(days, d, 20).low }, days, lights).every(([x]) => x)).toBe(true);
-    expect(checks('trend', { side: 'long', at: d, entry: e, stop: closes(days, d, 10).low * 0.99 }, days, lights)[3]![0]).toBe(false);
-  });
-  it('Ampel braucht 200 Tage und schaut nicht in die Zukunft', () => {
-    const l = { t: 0, c: [...Array(200).fill(100), 150, 1] };
-    expect([198, 199, 200, 201, 202].map((i) => green(l, i * 86400))).toEqual([null, false, true, false, null]);
   });
   it('neue Ausschnitte wiederholen sich nicht und lassen genug Platz', () => {
-    for (const [course, bars] of [['day', quarters], ['trend', days]] as const) {
-      const seen: number[] = [];
+    {
+      const bars = quarters, seen: number[] = [];
       let r = 0;
       for (;;) {
-        const i = begin(course, bars, lights, () => (r = (r + 0.37) % 1), seen);
+        const i = begin(bars, () => (r = (r + 0.37) % 1), seen);
         if (i === null) break;
         expect(i).toBeGreaterThanOrEqual(75);
         expect(bars.length - i).toBeGreaterThan(50);

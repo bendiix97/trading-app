@@ -1,11 +1,11 @@
 // Lektionen der Chart-Schule. Die Bilder sind gezeichnete Schemas und so beschriftet.
 import { addBar, sketch, type Picture } from './schoolChart';
 import { ema } from './signals';
-import type { Course } from './training';
 
-export type LessonId = 'trend' | 'wechsel' | 'seitwaerts' | 'zonen' | 'pullback' | 'zu-spaet' | 'stop-ziel' | 'ausbruch' | 'fehlausbruch' | 'dreieck' | 'kanal' | 'us-start' | 'enger-stop' | 'ampel' | 'tagesausbruch' | 'fester-stop' | 'festes-ziel';
-export type PracticeId = 'trend' | 'trade' | 'range';
-export interface Lesson { title: string; short: string; pictures: Picture[]; points: string[]; rule: string; practice?: PracticeId; course?: Course } // course: gehört zum Training dieser Strategie
+export type LessonId = 'trend' | 'wechsel' | 'seitwaerts' | 'zonen' | 'pullback' | 'zu-spaet' | 'stop-ziel' | 'ausbruch' | 'fehlausbruch' | 'dreieck' | 'kanal' | 'us-start' | 'enger-stop' | 'tf-einstieg' | 'tf-stop' | 'tf-ausstieg' | 'tf-dranbleiben';
+export type PracticeId = 'trend' | 'trade' | 'range' | TrendId;
+export type TrendId = 'tf-regeln' | 'tf-serie' | 'tf-halten' | 'tf-wieder'; // Übungen zur Trendfolge
+export interface Lesson { title: string; short: string; pictures: Picture[]; points: string[]; rule: string; practice?: PracticeId; course?: 'day' | 'trend' } // course: gehört zu dieser Strategie
 
 const average = (bars: Picture['bars']) => [{ values: ema(bars.map((b) => b.c), 8), name: 20 as const }];
 const P = 5;
@@ -19,9 +19,9 @@ const channel = sketch([22, 46, 34, 58, 46, 70, 58, 82, 70], P);
 
 // Bilder für die Lektionen zum Training
 const quiet = sketch([50, 56, 47, 55, 48, 54], 3), usBars = addBar(quiet, 63), usHigh = Math.max(...quiet.slice(8).map((b) => b.h)), usLow = Math.min(...quiet.slice(8).map((b) => b.l));
-const lamp = sketch([70, 48, 56, 34, 44, 38, 62, 56, 84], P);
-const calm = sketch([40, 62, 48, 64, 46, 60, 50, 62], P), high55 = addBar(calm, 70), top55 = Math.max(...calm.map((b) => b.c)), low20 = Math.min(...high55.slice(-15).map((b) => b.c));
-const reach = [...plan, ...sketch([54, 66, 58, 76], P).slice(1)].map((b, i) => ({ ...b, t: i }));
+const calm = sketch([48, 62, 50, 64, 52, 62], P), high20 = addBar(calm, 72), top20 = Math.max(...calm.slice(-20).map((b) => b.h));
+const calmDown = sketch([52, 38, 50, 36, 48, 38], P), down20 = addBar(calmDown, 28), bottom20 = Math.min(...calmDown.slice(-20).map((b) => b.l));
+const ride = addBar(sketch([40, 54, 50, 72, 66, 88, 76], P), 62);
 
 export const LESSONS: Record<LessonId, Lesson> = {
   trend: {
@@ -105,28 +105,31 @@ export const LESSONS: Record<LessonId, Lesson> = {
     points: ['Ein- und Ausstieg kosten bei K-Perps zusammen etwa 0,1 % vom Kurs, egal wie weit der Stop liegt.', 'Stop 0,3 % entfernt: Von jedem Verlust ist rund ein Viertel Gebühr.', 'Stop 1,5 % entfernt: Es ist nur noch etwa ein Sechzehntel.'],
     rule: 'Das Training zeigt vor jedem Trade, wie viel deines Risikos die Gebühren ausmachen.',
   },
-  ampel: {
-    title: 'Regel 1: Die Bitcoin-Ampel', short: 'Nur handeln, wenn Bitcoin stark ist', course: 'trend',
-    pictures: [{ bars: lamp, label: 'Der Kurs steigt über seinen langen Durchschnitt', averages: [{ values: ema(lamp.map((b) => b.c), 18), name: 50 }], points: [{ i: 5, high: false, text: 'rot' }, { i: lamp.length - 4, high: true, text: 'grün' }] }],
-    points: ['Grün: Bitcoin schließt über seinem Durchschnitt der letzten 200 Tage.', 'Rot: Er schließt darunter. Dann gibt es keinen neuen Trade, auch nicht bei anderen Coins.', 'Ein offener Trade läuft bei Rot weiter bis Stop oder Ziel.'],
-    rule: 'Zuerst immer die Ampel ansehen. Bei Rot ist Warten die richtige Entscheidung.',
+  'tf-einstieg': {
+    title: 'Regel 1: Der Einstieg', short: 'Zwei Bedingungen zum Tagesschluss', course: 'trend', practice: 'tf-regeln',
+    pictures: [
+      { bars: high20, label: 'Long: Eine Tageskerze schließt über dem höchsten Hoch der 20 Tage davor und über der EMA200', levels: [{ y: top20, text: '20-Tage-Hoch', from: 16 }], averages: [{ values: high20.map((_, i) => 44 + i * 0.12), name: 200 }], band: { i: high20.length - 1, tone: 'up' } },
+      { bars: down20, label: 'Short: Eine Tageskerze schließt unter dem tiefsten Tief der 20 Tage davor und unter der EMA200', levels: [{ y: bottom20, text: '20-Tage-Tief', tone: 'down', from: 16 }], averages: [{ values: down20.map((_, i) => 56 - i * 0.12), name: 200 }], band: { i: down20.length - 1, tone: 'down' } },
+    ],
+    points: ['Long: Der Tag schließt über dem höchsten Hoch der 20 Tage davor und über der EMA200.', 'Short: Er schließt unter dem tiefsten Tief der 20 Tage davor und unter der EMA200.', 'Beides muss stimmen. Der Tag selbst zählt nicht zu den 20 Tagen.', 'Der Tag endet bei Kraken um 1 Uhr nachts, im Sommer um 2 Uhr.', 'Je Coin läuft nur ein Trade. Endet er am Stop und schließt derselbe Tag mit 2/2, beginnt sofort der nächste.'],
+    rule: 'Es zählt nur der Tagesschluss. Während des Tages gibt es keinen Einstieg.',
   },
-  tagesausbruch: {
-    title: 'Regel 2: Ausbruch aus 55 Tagen', short: 'Der Einstieg', course: 'trend',
-    pictures: [{ bars: high55, label: 'Eine Tageskerze schließt über allen Schlusskursen der letzten 55 Tage', levels: [{ y: top55, text: '55-Tage-Hoch' }], band: { i: high55.length - 1, tone: 'up' } }],
-    points: ['Gezählt werden nur Schlusskurse. Dochte darüber sind egal.', 'Einstieg: Der Tagesschluss liegt höher als alle Schlusskurse der 55 Tage davor.', 'Gehandelt wird nur Long.', 'Der Tag endet bei Kraken um 1 Uhr nachts, im Sommer um 2 Uhr.'],
-    rule: 'Der Tag muss vorbei sein. Während des Tages zählt der Ausbruch noch nicht.',
+  'tf-stop': {
+    title: 'Regel 2: Der Stop', short: '2 × ATR(20) vom Schlusskurs', course: 'trend', practice: 'tf-regeln',
+    pictures: [{ bars: high20, label: 'Der Stop liegt zwei übliche Tagesspannen unter dem Einstieg', levels: [{ y: high20.at(-1)!.c, text: 'Einstieg' }, { y: high20.at(-1)!.c - 14, text: 'Stop', tone: 'down' }] }],
+    points: ['ATR(20) ist die übliche Tagesspanne der letzten 20 Tage.', 'Long: Schlusskurs minus 2 × ATR. Short: Schlusskurs plus 2 × ATR.', 'Er gilt, sobald der Kurs ihn berührt, auch während des Tages.'],
+    rule: 'Der Stop bleibt, wo er ist.',
   },
-  'fester-stop': {
-    title: 'Regel 3: Der Stop', short: 'Tiefster Schluss aus 20 Tagen', course: 'trend',
-    pictures: [{ bars: high55, label: 'Der Stop liegt am tiefsten Schlusskurs der letzten 20 Tage', levels: [{ y: low20, text: 'Stop', tone: 'down' }, { y: high55.at(-1)!.c, text: 'Einstieg' }] }],
-    points: ['Suche den tiefsten Schlusskurs der letzten 20 Tage. Dort liegt der Stop.', 'Er ist oft 20 bis 30 % entfernt. Deshalb ist die Menge klein: Mehr als 1 % vom Konto steht nie auf dem Spiel.', 'Mit hohem Hebel kann die Position vorher liquidiert werden.'],
-    rule: 'Der Stop bleibt, wo er ist. Nie weiter weg schieben.',
+  'tf-ausstieg': {
+    title: 'Regel 3: Der Ausstieg', short: '10-Tage-Tief oder 10-Tage-Hoch', course: 'trend', practice: 'tf-regeln',
+    pictures: [{ bars: ride, label: 'Der Trade endet, wenn ein Tag unter dem tiefsten Tief der 10 Tage davor schließt', averages: [{ values: ride.map((_, i) => (i < 10 ? NaN : Math.min(...ride.slice(i - 10, i).map((b) => b.l)))), name: 10 }], band: { i: ride.length - 1, tone: 'down' } }],
+    points: ['Long endet, wenn ein Tag unter dem tiefsten Tief der 10 Tage davor schließt.', 'Short endet, wenn ein Tag über dem höchsten Hoch der 10 Tage davor schließt.', 'Die Marke läuft mit dem Kurs mit. Ein festes Ziel gibt es nicht.', 'Berührt der Kurs vorher den Stop, ist der Trade dort zu Ende.'],
+    rule: 'Raus nur am Stop oder nach dieser Regel.',
   },
-  'festes-ziel': {
-    title: 'Regel 4: Das Ziel', short: '1:2 und Geduld', course: 'trend',
-    pictures: [{ bars: reach, label: 'Das Ziel ist doppelt so weit entfernt wie der Stop', levels: [{ y: 78, text: 'Ziel', tone: 'up' }, { y: 54, text: 'Einstieg' }, { y: 42, text: 'Stop', tone: 'down' }] }],
-    points: ['Das Ziel bringt nach Gebühren doppelt so viel, wie der Stop kostet.', 'Bei 1:2 musst du gut einen von drei Trades gewinnen, um auf null zu kommen.', 'Ein Trade dauert oft Wochen bis Monate. Dazwischen passiert viel, das du aushalten musst.'],
-    rule: 'Nicht früher schließen, nur weil der Kurs ein paar Tage gegen dich läuft.',
+  'tf-dranbleiben': {
+    title: 'Regel 4: Dranbleiben', short: 'Verlustserien und offene Gewinne', course: 'trend', practice: 'tf-serie',
+    pictures: [{ bars: ride, label: 'Vom höchsten Stand bis zum Ausstieg geht ein Teil des Gewinns verloren', points: [{ i: 25, high: true, text: 'höchster Stand' }, { i: ride.length - 1, high: false, text: 'Ausstieg' }] }],
+    points: ['Mehrere Verluste hintereinander gehören dazu. Auch nach fünf Verlusten kann der sechste folgen.', 'Wer Einstiege auslässt oder früher aussteigt, handelt eine andere Strategie.', 'Bis zum Ausstieg gibt ein Trade immer einen Teil des Gewinns wieder ab.'],
+    rule: 'Jeden Einstieg gleich behandeln, egal wie der letzte Trade ausging.',
   },
 };

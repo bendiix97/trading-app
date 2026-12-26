@@ -114,6 +114,7 @@ addEventListener('offline', paint);
 addEventListener('pageshow', wake);
 document.addEventListener('visibilitychange', wake);
 setInterval(wake, 10_000); // Alter der Werte auffrischen, geladen wird nur, was fällig ist
+try { localStorage.removeItem('training-trend-v1'); } catch { /* gesperrt: nichts zu tun */ } // Stand des entfernten Trainings „Trendfolge 1:2“
 route();
 wake();
 

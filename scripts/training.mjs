@@ -53,22 +53,17 @@ await pool([['btc', 'PF_XBTUSD', 0], ['eth', 'PF_ETHUSD', 1], ['sol', 'PF_SOLUSD
   index.day[coin] = n;
   console.log(coin, runs.map((r) => r.length), n);
 });
-// Tageskerzen: jeder Coin eine Datei, dazu Bitcoin und Ethereum aus dem älteren Kontrakt ab 2020
-const jobs = [...old.map((x) => [x.symbol.slice(3, -3).replace('XBT', 'BTC'), x.symbol, PF, NOW]), ['BTC', 'PI_XBTUSD', 1582502400, PF], ['ETH', 'PI_ETHUSD', 1582502400, PF]];
-const btc = {};
+// Tageskerzen für die Trendfolge-Übungen: jeder Coin eine Datei. Bitcoin, Ethereum und Solana kommen aus data/trend.json (scripts/tageskerzen.mjs).
+const jobs = old.filter((x) => !['PF_XBTUSD', 'PF_ETHUSD', 'PF_SOLUSD'].includes(x.symbol)).map((x) => [x.symbol.slice(3, -3), x.symbol, PF, NOW]);
 await pool(jobs, async ([name, symbol, begin, stop]) => {
   const runs = (await load(symbol, '1d', DAY, begin, stop));
-  if (name === 'BTC') for (const b of runs.flat()) btc[b[0]] = b[4];
   for (const [i, run] of runs.filter((r) => r.length >= 300).entries()) {
-    const key = `${name.toLowerCase()}${symbol.startsWith('PI') ? '-alt' : ''}${i ? `-${i}` : ''}`;
+    const key = `${name.toLowerCase()}${i ? `-${i}` : ''}`;
     await save(`trend-${key}`, pack(run, digitsOf(run)));
     index.trend[key] = name;
   }
   if (runs.length > 1) console.log(symbol, 'Lücken', runs.map((r) => r.length).join());
 });
-const days = Object.keys(btc).map(Number).sort((a, b) => a - b);
-if (days.some((t, i) => i && t - days[i - 1] !== DAY)) throw new Error('Bitcoin hat Lücken');
-await save('ampel', { t: days[0], c: days.map((t) => btc[t]) });
 index.trend = Object.fromEntries(Object.entries(index.trend).sort());
 await save('index', index);
 console.log(Object.keys(index.trend).length, 'Reihen im Tageschart');
