@@ -61,6 +61,12 @@ Dritter Rückblick: nur Long mit Trend im Tageschart, K-Perps Pro (sofort) mit F
 - Einstieg 4 Std.: alle 8 beim Entwickeln im Plus (+0,33 bis +0,51 R), beim Prüfen −0,18 bis +0,07 R.
 - Beste Variante beim Entwickeln (4 Std., Kurs über EMA 200, fester Stop): 79 Trades, 50,6 %, +0,51 ± 0,17 R. Beim Prüfen: 18 Trades, 33,3 %, −0,01 ± 0,34 R. Nicht bestätigt, aber auch zu wenige Trades für ein klares Nein. Das meiste Plus stammt aus 2020 und 2021.
 
+## Rückblick Trendfolge Tageschart 20/10 (Vorgabe des Nutzers, 26.12.2026)
+Long: Tagesschluss über dem Hoch der 20 Tage davor und über EMA 200, Short gespiegelt. Stop 2 ATR(20, Wilder), Ausstieg bei Tagesschluss hinter dem 10-Tage-Tief/-Hoch. K-Perps Pro 0,05 % je Seite, Funding echt erst ab 17.12.2025, davor Durchschnitt. Nichts optimiert, 2024 bis heute einmal geprüft. Zuordnung nach Einstiegstag, zweite unabhängige Rechnung ergab für 2020–2023 bei BTC und ETH dieselben 46 Trades. R pro Trade nach Kosten, in Klammern 95 %:
+- 2020–2023: BTC 24 Trades, +2,18 (−0,39 bis 6,91), davon ein Trade +53,9 R; ETH 24, +1,35 (−0,38 bis 4,16); SOL 9 (erst ab Oktober 2022), +2,63 (−0,73 bis 8,66).
+- 2024–heute: BTC 21, +0,41 (−0,39 bis 1,40); ETH 21, +0,55 (−0,08 bis 1,17); SOL 23, +0,01 (−0,42 bis 0,51). Alle drei 65 Trades, +0,31 (−0,07 bis 0,73).
+Kein Bruch in den Prüfjahren, aber nicht belegt: Alle Spannen enthalten null, das Plus hängt an wenigen großen Trades. Die Prüfjahre waren durch frühere Rückblicke zu ähnlichen Ausbruchsregeln nicht völlig unbekannt.
+
 ## Neue Strategie „Trendfolge“ (ausgearbeitet 26.12.2026, noch nicht in der App, Freigabe durch den Nutzer offen)
 Nur Long, Tageschart, Entscheidung einmal am Tag nach Tagesschluss (0 Uhr UTC):
 1. Ampel: Bitcoin schließt über dem Durchschnitt seiner letzten 200 Tagesschlüsse (gilt für alle Coins).
