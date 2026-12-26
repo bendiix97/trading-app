@@ -22,7 +22,7 @@ function card(id: Coin, now: number): string {
     ${m ? row('Bewegung in 24 Stunden', `${pct(m.range)} zwischen Hoch und Tief, üblich sind ${pct(m.usual)}${m.fast === null ? '' : `. In rund 3 Stunden ${signed(m.fast)}`}`, m.strong ? 'Stark' : 'Normal', m.strong) : row('Bewegung in 24 Stunden', missing(h), DASH)}
     ${vol !== null ? row('Handelsvolumen in 24 Stunden', '100 % ist ein üblicher Tag', `${dec(vol * 100, 0)} %`) : row('Handelsvolumen in 24 Stunden', missing(h), DASH)}
     ${week !== null && month !== null ? row('Veränderung in 30 Tagen', `In 7 Tagen ${signed(week)}`, signed(month)) : row('Veränderung in 30 Tagen', missing(d), DASH)}
-    ${x ? row('30-Tage-Hoch', format(x.high, coin.digits), `${pct(x.up)} höher`) + row('30-Tage-Tief', format(x.low, coin.digits), `${pct(x.down)} tiefer`) : row('30-Tage-Hoch und -Tief', missing(d), DASH)}
+    ${x ? row('30-Tage-Hoch', `${format(x.high, coin.digits)}, wichtig für Long-Ziele`, `${pct(x.up)} höher`) + row('30-Tage-Tief', `${format(x.low, coin.digits)}, wichtig für Short-Ziele`, `${pct(x.down)} tiefer`) : row('30-Tage-Hoch und -Tief', missing(d), DASH)}
     ${l ? row('200-Tage-Schnitt', format(l.mean, coin.digits), `${pct(l.away)} ${l.away >= 0 ? 'darüber' : 'darunter'}`) : row('200-Tage-Schnitt', missing(d), DASH)}</section>`;
 }
 export function renderLage(now = Date.now()): string {
@@ -35,6 +35,6 @@ export function renderLage(now = Date.now()): string {
       <p><b>Bewegung:</b> „Stark“ heißt, mehr als 9 von 10 der letzten ${DAYS} Tage waren ruhiger, oder der Kurs hat sich in den letzten rund 3 Stunden ungewöhnlich schnell bewegt.</p>
       <p><b>Handelsvolumen:</b> So viel wurde bei Kraken gehandelt, verglichen mit einem mittleren Tag der ${DAYS} Tage davor. Bei wenig Volumen ist eine Bewegung weniger breit getragen.</p>
       <p><b>Veränderung:</b> Verglichen werden Tagesschlüsse.</p>
-      <p><b>Hoch und Tief:</b> An diesen Marken dreht der Kurs manchmal oder läuft darüber hinaus. Prüf, ob eine davon zwischen deinem Einstieg und deinem Ziel liegt.</p>
+      <p><b>Hoch und Tief:</b> An diesen Marken dreht der Kurs manchmal oder läuft darüber hinaus. Long: Prüf, ob das Hoch zwischen Einstieg und Ziel liegt. Short: Prüf das beim Tief.</p>
       <p><b>200-Tage-Schnitt:</b> Verglichen wird der letzte Tagesschluss. Es zeigt, wo der Coin langfristig steht, und sagt nicht voraus, wohin er geht.</p></details>`;
 }

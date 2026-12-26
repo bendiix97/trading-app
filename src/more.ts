@@ -1,14 +1,7 @@
 const RULES: [string, string[]][] = [
-  ['Marktphase (4-Stunden-Chart)', [
-    'Trend: höhere Hochs und Tiefs, und der Kurs liegt über der EMA 50. Bei Short umgekehrt.',
-    'Seitwärts: flache EMAs und mindestens 2 Berührungen oben und unten.',
-    'Unklar, z. B. Dreieck: kein Trade.']],
-  ['Einstieg (1-Stunden-Chart)', [
-    'Im Trend: Pullback an die EMA 20, dann eine geschlossene Bestätigungskerze über dem Hoch der Kerze davor. Bei Short unter dem Tief.',
-    'In der Range: nur an den Rändern und mit Bestätigungskerze. Stop knapp außerhalb, Ziel am anderen Rand.']],
   ['Stop und Ziel', [
-    'Der Stop liegt hinter dem letzten Tief. Bei Short hinter dem letzten Hoch.',
-    'Das Ziel hat mindestens CRV 1:2 nach Gebühren, und das letzte Hoch oder Tief ist nicht im Weg.',
+    'Long: Der Stop liegt unter dem letzten Tief. Short: über dem letzten Hoch.',
+    'Das Ziel hat mindestens CRV 1:2 nach Gebühren. Long: Das letzte Hoch ist nicht im Weg. Short: Das letzte Tief ist nicht im Weg.',
     'Bei +1R kommt der Stop auf den Einstieg.', 'Den Stop nie weiter wegschieben.']],
   ['Risiko und Hebel', [
     'Höchstens 1 % Risiko pro Trade.', 'Nur ein Trade gleichzeitig.', 'Ohne Hebel: Der Trade ist höchstens so groß wie das halbe Konto.', 'Mit Margin und K-Perps: isolierte Margin.',

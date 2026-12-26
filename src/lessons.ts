@@ -1,4 +1,4 @@
-// Lektionen der Chart-Schule. Die Bilder sind gezeichnete Schemas und so beschriftet. Inhalt passend zum Regelwerk in more.ts.
+// Lektionen der Chart-Schule. Die Bilder sind gezeichnete Schemas und so beschriftet.
 import { addBar, sketch, type Picture } from './schoolChart';
 import { ema } from './signals';
 import type { Course } from './training';
@@ -73,7 +73,7 @@ export const LESSONS: Record<LessonId, Lesson> = {
     title: 'Ausbruch und Retest', short: 'Raus aus der Range und Test von oben',
     pictures: [{ bars: sketch([50, 62, 40, 63, 41, 80, 66, 92], P), label: 'Ausbruch über den oberen Rand, Rücklauf an den Rand, dann weiter', levels: [{ y: 65, text: 'oberer Rand' }], points: [at(5, true, 'Ausbruch'), at(6, false, 'Retest')] }],
     points: ['Ausbruch: Eine Kerze schließt klar außerhalb der Range.', 'Retest: Der Kurs kommt an den alten Rand zurück und dreht dort.', 'Hält der Rand, ist der Ausbruch glaubwürdiger. Eine Garantie ist das nicht.'],
-    rule: 'Der Ausbruch allein ist in deinem Regelwerk kein Einstieg. Warte auf einen klaren Trend und einen Pullback.',
+    rule: 'Der Ausbruch allein ist noch kein Einstieg. Warte auf einen klaren Trend und einen Pullback.',
   },
   fehlausbruch: {
     title: 'Fehlausbruch', short: 'Kurz draußen, dann zurück',
