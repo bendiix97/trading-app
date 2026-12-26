@@ -16,11 +16,11 @@
 | 1 | Grundgerüst mit Leiste, Markt, Rechner, Regelwerk, Hosting | gebaut und getestet; Adresse: https://bendiix97.github.io/trading-app/; auf dem iPhone in Benutzung, Funktion abgenommen |
 | 2 | Journal | fertig, Nutzer hat danach Phase 3 freigegeben |
 | 3 | News & Kalender | fertig, Nutzer hat danach Phase 4 freigegeben |
-| 4 | Signale | am 26.12.2026 durch den Tab „Lage“ ersetzt, Abnahme durch den Nutzer offen |
+| 4 | Signale | am 26.12.2026 durch den Tab „Lage“ ersetzt, abgenommen |
 | Extra | Tab „Chart“ mit Live-Kurs, Indikatoren, Zeichenwerkzeugen und Long/Short-Werkzeug | fertig, Nutzer hat danach Phase 5 freigegeben |
 | Extra | Mitteilungen | entfallen, der Nutzer will keine; nicht wieder vorschlagen |
-| 5 | Chart-Schule | gebaut und getestet, Abnahme durch den Nutzer offen |
-| Übung | Trendfolge im Tageschart („Strategie 4“), Entscheidungen am Ende von SPEC.md | Schritt 1 (Lage) abgenommen; 2 Rechner und Journal abgenommen; 3 Chart-Schule abgenommen; 4 Mitteilungen entfallen (Entscheidung des Nutzers); Prüfung auf dem iPhone offen |
+| 5 | Chart-Schule | fertig, abgenommen |
+| Übung | Trendfolge im Tageschart („Strategie 4“), Entscheidungen am Ende von SPEC.md | Schritt 1 (Lage) abgenommen; 2 Rechner und Journal abgenommen; 3 Chart-Schule abgenommen; 4 Mitteilungen entfallen (Entscheidung des Nutzers); am 26.12.2026 auf dem iPhone geprüft und abgenommen |
 
 ## To-do für später
 - [ ] Jeden Herbst die BLS-Termine in `scripts/termine.mjs` ergänzen.
