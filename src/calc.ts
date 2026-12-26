@@ -46,16 +46,25 @@ export function computeTrade(i: TradeInput): TradeCheck {
   need(i.entry, 'Einstieg'); need(i.stop, 'Stop'); need(i.target, 'Ziel');
   if (i.riskPct !== null && i.riskPct > 1) errors.push('Risiko über 1 % ist nach deinem Regelwerk nicht erlaubt.');
   if (Object.values(i.fees).some((f) => f === null || f < 0 || f > 5)) {
-    errors.push('Eine Gebühr fehlt oder ist ungültig. Trag deine Sätze aus Kraken ein.');
+    errors.push('Deine Kraken-Gebühren fehlen noch oder sind ungültig.');
   }
-  if (errors.length) return { errors, warnings, result: null };
-
-  const K = i.account!, E = i.entry!, S = i.stop!, Z = i.target!;
+  const incomplete = errors.length > 0;
   const long = i.side === 'long';
-  if (long ? S >= E : S <= E) errors.push(`Der Stop muss bei ${long ? 'Long unter' : 'Short über'} dem Einstieg liegen.`);
-  if (long ? Z <= E : Z >= E) errors.push(`Das Ziel muss bei ${long ? 'Long über' : 'Short unter'} dem Einstieg liegen.`);
-  if (errors.length) return { errors, warnings, result: null };
+  const { entry, stop, target } = i;
+  // Kurse schon prüfen, auch wenn Konto oder Gebühren noch fehlen.
+  let crv = 0;
+  if (entry && stop && target) {
+    const wrongStop = long ? stop >= entry : stop <= entry;
+    const wrongTarget = long ? target <= entry : target >= entry;
+    if (wrongStop) errors.push(`Der Stop muss bei ${long ? 'Long unter' : 'Short über'} dem Einstieg liegen.`);
+    if (wrongTarget) errors.push(`Das Ziel muss bei ${long ? 'Long über' : 'Short unter'} dem Einstieg liegen.`);
+    if (wrongStop || wrongTarget) return { errors, warnings, result: null };
+    crv = Math.abs(target - entry) / Math.abs(entry - stop);
+    if (crv < 2 - EPS) errors.push(`Das CRV laut Chart ist nur 1 : ${(Math.floor(crv * 100) / 100).toFixed(2).replace('.', ',')}. Es muss mindestens 1 : 2 sein.`);
+  }
+  if (incomplete) return { errors, warnings, result: null };
 
+  const K = i.account!, E = entry!, S = stop!, Z = target!;
   const pct = (f: number | null) => f! / 100;
   const openFee = E * (pct(i.fees.entry) + pct(i.fees.open));
   const stopDist = Math.abs(E - S);
@@ -67,9 +76,6 @@ export function computeTrade(i: TradeInput): TradeCheck {
     errors.push('Die Menge liegt unter Krakens Mindestmenge. Das Konto ist für diesen Trade zu klein.');
     return { errors, warnings, result: null };
   }
-
-  const crv = Math.abs(Z - E) / stopDist;
-  if (crv < 2 - EPS) errors.push('Das CRV laut Chart liegt unter 1:2.');
 
   const position = volume * E;
   let leverage = long ? 1 : 2; // Kraken bietet Short erst ab 2x an

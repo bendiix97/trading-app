@@ -83,6 +83,13 @@ describe('computeTrade', () => {
     ['unter Mindestmenge', { account: 1, minVolume: 0.00006 }, 'Mindestmenge'],
     ['Konto 0', { account: 0 }, 'Kontostand'],
   ])('sperrt: %s', (_n, over, word) => expect(trade(over).errors.join()).toContain(word));
+  it('zeigt ein zu kleines CRV auch, solange die Gebühren noch fehlen', () => {
+    const none = { entry: null, stop: null, target: null, open: null };
+    const t = trade({ entry: 45988, stop: 45600, target: 46500, fees: none });
+    expect(t.errors.join()).toContain('CRV');
+    expect(t.errors.join()).toContain('Gebühr');
+    expect(t.result).toBeNull();
+  });
   it('liefert nie NaN oder Unendlich', () => {
     for (const over of [{ stop: 50000 }, { account: 0 }, { entry: 0 }, { account: 1e-9 }]) {
       const r = trade(over).result;

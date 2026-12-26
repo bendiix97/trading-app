@@ -34,7 +34,7 @@ Journal, News, Kalender, Signale, Chart-Schule, Hilfsfunktion im Internet. Die T
 ## Rechner (Spot-Margin BTC/EUR)
 Eingaben: Kontostand in €, Risiko in % (über 1 % gesperrt), Long/Short, Einstieg, Stop, Ziel. Kurs auf Knopfdruck übernehmbar, aber nur wenn er nicht veraltet ist.
 
-Einmalig einzustellen: Gebühr für Einstieg, Stop, Ziel und Margin-Eröffnung. Kein Wert ist vorausgefüllt. Daneben steht, was Kraken nennt (Tier 1: 0,40 % Maker, 0,80 % Taker; Margin-Eröffnung 0,01–0,02 %), mit Stand. Ohne Gebühren kein „Trade erlaubt“.
+Gebühren für Limit-Order (Maker), Sofort-Order (Taker) und Margin-Zuschlag. Vorausgefüllt sind pauschal Krakens Angaben für die unterste Stufe (mit Stand), sie sind änderbar und als pauschal gekennzeichnet. Beim Trade wählt man Limit- oder Sofort-Einstieg, ohne Wahl gilt Sofort. Der Stop zählt als Sofort-Order, das Ziel als Limit-Order. Ohne Gebühren kein „Trade erlaubt“.
 
 Formeln (E Einstieg, S Stop, Z Ziel, K Konto, V Menge):
 - Verlust je BTC = |E−S| + Gebühren(E, S). Gewinn je BTC = |Z−E| − Gebühren(E, Z).

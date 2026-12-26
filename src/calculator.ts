@@ -2,8 +2,9 @@ import { checkReason, computeTrade, parseNumber, type Side, type TradeResult } f
 import { age, DASH, dec, esc, eur } from './format';
 import { get, readLocal, refresh, writeLocal } from './store';
 
-const KEY = 'rechner-v1';
-const SAVED = ['account', 'riskPct', 'feeEntry', 'feeStop', 'feeTarget', 'feeOpen'] as const; // nur auf dem Gerät
+const KEY = 'rechner-v2';
+const KRAKEN_FEES: Record<string, string> = { feeMaker: '0,40', feeTaker: '0,80', feeOpen: '0,02' }; // laut Kraken, unterste Stufe, Stand 26.12.2026
+const SAVED = ['account', 'riskPct', 'feeMaker', 'feeTaker', 'feeOpen'] as const; // nur auf dem Gerät
 const CHECKS = [
   'Die Marktphase im 4-Stunden-Chart ist klar (Trend oder Seitwärts).',
   'Die Bestätigungskerze im 1-Stunden-Chart ist geschlossen.',
@@ -26,18 +27,22 @@ export function mountCalculator(root: HTMLElement): () => void {
     <div class="grid">${field('account', 'Kontostand', '€')}${field('riskPct', 'Risiko (höchstens 1)', '%')}</div>
     ${field('entry', 'Einstieg', '€')}<button type="button" class="button ghost" id="take"></button>
     <div class="grid">${field('stop', 'Stop', '€')}${field('target', 'Ziel', '€')}</div>
-    <details id="fees"><summary>Meine Kraken-Gebühren</summary>
-      <p>Die Sätze stehen in Kraken bei deinen letzten Trades. Kraken nennt für die unterste Stufe 0,40 % (Maker, Limit-Order, die im Orderbuch wartet) und 0,80 % (Taker, Order, die sofort ausgeführt wird). Stand: 26.12.2026. Deine Sätze können anders sein.</p>
-      <div class="grid">${field('feeEntry', 'Einstieg', '%')}${field('feeStop', 'Stop', '%')}${field('feeTarget', 'Ziel', '%')}${field('feeOpen', 'Margin-Eröffnung', '%')}</div>
-      <small>Margin-Eröffnung: Kraken nennt für BTC 0,01 bis 0,02 %. Handelst du ohne Hebel, trag 0 ein.</small></details></section>
+    <div class="field"><span>Wie steigst du ein?</span><div class="switch" role="group" aria-label="Art der Order"><button type="button" id="limit">Limit-Order</button><button type="button" id="market">Sofort kaufen</button></div>
+    <small>Limit: Du legst den Kurs fest und wartest. Das kostet weniger Gebühr, wenn die Order nicht sofort ausgeführt wird.</small></div></section>
+  <section class="card">
+    <details id="fees"><summary><span>Kraken-Gebühren<small id="fee-line"></small></span></summary>
+      <p>Kraken nimmt bei jedem Kauf und jedem Verkauf einen kleinen Anteil. Die App rechnet pauschal mit den Sätzen, die Kraken für die unterste Stufe nennt (Stand: 26.12.2026). Zahlst du andere, trag sie hier ein.</p>
+      <button type="button" class="button ghost" id="kraken-fees">Auf Krakens Angaben zurücksetzen</button>
+      ${field('feeMaker', 'Limit-Order (bei Kraken „Maker“)', '%')}${field('feeTaker', 'Sofort-Order (bei Kraken „Taker“)', '%')}${field('feeOpen', 'Zuschlag für Margin', '%', 'Fällt einmal beim Eröffnen an. Ohne Hebel: 0.')}
+      <small>So rechnet die App: Der Stop ist eine Sofort-Order, das Ziel eine Limit-Order.</small></details></section>
   <div id="verdict" aria-live="polite"></div><div id="result"></div>
   <button type="button" class="button ghost" id="reset">Neuer Trade (Eingaben leeren)</button>`;
 
   const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => root.querySelector<T>(`#${id}`)!;
   let side: Side = 'long';
   const saved = readLocal<Record<string, string>>(KEY, {});
-  for (const id of SAVED) $(id).value = saved[id] ?? (id === 'riskPct' ? '1' : '');
-  if (!saved.feeEntry) $<HTMLDetailsElement>('fees').open = true;
+  for (const id of SAVED) $(id).value = saved[id] || (id === 'riskPct' ? '1' : KRAKEN_FEES[id] ?? '');
+  let entryOrder = saved.entryOrder === 'limit' ? 'limit' : 'market'; // ohne Wahl gilt die teurere Order
 
   const units: Record<string, string> = { account: '€', entry: '€', stop: '€', target: '€' };
   function read(id: string): number | null {
@@ -45,7 +50,8 @@ export function mountCalculator(root: HTMLElement): () => void {
     const n = parseNumber(text);
     const echo = $<HTMLElement>(`${id}-echo`);
     echo.className = text.trim() && n === null ? 'bad' : '';
-    echo.textContent = !text.trim() ? '' : n === null ? 'Diese Zahl verstehe ich nicht. Beispiel: 45.821,50' : `= ${dec(n, 4, 0)} ${units[id] ?? '%'}`;
+    // Nur bei Punkt oder Komma zeigen, wie die Zahl verstanden wurde.
+    echo.textContent = !text.trim() || (n !== null && !/[.,]/.test(text)) ? '' : n === null ? 'Diese Zahl verstehe ich nicht. Beispiel: 45.821,50' : `= ${dec(n, 4, 0)} ${units[id] ?? '%'}`;
     return n;
   }
   const clearChecks = () => CHECKS.forEach((_, i) => { $(`check${i}`).checked = false; });
@@ -61,15 +67,22 @@ export function mountCalculator(root: HTMLElement): () => void {
 
     const pair = get('pairInfo', now);
     const info = pair.status === 'fresh' ? pair.data : null;
+    const maker = read('feeMaker'), taker = read('feeTaker'), open = read('feeOpen');
+    $('limit').setAttribute('aria-pressed', String(entryOrder === 'limit'));
+    $('market').setAttribute('aria-pressed', String(entryOrder === 'market'));
+    $<HTMLElement>('market').textContent = side === 'long' ? 'Sofort kaufen' : 'Sofort verkaufen';
+    const isDefault = Object.entries(KRAKEN_FEES).every(([id, v]) => parseNumber($(id).value) === parseNumber(v));
+    $<HTMLElement>('fee-line').textContent = maker === null || taker === null || open === null
+      ? 'Unvollständig, bitte prüfen' : `${isDefault ? 'Pauschal laut Kraken: ' : 'Eigene Sätze: '}Limit ${dec(maker, 4, 0)} % · Sofort ${dec(taker, 4, 0)} % · Margin ${dec(open, 4, 0)} %`;
     const trade = computeTrade({
       account: read('account'), riskPct: read('riskPct'), side, entry: read('entry'), stop: read('stop'), target: read('target'),
-      fees: { entry: read('feeEntry'), stop: read('feeStop'), target: read('feeTarget'), open: read('feeOpen') },
+      fees: { entry: entryOrder === 'limit' ? maker : taker, stop: taker, target: maker, open },
       minVolume: info?.minVolume ?? null,
     });
     const problems = [...trade.errors];
     if (info && info.marginStop !== 40) problems.push(`Kraken meldet eine geänderte Liquidationsgrenze (${info.marginStop} statt 40 %). Der Rechner muss erst angepasst werden.`);
-    const open = CHECKS.filter((_, i) => !$(`check${i}`).checked).length;
-    if (open) problems.push(`In der Checkliste ${open === 1 ? 'fehlt noch 1 Haken' : `fehlen noch ${open} Haken`}.`);
+    const missing = CHECKS.filter((_, i) => !$(`check${i}`).checked).length;
+    if (missing) problems.push(`In der Checkliste ${missing === 1 ? 'fehlt noch 1 Haken' : `fehlen noch ${missing} Haken`}.`);
     const reasonText = $('reason').value;
     const reason = checkReason(reasonText);
     if (!reason.ok) problems.push(reasonText.trim() ? reason.message : 'Der Grund für den Trade fehlt.');
@@ -86,10 +99,18 @@ export function mountCalculator(root: HTMLElement): () => void {
     $<HTMLElement>('result').innerHTML = resultCard(trade.result, side);
   }
 
-  root.addEventListener('input', () => {
-    writeLocal(KEY, Object.fromEntries(SAVED.map((id) => [id, $(id).value])));
+  const save = () => {
+    writeLocal(KEY, { ...Object.fromEntries(SAVED.map((id) => [id, $(id).value])), entryOrder });
     update();
-  });
+  };
+  root.addEventListener('input', save);
+  $('limit').onclick = () => { entryOrder = 'limit'; save(); };
+  $('market').onclick = () => { entryOrder = 'market'; save(); };
+  $('kraken-fees').onclick = () => {
+    for (const [id, value] of Object.entries(KRAKEN_FEES)) $(id).value = value;
+    $<HTMLDetailsElement>('fees').open = false;
+    save();
+  };
   const setSide = (s: Side) => { if (s !== side) { side = s; clearChecks(); } update(); };
   $('long').onclick = () => setSide('long');
   $('short').onclick = () => setSide('short');
