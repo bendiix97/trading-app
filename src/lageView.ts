@@ -1,15 +1,40 @@
 // Anzeige des Tabs „Lage“: Termine, Bewegung und große Richtung für alle drei Coins. Nur Fakten, keine Einstiege.
 import { COINS, type Coin } from './coins';
-import { clock, DASH, dec, moneyIn } from './format';
+import { clock, DASH, dec, moneyIn, usd } from './format';
 import { changeOver, DAYS, extremes, longTerm, movement, volume } from './lage';
 import { badge, meta } from './market';
 import { lightCard } from './news';
 import { closedBars, HOUR } from './signals';
 import { currency, get, quote } from './store';
+import { DAY, facts, isLate, type Facts } from './trend';
 
 const pct = (n: number) => `${dec(Math.abs(n), 1)} %`;
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${pct(n)}`;
 const row = (title: string, small: string, value: string, warn = false) => `<div class="row"><span><b>${title}</b><small>${small}</small></span><strong class="${warn ? 'warnt' : ''}">${value}</strong></div>`;
+
+const dayFmt = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', dateStyle: 'medium' });
+const yes = (b: boolean) => (b ? 'ja' : 'nein');
+/** Abstand einer Marke vom Schlusskurs */
+const away = (mark: number, close: number) => `${pct((mark / close - 1) * 100)} ${mark >= close ? 'höher' : 'tiefer'}`;
+let known: { from: unknown; of: Record<Coin, Facts> } | null = null; // nur neu rechnen, wenn neue Kerzen da sind
+function trend(id: Coin, now: number): string {
+  const v = get('trend', now), wrap = (small: string, body: string) => `<details class="trend" data-k="trend-${id}"><summary><span>Trendfolge (Übung)<small>${small}</small></span></summary>${body}</details>`;
+  if (!v.data) return wrap(v.loading ? 'Wird geladen …' : `${DASH} Gerade keine Tageskerzen`, `<p>${DASH} ${v.loading ? 'Die Tageskerzen werden geladen.' : 'Die Tageskerzen sind gerade nicht erreichbar.'}</p>`);
+  if (known?.from !== v.data) known = { from: v.data, of: Object.fromEntries(Object.entries(v.data.coins).map(([c, bars]) => [c, facts(bars).at(-1)!])) as Record<Coin, Facts> };
+  const f = known.of[id], coin = COINS[id], m = (n: number) => usd(n, coin.perpDigits), old = v.status === 'stale' || isLate(f.t, now);
+  return wrap(`Long ${f.long.met}/2 · Short ${f.short.met}/2${old ? ' <span class="badge">veraltet</span>' : ''}`, `
+    <p class="fine">Tageskerze vom ${dayFmt.format(f.t * 1000)}, Schluss ${clock((f.t + DAY) * 1000, now)}</p>
+    ${row('Schlusskurs', 'Letzte abgeschlossene Tageskerze', m(f.close))}
+    <h3>Long: Bedingungen ${f.long.met}/2</h3>
+    ${row('Schluss über 20-Tage-Hoch', m(f.high20), yes(f.long.breakout))}${row('Schluss über EMA200', m(f.ema200), yes(f.long.side))}
+    <h3>Short: Bedingungen ${f.short.met}/2</h3>
+    ${row('Schluss unter 20-Tage-Tief', m(f.low20), yes(f.short.breakout))}${row('Schluss unter EMA200', m(f.ema200), yes(f.short.side))}
+    <h3>Ausstieg</h3>
+    ${row('Long: Schluss unter 10-Tage-Tief', m(f.low10), yes(f.exitLong))}${row('Short: Schluss über 10-Tage-Hoch', m(f.high10), yes(f.exitShort))}
+    <h3>Abstände vom Schlusskurs</h3>
+    ${row('20-Tage-Hoch', m(f.high20), away(f.high20, f.close))}${row('20-Tage-Tief', m(f.low20), away(f.low20, f.close))}${row('ATR(20)', 'Übliche Tagesspanne', `${m(f.atr)}`)}
+    <p class="fine">Kraken Perps (${coin.future}), abgerufen ${clock(v.time!, now)}. Übung. Backtest kein Beweis.</p>`);
+}
 
 function card(id: Coin, now: number): string {
   const coin = COINS[id], end = currency.value === 'usd' ? 'Usd' : '', format = moneyIn(currency.value);
@@ -23,7 +48,8 @@ function card(id: Coin, now: number): string {
     ${vol !== null ? row('Handelsvolumen in 24 Stunden', '100 % ist ein üblicher Tag', `${dec(vol * 100, 0)} %`) : row('Handelsvolumen in 24 Stunden', missing(h), DASH)}
     ${week !== null && month !== null ? row('Veränderung in 30 Tagen', `In 7 Tagen ${signed(week)}`, signed(month)) : row('Veränderung in 30 Tagen', missing(d), DASH)}
     ${x ? row('30-Tage-Hoch', `${format(x.high, coin.digits)}, wichtig für Long-Ziele`, `${pct(x.up)} höher`) + row('30-Tage-Tief', `${format(x.low, coin.digits)}, wichtig für Short-Ziele`, `${pct(x.down)} tiefer`) : row('30-Tage-Hoch und -Tief', missing(d), DASH)}
-    ${l ? row('200-Tage-Schnitt', format(l.mean, coin.digits), `${pct(l.away)} ${l.away >= 0 ? 'darüber' : 'darunter'}`) : row('200-Tage-Schnitt', missing(d), DASH)}</section>`;
+    ${l ? row('200-Tage-Schnitt', format(l.mean, coin.digits), `${pct(l.away)} ${l.away >= 0 ? 'darüber' : 'darunter'}`) : row('200-Tage-Schnitt', missing(d), DASH)}
+    ${trend(id, now)}</section>`;
 }
 export function renderLage(now = Date.now()): string {
   const ids = Object.keys(COINS) as Coin[], end = currency.value === 'usd' ? 'Usd' : '';
@@ -36,5 +62,6 @@ export function renderLage(now = Date.now()): string {
       <p><b>Handelsvolumen:</b> So viel wurde bei Kraken gehandelt, verglichen mit einem mittleren Tag der ${DAYS} Tage davor. Bei wenig Volumen ist eine Bewegung weniger breit getragen.</p>
       <p><b>Veränderung:</b> Verglichen werden Tagesschlüsse.</p>
       <p><b>Hoch und Tief:</b> An diesen Marken dreht der Kurs manchmal oder läuft darüber hinaus. Long: Prüf, ob das Hoch zwischen Einstieg und Ziel liegt. Short: Prüf das beim Tief.</p>
-      <p><b>200-Tage-Schnitt:</b> Verglichen wird der letzte Tagesschluss. Es zeigt, wo der Coin langfristig steht, und sagt nicht voraus, wohin er geht.</p></details>`;
+      <p><b>200-Tage-Schnitt:</b> Verglichen wird der letzte Tagesschluss. Es zeigt, wo der Coin langfristig steht, und sagt nicht voraus, wohin er geht.</p>
+      <p><b>Trendfolge (Übung):</b> Zählt, welche Regeln nach dem letzten Tagesschluss erfüllt sind, für Long und Short gleich. Alle Werte in $ von Krakens Perps, sie weichen etwas vom Kurs oben ab. Hochs und Tiefs stammen aus den Tagen vor dieser Kerze. Der Tag endet um 0 Uhr UTC, das ist 1 Uhr nachts, im Sommer 2 Uhr. Neue Werte kommen etwas später.</p></details>`;
 }

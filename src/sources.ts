@@ -2,6 +2,7 @@
 import { parseCalendar } from './calendar';
 import { COINS, pairOf, type Coin, type Currency } from './coins';
 import type { Bar } from './signals';
+import { parseTrend } from './trend';
 export interface FuturesData { funding: number; openInterest: number; price?: number | null } // Funding in Prozent je Stunde, Open Interest in Coins
 
 type Json = any; // eslint-disable-line -- fremde Antworten, werden unten geprüft
@@ -153,8 +154,10 @@ function signalSources<C extends Coin>(coin: C) {
     [`${coin}Futures`]: { name: 'Kraken Futures', url: `wss://futures.kraken.com/ws/v1#${COINS[coin].future}`, parse: parsers.futures(coin), every: 2 * MIN, maxAge: 15 * MIN },
   } as Record<`${C}${Span}` | `${C}${Span}Usd`, ReturnType<typeof bars>> & Record<`${C}Futures`, { name: string; url: string; parse: ReturnType<typeof parsers.futures>; every: number; maxAge: number }>;
 }
+/** Tageskerzen der Perps: eigene Datei, die GitHub alle zwei Stunden baut (scripts/tageskerzen.mjs). */
+const TREND = 'trend';
 /** Kerzen für „Lage“ und Futures-Werte für den Rechner: nur bei Bedarf geladen. */
-export const isCandles = (id: string) => /^(btc|eth|sol)1[hd](Usd)?$/.test(id);
+export const isCandles = (id: string) => /^(btc|eth|sol)1[hd](Usd)?$/.test(id) || id === TREND;
 export const onDemand = (id: string) => isCandles(id) || /^(btc|eth|sol)Futures$/.test(id);
 /** every: frühestens so oft neu laden. maxAge: danach gilt der Wert als veraltet. */
 export const SOURCES = {
@@ -174,6 +177,7 @@ export const SOURCES = {
   limits: { name: 'Kraken', url: `${KRAKEN}/AssetPairs?pair=XBTEUR,ETHEUR,SOLEUR,XBTUSD,ETHUSD,SOLUSD`, parse: parsers.limits, every: 60 * MIN, maxAge: 24 * 60 * MIN },
   // Eigene Datei, die GitHub alle zwei Stunden aus amtlichen Seiten baut (scripts/termine.mjs)
   calendar: { name: 'Kalender', url: './data/termine.json', parse: parseCalendar, every: 10 * MIN, maxAge: 72 * 60 * MIN },
+  [TREND]: { name: 'Kraken Perps', url: './data/trend.json', parse: parseTrend, every: 10 * MIN, maxAge: 12 * 60 * MIN },
 } as const;
 /** Kurse und Kerzen der jeweils anderen Währung. Die ganze App nutzt nur die gewählte. */
 export const unused = (c: Currency, id: string): boolean => {

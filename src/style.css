@@ -189,6 +189,10 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 .lage{padding:13px 16px 4px;margin-bottom:10px}
 .lage .row span{min-width:0}
 .lage .row strong{font-size:17px}
+.trend{border-top:1px solid var(--line)}
+.trend h3{margin:14px 0 0;font-size:14px;color:var(--dim)}
+.trend .row{padding:8px 0}
+.trend .fine{margin:6px 0}
 .warnt{color:var(--warn)}
 .plain{display:block;color:inherit;text-decoration:none}
 #v-rechner>.coins{margin:0 0 14px}
