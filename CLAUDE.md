@@ -43,6 +43,17 @@ Methode: `checkSetup` auf dem Archiv `public/kerzen/`, Einstieg zum Schlusskurs,
 | | Spot, Market-Einstieg | 187 | 27,8 % | −0,23 ± 0,10 |
 | Woche / Tag, seit 2020 | alle | 34–55 | 32–35 % | −0,02 bis −0,15, zu wenige Trades |
 
+Zweiter Rückblick mit K-Perp-Gebühren und allen Regeln (4 Std. / 1 Std., April 2020 bis Dezember 2026, ein Trade gleichzeitig über alle Coins, Schluss nach 2 Verlusten am Tag, bei +1R Stop auf Einstieg). Funding: letztes Jahr echt, davor der Durchschnitt dieses Jahres. Limit-Einstiege gelten als immer ausgeführt (zu günstig gerechnet).
+
+| Gebühren | Trades | Ziel erreicht | R pro Trade |
+|---|---|---|---|
+| keine | 956 | 25,8 % | −0,01 ± 0,04 |
+| K-Perps Pro, sofort | 874 | 24,6 % | −0,05 ± 0,04 |
+| K-Perps Pro, Limit | 899 | 24,8 % | −0,04 ± 0,04 |
+| K-Perps normale App 0,25 % | 604 | 20,7 % | −0,17 ± 0,05 |
+
+Ohne Nachziehen des Stops (Pro, sofort): 749 Trades, 32,7 %, −0,02 ± 0,05. Long +0,04 ± 0,06, Short −0,11 ± 0,05. Kein belegter Vorteil.
+
 Trendregeln im Tageschart (nur Long, Spot-Market-Gebühren; Kurs über EMA 50/100/200, EMA 20 über 50, EMA 50 über 200, Ausbruch 20/10 und 55/20): Bei Bitcoin und Ethereum teils besser als Halten und meist kleinere Rückgänge, aber immer noch 40–80 %. In der zweiten Hälfte bei Solana alle im Minus. Kein belegter Vorteil. Ändern sich die Regeln, Rückblick neu rechnen und die Karte in `src/signalsView.ts` anpassen.
 
 ## Datenquellen
