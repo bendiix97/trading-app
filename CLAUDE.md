@@ -19,7 +19,7 @@
 | 4 | Signale | am 26.12.2026 durch den Tab „Lage“ ersetzt, abgenommen |
 | Extra | Tab „Chart“ mit Live-Kurs, Indikatoren, Zeichenwerkzeugen und Long/Short-Werkzeug | fertig, Nutzer hat danach Phase 5 freigegeben |
 | Extra | Mitteilungen | entfallen, der Nutzer will keine; nicht wieder vorschlagen |
-| 5 | Chart-Schule | fertig, abgenommen; am 26.12.2026 alles zu Strategie 1 und Daytrading entfernt, Regelwerk und Rechner-Start auf Trendfolge umgestellt (wartet auf Abnahme) |
+| 5 | Chart-Schule | fertig, abgenommen; am 26.12.2026 alles zu Strategie 1 und Daytrading entfernt, Regelwerk und Rechner-Start auf Trendfolge umgestellt, abgenommen |
 | Übung | Trendfolge im Tageschart („Strategie 4“), Entscheidungen am Ende von SPEC.md | Schritt 1 (Lage) abgenommen; 2 Rechner und Journal abgenommen; 3 Chart-Schule abgenommen; 4 Mitteilungen entfallen (Entscheidung des Nutzers); am 26.12.2026 auf dem iPhone geprüft und abgenommen |
 
 ## To-do für später

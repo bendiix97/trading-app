@@ -8,7 +8,7 @@ const RULES: [string, string[], string?][] = [
     'Kein festes Ziel. Je Coin nur ein Trade gleichzeitig.'], 'Übung. Backtest kein Beweis.'],
   ['Grundregeln', [
     'Höchstens 1 % Risiko pro Trade.', 'Isolierte Margin, Hebel höchstens 5x.', 'Die Liquidation ist mindestens 3 × so weit weg wie der Stop.',
-    'Kein Trade aus FOMO.', 'Jedes Signal der Strategie nehmen.', 'Die Regeln nicht ändern.']],
+    'Stop nie weiter wegschieben.', 'Kein Trade aus FOMO.', 'Jedes Signal der Strategie nehmen.', 'In der Übungsphase keine Trades außerhalb der Strategie.', 'Die Regeln nicht ändern.']],
 ];
 export const moreHtml = `
   <section class="card"><h2>Darstellung</h2><div class="switch three" id="theme" role="group" aria-label="Darstellung"><button type="button" data-theme-choice="auto">Automatisch</button><button type="button" data-theme-choice="light">Hell</button><button type="button" data-theme-choice="dark">Nacht</button></div><small>Automatisch richtet sich nach deinem iPhone.</small></section>
