@@ -31,7 +31,9 @@ Journal, News, Kalender, Signale, Chart-Schule, Hilfsfunktion im Internet. Die T
 - Jede Karte lädt einzeln. Eine kaputte Quelle stört die anderen nicht. Unerwartete Antworten gelten als Fehler.
 - Keine Ausweichquelle, weil die Quellen verschieden messen.
 
-## Rechner (Spot-Margin BTC/EUR)
+## Rechner (BTC/EUR)
+Standard ist „Ohne Hebel“: nur Long, kein Margin-Zuschlag, Position höchstens halbes Konto. Alles zu Short, Hebel und Liquidation gilt nur für „Mit Margin“.
+
 Eingaben: Kontostand in €, Risiko in % (über 1 % gesperrt), Long/Short, Einstieg, Stop, Ziel. Kurs auf Knopfdruck übernehmbar, aber nur wenn er nicht veraltet ist.
 
 Gebühren für Limit-Order (Maker), Sofort-Order (Taker) und Margin-Zuschlag. Vorausgefüllt sind pauschal Krakens Angaben für die unterste Stufe (mit Stand), sie sind änderbar und als pauschal gekennzeichnet. Beim Trade wählt man Limit- oder Sofort-Einstieg, ohne Wahl gilt Sofort. Der Stop zählt als Sofort-Order, das Ziel als Limit-Order. Ohne Gebühren kein „Trade erlaubt“.

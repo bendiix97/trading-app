@@ -1,15 +1,17 @@
 // Rechenregeln für den Trade-Check. Kein Zugriff auf Anzeige oder Netz.
 export type Side = 'long' | 'short';
+export type Mode = 'spot' | 'margin'; // spot: normaler Kauf ohne Hebel
 export interface Fees { entry: number | null; stop: number | null; target: number | null; open: number | null } // Prozent
 export interface TradeInput {
   account: number | null; riskPct: number | null; side: Side;
   entry: number | null; stop: number | null; target: number | null;
-  fees: Fees; minVolume?: number | null;
+  fees: Fees; minVolume?: number | null; mode?: Mode;
 }
 export interface TradeResult {
   volume: number; position: number; riskEur: number; feesAtStop: number; profitAtTarget: number;
   crv: number; netCrv: number; hitRate: number | null;
   leverage: number; margin: number; liquidation: number | null;
+  capped: boolean; // Position auf das halbe Konto begrenzt
 }
 export interface TradeCheck { errors: string[]; warnings: string[]; result: TradeResult | null }
 
@@ -45,7 +47,10 @@ export function computeTrade(i: TradeInput): TradeCheck {
   need(i.account, 'Kontostand'); need(i.riskPct, 'Risiko');
   need(i.entry, 'Einstieg'); need(i.stop, 'Stop'); need(i.target, 'Ziel');
   if (i.riskPct !== null && i.riskPct > 1) errors.push('Risiko über 1 % ist nach deinem Regelwerk nicht erlaubt.');
-  if (Object.values(i.fees).some((f) => f === null || f < 0 || f > 5)) {
+  const spot = i.mode === 'spot';
+  if (spot && i.side === 'short') errors.push('Short geht nur mit Margin.');
+  const fees = spot ? { ...i.fees, open: 0 } : i.fees;
+  if (Object.values(fees).some((f) => f === null || f < 0 || f > 5)) {
     errors.push('Deine Kraken-Gebühren fehlen noch oder sind ungültig.');
   }
   const incomplete = errors.length > 0;
@@ -66,12 +71,14 @@ export function computeTrade(i: TradeInput): TradeCheck {
 
   const K = i.account!, E = entry!, S = stop!, Z = target!;
   const pct = (f: number | null) => f! / 100;
-  const openFee = E * (pct(i.fees.entry) + pct(i.fees.open));
+  const openFee = E * (pct(fees.entry) + pct(fees.open));
   const stopDist = Math.abs(E - S);
-  const lossPer = stopDist + openFee + S * pct(i.fees.stop);
-  const winPer = Math.abs(Z - E) - openFee - Z * pct(i.fees.target);
-  const riskEur = (K * i.riskPct!) / 100;
-  const volume = Math.floor((riskEur / lossPer) * 1e8) / 1e8; // Kraken: 8 Nachkommastellen, immer abrunden
+  const lossPer = stopDist + openFee + S * pct(fees.stop);
+  const winPer = Math.abs(Z - E) - openFee - Z * pct(fees.target);
+  const maxRisk = (K * i.riskPct!) / 100;
+  const wanted = maxRisk / lossPer;
+  const capped = spot && wanted * E > K / 2;
+  const volume = Math.floor((capped ? K / 2 / E : wanted) * 1e8) / 1e8; // Kraken: 8 Nachkommastellen, immer abrunden
   if (volume <= 0 || (i.minVolume && volume < i.minVolume)) {
     errors.push('Die Menge liegt unter Krakens Mindestmenge. Das Konto ist für diesen Trade zu klein.');
     return { errors, warnings, result: null };
@@ -97,7 +104,7 @@ export function computeTrade(i: TradeInput): TradeCheck {
   return {
     errors, warnings,
     result: {
-      volume, position, riskEur, feesAtStop: volume * (lossPer - stopDist), profitAtTarget: volume * winPer,
+      volume, position, capped, riskEur: spot ? volume * lossPer : maxRisk, feesAtStop: volume * (lossPer - stopDist), profitAtTarget: volume * winPer,
       crv, netCrv, hitRate: winPer > 0 ? lossPer / (lossPer + winPer) : null,
       leverage, margin: position / leverage, liquidation,
     },

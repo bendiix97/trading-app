@@ -80,3 +80,4 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - GitHub Pages mit öffentlichem Programmcode ist in Ordnung.
 - Bestätigt: Gebühren in den Rechner aufnehmen; Trades sperren, deren Stop für die Hebel-Regel zu eng ist (unter 0,4 % bei 1 % Risiko). CRV nach Gebühren unter 1:1 gibt eine rote Warnung, sperrt aber nicht.
 - Der Rechner nutzt pauschal Krakens Gebühren der untersten Stufe (0,40 % Limit, 0,80 % Sofort, 0,02 % Margin-Eröffnung, Stand 26.12.2026). Sie sind änderbar.
+- Rechner: Standard ist „Ohne Hebel“ (normaler Kauf, nur Long, Position höchstens halbes Konto). „Mit Margin“ schaltet Short, Hebel, Margin-Zuschlag und Liquidation dazu.

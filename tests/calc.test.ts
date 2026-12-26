@@ -83,6 +83,26 @@ describe('computeTrade', () => {
     ['unter Mindestmenge', { account: 1, minVolume: 0.00006 }, 'Mindestmenge'],
     ['Konto 0', { account: 0 }, 'Kontostand'],
   ])('sperrt: %s', (_n, over, word) => expect(trade(over).errors.join()).toContain(word));
+  describe('ohne Hebel (spot)', () => {
+    const spot = (over: Partial<TradeInput> = {}) => trade({ mode: 'spot', ...over });
+    it('enger Stop: Position höchstens halbes Konto, Risiko entsprechend kleiner', () => {
+      const r = spot({ fees: noFees, stop: 49900, target: 50200 }).result!;
+      expect(r.position).toBeLessThanOrEqual(500);
+      expect(r.position).toBeCloseTo(500, 2);
+      expect(r.riskEur).toBeCloseTo(1, 4);
+      expect(r).toMatchObject({ leverage: 1, liquidation: null, capped: true });
+    });
+    it('weiter Stop: volles Risiko von 1 %, nicht begrenzt', () => {
+      const r = spot({ stop: 48000, target: 54000 }).result!;
+      expect(r.riskEur).toBeCloseTo(10, 2);
+      expect(r.capped).toBe(false);
+    });
+    it('rechnet nie mit einem Margin-Zuschlag, auch wenn er fehlt', () => {
+      expect(spot({ fees: { ...fees, open: null } })).toEqual(spot());
+      expect(spot().result!.netCrv).toBeCloseTo((1000 - 200 - 204) / (500 + 200 + 396), 9);
+    });
+    it('Short gibt es nicht', () => expect(spot({ side: 'short', stop: 50500, target: 49000 }).errors.join()).toContain('Short'));
+  });
   it('zeigt ein zu kleines CRV auch, solange die Gebühren noch fehlen', () => {
     const none = { entry: null, stop: null, target: null, open: null };
     const t = trade({ entry: 45988, stop: 45600, target: 46500, fees: none });

@@ -11,9 +11,9 @@ const RULES: [string, string[]][] = [
     'Das Ziel hat mindestens CRV 1:2, und das letzte Hoch oder Tief ist nicht im Weg.',
     'Bei +1R kommt der Stop auf den Einstieg.', 'Den Stop nie weiter wegschieben.']],
   ['Risiko und Hebel', [
-    'Höchstens 1 % Risiko pro Trade.', 'Nur ein Trade gleichzeitig.', 'Isolierte Margin.',
-    'Der kleinste Hebel, bei dem die Margin höchstens das halbe Konto ist. Nie über 5x.',
-    'Die Liquidation ist mindestens 3 × so weit weg wie der Stop.']],
+    'Höchstens 1 % Risiko pro Trade.', 'Nur ein Trade gleichzeitig.', 'Ohne Hebel: Der Trade ist höchstens so groß wie das halbe Konto.', 'Mit Margin: isolierte Margin.',
+    'Mit Margin: der kleinste Hebel, bei dem die Margin höchstens das halbe Konto ist. Nie über 5x.',
+    'Mit Margin: Die Liquidation ist mindestens 3 × so weit weg wie der Stop.']],
   ['News', ['Vor jedem Trade die News prüfen.', 'Nach großen Terminen eine Stunde Pause.']],
   ['Kopf', [
     'Nach 2 Verlusten am Tag ist Schluss.', 'Kein Trade wegen anderer oder aus FOMO.', 'Wenn ich „zu spät“ denke, ist es zu spät.']],
@@ -28,4 +28,4 @@ export const moreHtml = `
   ${soon('Chart-Schule', 5, 'Lektionen und Übungen mit echten Kraken-Kerzen.')}
   <section class="card"><h2>Über die App</h2><p>Die App handelt nie selbst und gibt keine Empfehlungen. Kontostand, Gebühren und Eingaben bleiben auf diesem Gerät. Die Marktdaten kommen direkt von Kraken und CoinMarketCap.</p></section>`;
 export const rulesHtml = `<a class="back" href="#mehr">‹ Zurück</a>${RULES.map(([t, r]) => `<section class="card"><h2>${t}</h2><ul>${r.map((x) => `<li>${x}</li>`).join('')}</ul></section>`).join('')}
-  <section class="card warn"><b>Hinweis zu „Isolierte Margin“</b><p>Bei Kraken-Margin auf BTC/EUR rechnet Krakens Formel für die Zwangsschließung mit dem Eigenkapital deines ganzen Kontos. Prüf in Kraken, ob du dort überhaupt „isoliert“ einstellen kannst.</p></section>`;
+  <section class="card warn"><b>Nur wichtig, falls du später Margin nutzt</b><p>Bei Kraken-Margin auf BTC/EUR rechnet Krakens Formel für die Zwangsschließung mit dem Eigenkapital deines ganzen Kontos. Prüf in Kraken, ob du dort überhaupt „isoliert“ einstellen kannst.</p></section>`;

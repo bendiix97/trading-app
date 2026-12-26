@@ -69,3 +69,9 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
 summary small{display:block;font-weight:400}
 details>.button{margin-top:12px}
 .field .switch{margin:6px 0}
+summary{list-style:none;justify-content:space-between;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'⌄';font-size:24px;line-height:1;color:var(--dim)}
+details[open]>summary::after{content:'⌃'}
+#checklist>summary{color:var(--text)}
+.switch+.switch{margin-top:8px}
