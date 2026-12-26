@@ -192,3 +192,10 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 .conditions i.yes{color:var(--up)}.conditions i.no{color:var(--down)}
 .conditions p{margin:0 0 12px 38px;font-size:15px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.overview .big.up{color:var(--up)}.overview .big.down{color:var(--down)}.overview .big.mixed{color:var(--text)}
+.overview .score .big{font-size:26px}
+.conditions-in{border-top:1px solid var(--line)}
+.conditions-in:first-of-type{margin-top:10px}
+.conditions-in .conditions{padding:0}
+.conditions-in .conditions summary::after{width:8px;height:8px}
+.conditions-in .conditions p+p{margin-top:-6px;color:var(--dim);font-size:14px}

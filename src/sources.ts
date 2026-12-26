@@ -1,5 +1,6 @@
 // Datenquellen: Abruf und strenge Prüfung der Antworten. Unerwartetes gilt als Fehler, nie als Wert.
 import { parseCalendar } from './calendar';
+import type { FuturesData } from './indicators';
 import type { Bar } from './signals';
 
 type Json = any; // eslint-disable-line -- fremde Antworten, werden unten geprüft
@@ -51,6 +52,11 @@ export const parsers = {
       return b;
     });
   },
+  futures: (j: Json): FuturesData & Timed => {
+    if (j?.product_id !== 'PF_XBTUSD' || typeof j.relative_funding_rate !== 'number') throw new Error('Futures: unerwartete Antwort');
+    const t = num(j.time, 1.6e12);
+    return { funding: num(j.relative_funding_rate, -0.01, 0.01) * 100, openInterest: price(j.openInterest), time: t };
+  },
   global: (j: Json): Global => ({
     marketCap: price(j.data.quote.USD.total_market_cap), dominance: pct(j.data.btc_dominance), time: time(j.data.last_updated),
   }),
@@ -95,6 +101,23 @@ export async function fetchJson(url: string): Promise<unknown> {
   } finally { clearTimeout(timer); }
 }
 
+/** Kraken Futures lässt normale Abrufe aus dem Browser nicht zu. Darum kurz verbinden, eine Meldung lesen, trennen. */
+export function fetchFutures(url: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    const done = (f: () => void) => { clearTimeout(timer); ws.onclose = null; ws.close(); f(); };
+    const timer = setTimeout(() => done(() => reject(new Error('Futures: keine Antwort'))), 10_000);
+    ws.onopen = () => ws.send(JSON.stringify({ event: 'subscribe', feed: 'ticker', product_ids: ['PF_XBTUSD'] }));
+    ws.onerror = ws.onclose = () => done(() => reject(new Error('Futures: Verbindung fehlgeschlagen')));
+    ws.onmessage = (e) => {
+      try {
+        const j = JSON.parse(String(e.data));
+        if (j.feed === 'ticker' && j.product_id) done(() => resolve(j));
+      } catch (err) { done(() => reject(err)); }
+    };
+  });
+}
+
 /** Wartet, wenn die Quelle bremst (Status 429), und versucht es bis zu dreimal erneut. */
 export async function fetchPatiently(url: string): Promise<unknown> {
   for (let attempt = 1; ; attempt++) {
@@ -126,6 +149,9 @@ export const SOURCES = {
   // Für die Signale: volle Kerzen, geladen nur bei offenem Tab und nie auf dem Gerät gespeichert
   bars1h: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTEUR&interval=60`, parse: parsers.bars, every: 2 * MIN, maxAge: 15 * MIN },
   bars4h: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTEUR&interval=240`, parse: parsers.bars, every: 2 * MIN, maxAge: 15 * MIN },
+  bars15m: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTEUR&interval=15`, parse: parsers.bars, every: 2 * MIN, maxAge: 15 * MIN },
+  bars1d: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTEUR&interval=1440`, parse: parsers.bars, every: 5 * MIN, maxAge: 60 * MIN },
+  futures: { name: 'Kraken Futures', url: 'wss://futures.kraken.com/ws/v1', parse: parsers.futures, every: 2 * MIN, maxAge: 15 * MIN },
   global: { name: 'CoinMarketCap', url: `${CMC}/v1/global-metrics/quotes/latest`, parse: parsers.global, every: 5 * MIN, maxAge: 60 * MIN },
   fearGreed: { name: 'CoinMarketCap', url: `${CMC}/v3/fear-and-greed/latest`, parse: parsers.fearGreed, every: 5 * MIN, maxAge: 60 * MIN },
   altSeason: { name: 'CoinMarketCap', url: `${CMC}/v1/altcoin-season-index/latest`, parse: parsers.altSeason, every: 5 * MIN, maxAge: 60 * MIN },

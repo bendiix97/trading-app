@@ -1,5 +1,5 @@
 // Hält je Quelle den letzten echten Wert samt Uhrzeit. Merkt ihn sich auf dem Gerät, damit er offline als „veraltet“ sichtbar bleibt.
-import { fetchPatiently, freshness, isDue, SOURCES, unused, type Currency, type DataOf, type Freshness, type SourceId } from './sources';
+import { fetchFutures, fetchPatiently, freshness, isDue, SOURCES, unused, type Currency, type DataOf, type Freshness, type SourceId } from './sources';
 
 interface Entry { data: unknown; time: number; fetched: number; fromSource: boolean }
 interface State { entry: Entry | null; failed: boolean; loading: boolean; lastTry: number }
@@ -23,7 +23,7 @@ export const currency = {
   set(next: Currency) { chosen = next; writeLocal('waehrung', next); emit(); void refresh(); },
 };
 
-const BARS: readonly string[] = ['bars1h', 'bars4h'];
+const BARS: readonly string[] = ['bars1h', 'bars4h', 'bars15m', 'bars1d', 'futures'];
 let signalsOpen = false;
 export const showSignals = (open: boolean) => { signalsOpen = open; if (open) void refresh(); };
 
@@ -44,7 +44,8 @@ async function load(id: SourceId): Promise<void> {
   const s = state[id];
   s.lastTry = Date.now();
   try {
-    const data = SOURCES[id].parse(await fetchPatiently(SOURCES[id].url));
+    const { url, parse } = SOURCES[id];
+    const data = parse(await (url.startsWith('wss:') ? fetchFutures(url) : fetchPatiently(url)));
     const own = (data as { time?: number }).time;
     s.entry = { data, time: own ?? Date.now(), fetched: Date.now(), fromSource: own !== undefined };
     s.failed = false;
