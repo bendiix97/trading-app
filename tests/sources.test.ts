@@ -10,6 +10,10 @@ describe('Parser', () => {
     expect(parsers.tickerUsd({ error: [], result: { XXBTZUSD: { c: ['49310.7'] }, XETHZUSD: { c: ['1577.7'] } } })).toEqual({ btc: 49310.7, eth: 1577.7 });
     expect(() => parsers.tickerUsd(ticker)).toThrow();
   });
+  it('Solana-Kurs, fremdes Paar fällt auf', () => {
+    expect(parsers.tickerSol({ error: [], result: { SOLEUR: { c: ['56.24', '1'] } } })).toEqual({ sol: 56.24 });
+    expect(() => parsers.tickerSol(ticker)).toThrow();
+  });
   it('Kraken-Fehler trotz Status 200', () => expect(() => parsers.ticker({ error: ['EGeneral:Too many requests'] })).toThrow());
   it('Kerzen: Zeit und Eröffnung', () =>
     expect(parsers.candles({ error: [], result: { XXBTZEUR: [[100, '5', '6', '4', '5.5', '5', '1', 1]], last: 100 } })).toEqual([[100, 5]]));
@@ -23,7 +27,8 @@ describe('Parser', () => {
     expect(parsers.altSeason({ data: { altcoin_index: 37, snapshot_time: '2026-12-26T10:36:40Z' } }).value).toBe(37));
   it.each([null, {}, { data: null }, { data: { value: null } }, { data: { value: 130, update_time: '2026-12-26T10:38:10Z' } },
     { data: { value: 12, update_time: 'kaputt' } }, '<html>'])('lehnt Unsinn ab: %j', (j) => {
-    for (const p of Object.values(parsers)) expect(() => p(j)).toThrow();
+    const { bars, futures, ...rest } = parsers;
+    for (const p of [...Object.values(rest), bars('btc'), bars('sol'), futures('btc'), futures('eth')]) expect(() => p(j)).toThrow();
   });
   it('lehnt Kurs 0 und leeren Kurs ab', () => {
     for (const c of ['0', '', 'NaN']) expect(() => parsers.ticker({ error: [], result: { ...ticker.result, XXBTZEUR: { c: [c] } } })).toThrow();

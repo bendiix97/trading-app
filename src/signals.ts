@@ -102,13 +102,13 @@ export function marketPhase(bars: Bar[]): PhaseInfo {
 export type State = 'yes' | 'no' | 'unknown';
 export interface Condition { id: 'structure' | 'ema' | 'pullback' | 'confirm' | 'room' | 'news'; state: State; title: string; value: string }
 export interface Setup { verdict: 'ready' | 'wait' | 'none'; side: Side | null; phase: Phase; met: number; conditions: Condition[]; entry: number; stop: number | null; need: number | null; info: PhaseInfo; ema20h: number; atrH: number }
-type Money = (n: number, digits?: number) => string;
+type Money = (n: number) => string;
 
 const LOOKBACK = 5; // Pullback und Bestätigung müssen in den letzten 5 Stunden liegen
 
 /** h4 und h1 enthalten nur geschlossene Kerzen. news: ist die Kalender-Ampel grün? null = unbekannt. */
 export function checkSetup(h4: Bar[], h1: Bar[], fees: Fees, news: boolean | null, money: Money): Setup {
-  const m = (n: number) => money(n, 0);
+  const m = money;
   const info = marketPhase(h4);
   const { phase, highs, lows, range } = info;
   const last = h1.at(-1)!, prev = h1.at(-2)!;
@@ -183,7 +183,7 @@ export function moves(h1: Bar[], price: number, money: Money): MoveInfo {
   const start = h1.at(-3)!.o, change = price - start; // letzte drei geschlossene Stunden plus die laufende
   const pct = `${(Math.abs(change / start) * 100).toFixed(1).replace('.', ',')} %`;
   return {
-    tooLate: away > 2.5 ? `Der Kurs ist weit von der EMA 20 weg (${money(price, 0)} gegen ${money(e, 0)}). Für einen Einstieg ist es vielleicht zu spät.` : null,
+    tooLate: away > 2.5 ? `Der Kurs ist weit von der EMA 20 weg (${money(price)} gegen ${money(e)}). Für einen Einstieg ist es vielleicht zu spät.` : null,
     strong: Math.abs(change) > 4 * a ? `Starke Bewegung: ${change > 0 ? '+' : '−'}${pct} in rund 3 Stunden. Prüf, ob News oder Hype dahinterstecken.` : null,
   };
 }

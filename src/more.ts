@@ -19,14 +19,14 @@ const RULES: [string, string[]][] = [
     'Nach 2 Verlusten am Tag ist Schluss.', 'Kein Trade wegen anderer oder aus FOMO.', 'Wenn ich „zu spät“ denke, ist es zu spät.']],
   ['Gewinn', ['Am 1. jedes Monats die Hälfte des Gewinns abziehen.']],
 ];
-export const soon = (title: string, phase: number, text: string) =>
-  `<section class="card soon"><h2>${title}</h2><p>${text}</p><span class="badge">Kommt in Phase ${phase}</span></section>`;
+export const soon = (title: string, text: string) =>
+  `<section class="card soon"><h2>${title}</h2><p>${text}</p><span class="badge">Kommt bald</span></section>`;
 
 export const moreHtml = `
   <section class="card"><h2>Darstellung</h2><div class="switch three" id="theme" role="group" aria-label="Darstellung"><button type="button" data-theme-choice="auto">Automatisch</button><button type="button" data-theme-choice="light">Hell</button><button type="button" data-theme-choice="dark">Nacht</button></div><small>Automatisch richtet sich nach deinem iPhone.</small></section>
   <a class="card nav" href="#news"><h2>News & Kalender</h2><p>Große Termine und Ampel fürs Handeln</p><span aria-hidden="true">›</span></a>
   <a class="card nav" href="#regelwerk"><h2>Regelwerk</h2><p>Deine Regeln zum Nachlesen</p><span aria-hidden="true">›</span></a>
-  ${soon('Chart-Schule', 5, 'Lektionen und Übungen mit echten Kraken-Kerzen.')}
+  ${soon('Chart-Schule', 'Lektionen und Übungen mit echten Kraken-Kerzen.')}
   <section class="card"><h2>Über die App</h2><p>Die App handelt nie selbst und gibt keine Empfehlungen. Kontostand, Gebühren und Eingaben bleiben auf diesem Gerät. Die Marktdaten kommen direkt von Kraken und CoinMarketCap, die Termine von amtlichen Seiten.</p></section>`;
 export const rulesHtml = `<a class="back" href="#mehr">‹ Zurück</a>${RULES.map(([t, r]) => `<section class="card"><h2>${t}</h2><ul>${r.map((x) => `<li>${x}</li>`).join('')}</ul></section>`).join('')}
-  <section class="card warn"><b>Nur wichtig, falls du später Margin nutzt</b><p>Bei Kraken-Margin auf BTC/EUR rechnet Krakens Formel für die Zwangsschließung mit dem Eigenkapital deines ganzen Kontos. Prüf in Kraken, ob du dort überhaupt „isoliert“ einstellen kannst.</p></section>`;
+  <section class="card warn"><b>Hinweis zu Margin</b><p>Bei Kraken-Margin auf BTC/EUR rechnet Krakens Formel für die Zwangsschließung mit dem Eigenkapital deines ganzen Kontos. Prüf in Kraken, ob du dort überhaupt „isoliert“ einstellen kannst.</p></section>`;

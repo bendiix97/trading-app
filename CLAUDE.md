@@ -62,4 +62,6 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Änderung am Code ab. Dann im Reiter „Actions“ wieder einschalten. Nach drei Tagen ohne neue Daten zeigt die Ampel „Unbekannt“.
 - Signale: `src/signals.ts` Regeln (EMA, ATR, Hochs/Tiefs, Marktphase, 6 Bedingungen), `src/signalsView.ts` Anzeige. Die letzte Kerze von Kraken läuft noch und wird immer weggelassen. Kerzen werden nur bei offenem Tab geladen und nie gespeichert.
 - Indikatoren: `src/indicators.ts`, höchstens eine Stimme je Punkt. Funding und Open Interest kommen über eine kurze WebSocket-Verbindung (`fetchFutures`), Funding ist dort ein Anteil je Stunde. Die Funding-Grenzen sind das 5- und 95-%-Quantil des letzten Jahres, gelegentlich prüfen.
+- Coins der Signale: `src/coins.ts` (Paar, Futures, Nachkommastellen, Funding-Grenzen, Margin-Zuschlag). Geladen wird nur der gewählte Coin. Rechner und Journal kennen bisher nur Bitcoin.
+- App-Texte: nur, was man beim Benutzen braucht. Keine Begründungen zur Entwicklung.
 - Neue Datenquelle: Adresse auch in der Content-Security-Policy in `index.html` eintragen.

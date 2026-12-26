@@ -5,8 +5,9 @@ import { renderMarket } from './market';
 import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
 import type { Currency } from './sources';
-import { renderSignals } from './signalsView';
-import { currency, onChange, refresh, showSignals } from './store';
+import type { Coin } from './coins';
+import { coinSwitch, renderSignals } from './signalsView';
+import { currency, onChange, refresh, showSignals, signalChoice } from './store';
 
 const TITLES: Record<string, string> = { markt: 'Markt', signale: 'Signale', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender' };
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
@@ -27,6 +28,12 @@ const paintCurrency = () => currencyButtons.forEach((b) => b.setAttribute('aria-
 currencyButtons.forEach((b) => { b.onclick = () => { currency.set(b.dataset.currency as Currency); paintCurrency(); }; });
 paintCurrency();
 
+view('v-signale').innerHTML = coinSwitch;
+const coinButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-coin]')];
+const paintCoin = () => coinButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.coin === signalChoice.value)));
+coinButtons.forEach((b) => { b.onclick = () => { signalChoice.set(b.dataset.coin as Coin); paintCoin(); }; });
+paintCoin();
+
 const button = view('refresh') as HTMLButtonElement;
 /** Neu zeichnen, ohne aufgeklappte Bereiche zuzuklappen. */
 function redraw(root: HTMLElement, html: string): void {
@@ -39,7 +46,7 @@ function paint(): void {
   if (document.visibilityState === 'hidden') return;
   redraw(view('v-markt'), renderMarket());
   redraw(view('v-news'), renderNews());
-  if (!view('v-signale').hidden) redraw(view('v-signale'), renderSignals());
+  if (!view('v-signale').hidden) redraw(view('signals'), renderSignals());
   updateCalculator();
   view('offline').hidden = navigator.onLine;
 }
@@ -54,7 +61,7 @@ function route(): void {
     a.setAttribute('aria-current', 'page');
     view('pill').style.setProperty('--i', String(i));
   });
-  if (id === 'signale') redraw(view('v-signale'), renderSignals());
+  if (id === 'signale') redraw(view('signals'), renderSignals());
   showSignals(id === 'signale');
   if (id === 'journal') showJournal();
   if (id === 'rechner') updateCalculator();

@@ -1,11 +1,12 @@
 // Indikator-Übersicht: Jeder Punkt gibt höchstens eine Stimme ab. Nur geschlossene Kerzen. Kein Zugriff auf Anzeige oder Netz.
+import type { CoinInfo } from './coins';
 import { atr, ema, swings, type Bar } from './signals';
 
 export type Vote = 'up' | 'down' | 'flat' | 'none'; // none: gerade nicht prüfbar, zählt nicht mit
 export interface Indicator { id: string; title: string; vote: Vote; value: string; meaning: string }
-export interface FuturesData { funding: number; openInterest: number } // Funding in Prozent je Stunde, Open Interest in BTC
+export interface FuturesData { funding: number; openInterest: number } // Funding in Prozent je Stunde, Open Interest in Coins
 export interface Input { m15: Bar[] | null; h1: Bar[] | null; h4: Bar[] | null; d1: Bar[] | null; futures: FuturesData | null; fearGreed: number | null }
-type Money = (n: number, digits?: number) => string;
+type Money = (n: number) => string;
 const de = (n: number, d = 1) => n.toFixed(d).replace('.', ',').replace('-', '−');
 
 /** RSI nach Wilder, 14 Kerzen. */
@@ -79,11 +80,7 @@ export function pattern(bars: Bar[]): Pattern {
   return { name: 'Kein klares Muster', vote: 'flat', level: null };
 }
 
-// 5 % der Stunden im letzten Jahr lagen darüber bzw. darunter (Kraken, 26.12.2025 bis 26.12.2026).
-export const FUNDING_HIGH = 0.002, FUNDING_LOW = -0.001;
-
-export function indicators(x: Input, money: Money): Indicator[] {
-  const m = (n: number) => money(n, 0);
+export function indicators(x: Input, m: Money, coin: CoinInfo): Indicator[] {
   const out: Indicator[] = [];
   const add = (id: string, title: string, meaning: string, r: { vote: Vote; value: string } | null) =>
     void out.push({ id, title, meaning, ...(r ?? { vote: 'none', value: 'Gerade keine aktuellen Daten. Zählt nicht mit.' }) });
@@ -106,7 +103,7 @@ export function indicators(x: Input, money: Money): Indicator[] {
     if (bars) {
       const closes = bars.map((b) => b.c), q = rsi(closes), g = macdGap(closes);
       r = { vote: (q > 50 && g > 0 ? 'up' : q < 50 && g < 0 ? 'down' : 'flat') as Vote,
-        value: `RSI: ${de(q)}${q > 70 ? ' (stark gestiegen)' : q < 30 ? ' (stark gefallen)' : ''}. MACD ${g > 0 ? 'über' : 'unter'} der Signallinie (Abstand ${de(g, 0)}).` };
+        value: `RSI: ${de(q)}${q > 70 ? ' (stark gestiegen)' : q < 30 ? ' (stark gefallen)' : ''}. MACD ${g > 0 ? 'über' : 'unter'} der Signallinie (Abstand ${m(g)}).` };
     }
     add(id, `RSI und MACD, ${title}`, 'RSI über 50 und MACD über seiner Signallinie heißt: Die Käufer haben mehr Schwung. Beide müssen sich einig sein.', r);
   }
@@ -116,18 +113,18 @@ export function indicators(x: Input, money: Money): Indicator[] {
     if (b && b.length >= 24 * 21 + 1) {
       const sum = (l: Bar[]) => l.reduce((s, k) => s + k.v, 0);
       const day = sum(b.slice(-24)), avg = sum(b.slice(-24 * 21, -24)) / 20, q = avg > 0 ? day / avg : 0, ch = (b.at(-1)!.c / b.at(-25)!.c - 1) * 100;
-      r = { vote: (q >= 1.2 && ch !== 0 ? (ch > 0 ? 'up' : 'down') : 'flat') as Vote, value: `Letzte 24 Stunden: ${de(day, 0)} BTC, das ist das ${de(q)}-Fache vom Schnitt der 20 Tage davor. Kurs: ${ch > 0 ? '+' : ''}${de(ch)} %.` };
+      r = { vote: (q >= 1.2 && ch !== 0 ? (ch > 0 ? 'up' : 'down') : 'flat') as Vote, value: `Letzte 24 Stunden: ${Math.round(day).toLocaleString('de-DE')} ${coin.symbol}, das ist das ${de(q)}-Fache vom Schnitt der 20 Tage davor. Kurs: ${ch > 0 ? '+' : ''}${de(ch)} %.` };
     }
-    add('vol', 'Volumen', 'Viel Handel gibt einer Bewegung Gewicht. Es zählt ab dem 1,2-Fachen, in Richtung des Kurses. Gemessen nur bei Kraken in BTC/EUR.', r);
+    add('vol', 'Volumen', `Viel Handel gibt einer Bewegung Gewicht. Es zählt ab dem 1,2-Fachen, in Richtung des Kurses. Gemessen nur bei Kraken in ${coin.symbol}/EUR.`, r);
   }
   const p = x.h4 && pattern(x.h4);
   add('pattern', 'Chart-Muster, 4 Std.', 'Es zählen frische Ausbrüche, Fehlausbrüche und bestätigte Doppeltops oder Doppelböden. Ein Dreieck zeigt noch keine Richtung, ein Kanal zählt schon bei der Marktstruktur.',
     p ? { vote: p.vote, value: `${p.name}${p.level ? ` bei ${m(p.level)}` : ''}.` } : null);
   const fu = x.futures;
   add('funding', 'Funding Rate', 'Bei positivem Funding zahlen Long-Trader an Short-Trader. Ist es ungewöhnlich hoch, sind sehr viele long, und es geht oft in die Gegenrichtung. Deshalb zählt es umgekehrt.',
-    fu && { vote: fu.funding > FUNDING_HIGH ? 'down' : fu.funding < FUNDING_LOW ? 'up' : 'flat', value: `${de(fu.funding, 4)} % pro Stunde${fu.funding > FUNDING_HIGH ? ', ungewöhnlich hoch' : fu.funding < FUNDING_LOW ? ', ungewöhnlich niedrig' : ', im üblichen Bereich'}.` });
+    fu && { vote: fu.funding > coin.fundingHigh ? 'down' : fu.funding < coin.fundingLow ? 'up' : 'flat', value: `${de(fu.funding, 4)} % pro Stunde${fu.funding > coin.fundingHigh ? ', ungewöhnlich hoch' : fu.funding < coin.fundingLow ? ', ungewöhnlich niedrig' : ', im üblichen Bereich'}.` });
   const f = x.fearGreed;
-  add('fear', 'Angst & Gier', 'Bei extremer Stimmung dreht der Markt oft. Deshalb zählt es umgekehrt: unter 20 nach oben, über 75 nach unten.',
+  add('fear', 'Angst & Gier', 'Der Wert gilt für den ganzen Kryptomarkt. Bei extremer Stimmung dreht der Markt oft. Deshalb zählt es umgekehrt: unter 20 nach oben, über 75 nach unten.',
     f === null ? null : { vote: f < 20 ? 'up' : f > 75 ? 'down' : 'flat', value: `${de(f, 0)} von 100.` });
   return out;
 }

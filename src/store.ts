@@ -1,5 +1,6 @@
 // Hält je Quelle den letzten echten Wert samt Uhrzeit. Merkt ihn sich auf dem Gerät, damit er offline als „veraltet“ sichtbar bleibt.
-import { fetchFutures, fetchPatiently, freshness, isDue, SOURCES, unused, type Currency, type DataOf, type Freshness, type SourceId } from './sources';
+import { COINS, type Coin } from './coins';
+import { fetchFutures, fetchPatiently, freshness, isDue, signalCoin, SOURCES, unused, type Currency, type DataOf, type Freshness, type SourceId } from './sources';
 
 interface Entry { data: unknown; time: number; fetched: number; fromSource: boolean }
 interface State { entry: Entry | null; failed: boolean; loading: boolean; lastTry: number }
@@ -23,9 +24,14 @@ export const currency = {
   set(next: Currency) { chosen = next; writeLocal('waehrung', next); emit(); void refresh(); },
 };
 
-const BARS: readonly string[] = ['bars1h', 'bars4h', 'bars15m', 'bars1d', 'futures'];
 let signalsOpen = false;
 export const showSignals = (open: boolean) => { signalsOpen = open; if (open) void refresh(); };
+const COIN_KEY = 'signal-coin';
+let coin: Coin = ((c) => (Object.hasOwn(COINS, c) ? (c as Coin) : 'btc'))(String(readLocal<string>(COIN_KEY, 'btc')));
+export const signalChoice = {
+  get value() { return coin; },
+  set(next: Coin) { coin = next; writeLocal(COIN_KEY, next); emit(); void refresh(); },
+};
 
 export const onChange = (f: () => void) => void listeners.add(f);
 const emit = () => listeners.forEach((f) => f());
@@ -54,7 +60,7 @@ async function load(id: SourceId): Promise<void> {
     s.failed = true;
   }
   s.loading = false;
-  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !BARS.includes(i)).map((i) => [i, state[i].entry])));
+  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !signalCoin(i)).map((i) => [i, state[i].entry])));
   emit();
 }
 
@@ -63,7 +69,8 @@ export async function refresh(force = false): Promise<void> {
   const now = Date.now();
   const due = ids.filter((id) => {
     const s = state[id];
-    if (BARS.includes(id) && !signalsOpen) return false;
+    const only = signalCoin(id);
+    if (only && (!signalsOpen || only !== coin)) return false;
     return !unused(chosen).includes(id) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, SOURCES[id].every, force, now);
   });
   if (!due.length) return;

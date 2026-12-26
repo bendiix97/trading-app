@@ -46,10 +46,10 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     <small>Limit: Du legst den Kurs fest und wartest. Das kostet weniger Gebühr, wenn die Order nicht sofort ausgeführt wird.</small></div></section>
   <section class="card">
     <details id="fees"><summary><span>Kraken-Gebühren<small id="fee-line"></small></span></summary>
-      <p>Kraken nimmt bei jedem Kauf und jedem Verkauf einen kleinen Anteil. Die App rechnet pauschal mit den Sätzen, die Kraken für die unterste Stufe nennt (Stand: 26.12.2026). Zahlst du andere, trag sie hier ein.</p>
+      <p>Voreingestellt sind Krakens Sätze für die unterste Stufe (Stand: 26.12.2026). Zahlst du andere, trag sie hier ein.</p>
       <button type="button" class="button ghost" id="kraken-fees">Auf Krakens Angaben zurücksetzen</button>
       ${field('feeMaker', 'Limit-Order (bei Kraken „Maker“)', '%')}${field('feeTaker', 'Sofort-Order (bei Kraken „Taker“)', '%')}${field('feeOpen', 'Zuschlag für Margin', '%', 'Fällt einmal beim Eröffnen an. Ohne Hebel: 0.')}
-      <small>So rechnet die App: Der Stop ist eine Sofort-Order, das Ziel eine Limit-Order.</small></details></section>
+      <small>Der Stop ist eine Sofort-Order, das Ziel eine Limit-Order.</small></details></section>
   <div id="verdict" aria-live="polite"></div><div id="result"></div>
   <section class="card"><h2>4. Ins Journal</h2><div class="switch" role="group" aria-label="Art des Trades"><button type="button" id="uebung">Übung</button><button type="button" id="echt">Echt</button></div>
     <button type="button" class="button main" id="to-journal"></button><p id="journal-note"></p></section>

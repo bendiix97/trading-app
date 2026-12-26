@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { indicators, macdGap, pattern, rsi, structure, summarize, type Indicator, type Input, type Vote } from '../src/indicators';
+import { COINS } from '../src/coins';
+import { indicators as all, macdGap, pattern, rsi, structure, summarize, type Indicator, type Input, type Vote } from '../src/indicators';
 import { HOUR, type Bar } from '../src/signals';
 import { parsers } from '../src/sources';
 
+const indicators = (x: Input, m: (n: number) => string, coin = COINS.btc) => all(x, m, coin);
 const money = (n: number) => String(Math.round(n));
 const bars = (closes: number[], wick = 10): Bar[] => closes.map((c, i) => { const o = closes[i - 1] ?? c; return { t: 1_800_000_000 + i * HOUR, o, h: Math.max(o, c) + wick, l: Math.min(o, c) - wick, c, v: 1 }; });
 function path(start: number, legs: [number, number][]): number[] { const out = [start]; for (const [d, n] of legs) { const f = out.at(-1)!; for (let i = 1; i <= n; i++) out.push(f + (d * i) / n); } return out; }
@@ -65,8 +67,25 @@ describe('Stimmen', () => {
     expect(summarize(l('uddddfffffff'))).toMatchObject({ direction: 'down', count: 4 });
   });
 });
+describe('je Coin', () => {
+  it('eigene Funding-Grenzen', () => {
+    const f = (funding: number, c: keyof typeof COINS) => get(indicators({ ...empty, futures: { funding, openInterest: 1 } }, money, COINS[c]), 'funding').vote;
+    expect([f(0.0025, 'btc'), f(0.0025, 'eth'), f(0.0025, 'sol'), f(0.0033, 'sol'), f(-0.0033, 'sol')]).toEqual(['down', 'down', 'flat', 'down', 'up']);
+  });
+  it('Volumen nennt den richtigen Coin', () => {
+    const h1 = bars(path(50, [[1, 600]]), 0.1).map((b) => ({ ...b, v: 100 }));
+    const i = get(indicators({ ...empty, h1 }, money, COINS.sol), 'vol');
+    expect(i.value).toContain('2.400 SOL');
+    expect(i.meaning).toContain('SOL/EUR');
+  });
+  it('gleiche Bewegung, anderer Preis: gleiche Stimmen', () => {
+    const big = bars(path(40_000, [[3000, 200], [-1200, 40], [2500, 80]])), small = big.map((b) => ({ ...b, o: b.o / 1000, h: b.h / 1000, l: b.l / 1000, c: b.c / 1000 }));
+    const votes = (l: Bar[]) => indicators({ ...empty, m15: l, h1: l, h4: l, d1: l }, money).map((i) => i.vote);
+    expect(votes(small)).toEqual(votes(big));
+  });
+});
 describe('Kraken Futures', () => {
   const j = { product_id: 'PF_XBTUSD', relative_funding_rate: 2.9985375e-6, openInterest: 2337.6, time: 1798291672891 };
-  it('Prozent je Stunde', () => expect(parsers.futures(j).funding).toBeCloseTo(0.00029985, 8));
-  it('Fremdes fällt auf', () => { for (const x of [{ ...j, product_id: 'X' }, { ...j, relative_funding_rate: undefined }, { ...j, openInterest: 0 }]) expect(() => parsers.futures(x)).toThrow(); });
+  it('Prozent je Stunde', () => expect(parsers.futures('btc')(j).funding).toBeCloseTo(0.00029985, 8));
+  it('Fremdes fällt auf', () => { for (const x of [{ ...j, product_id: 'X' }, { ...j, product_id: 'PF_ETHUSD' }, { ...j, relative_funding_rate: undefined }, { ...j, openInterest: 0 }]) expect(() => parsers.futures('btc')(x)).toThrow(); });
 });

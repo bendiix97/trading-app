@@ -47,7 +47,7 @@ export function gauge(value: number): string {
 }
 
 const link = (title: string, url: string) =>
-  `<a class="row" href="${url}" target="_blank" rel="noopener noreferrer"><b>${title}</b><strong>${DASH}</strong></a>`;
+  `<a class="row" href="${url}" target="_blank" rel="noopener noreferrer"><b>${title}</b><strong aria-hidden="true">›</strong></a>`;
 
 const HELP: [string, string][] = [
   ['Angst & Gier', '0 heißt extreme Angst, 100 extreme Gier. Bei beidem schwanken Kurse oft heftig.'],
@@ -70,7 +70,7 @@ export function renderMarket(now = Date.now()): string {
     ${tile('Marktwert', 'global', g, now, big(g.data ? bigUsd(g.data.marketCap) : DASH))}
     ${tile('BTC-Dominanz', 'global', g, now, g.data ? `${big(`${dec(g.data.dominance, 1)} %`)}${bar(g.data.dominance)}` : big(DASH))}
   </div>
-  <section class="card links"><h2>Auf CoinGlass ansehen</h2><small>Dafür gibt es keine kostenlose Datenquelle.</small>
+  <section class="card links"><h2>Auf CoinGlass ansehen</h2>
     ${link('Liquidationen (Long/Short)', 'https://www.coinglass.com/pro/futures/Liquidations')}
     ${link('ETF-Zuflüsse', 'https://www.coinglass.com/currencies/BTC/etf')}
     ${link('Liquidations-Zonen', 'https://www.coinglass.com/LiquidationHeatMap/BTC')}</section>

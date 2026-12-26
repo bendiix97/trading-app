@@ -206,3 +206,5 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 .which div{margin-left:auto;text-align:right}
 .which strong{font-size:20px;font-variant-numeric:tabular-nums}
 .which small{display:block;margin:0}
+#v-signale>.switch{margin:0 0 14px}
+.which .eth{background:#4a63d0;color:#fff}.which .sol{background:#7c3aed;color:#fff}
