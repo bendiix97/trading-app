@@ -21,6 +21,7 @@
 | Extra | Mitteilungen | entfallen, der Nutzer will keine; nicht wieder vorschlagen |
 | 5 | Chart-Schule | fertig, abgenommen; am 26.12.2026 alles zu Strategie 1 und Daytrading entfernt, Regelwerk und Rechner-Start auf Trendfolge umgestellt, abgenommen |
 | Übung | Trendfolge im Tageschart („Strategie 4“), Entscheidungen am Ende von SPEC.md | Schritt 1 (Lage) abgenommen; 2 Rechner und Journal abgenommen; 3 Chart-Schule abgenommen; 4 Mitteilungen entfallen (Entscheidung des Nutzers); am 26.12.2026 auf dem iPhone geprüft und abgenommen |
+| PbD | Volumenprofil-Strategie P, b, D | Daten, Regeln, Tests und Backtest fertig (26.12.2026). Wartet auf Entscheidung, ob die Übung gebaut wird |
 
 ## To-do für später
 - [ ] Jeden Herbst die BLS-Termine in `scripts/termine.mjs` ergänzen.
@@ -164,3 +165,10 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - Archive aus Krakens offiziellem Futures-Archiv (`futures.kraken.com/api/charts/v1`, ohne Schlüssel, kein CORS), Preise in Dollar: `public/training/` (Tageskerzen der 45 weiteren Coins, `scripts/training.mjs`, gelesen von `src/archive.ts`) und `public/kerzen/` (Stundenkerzen, `scripts/kerzen.mjs`). `public/kerzen/` lädt die App nicht mehr, `scripts/tageskerzen.mjs` und Tests brauchen es aber für die Vergangenheit.
 - App-Texte: nur, was man beim Benutzen braucht. Keine Begründungen zur Entwicklung.
 - Neue Datenquelle: Adresse auch in der Content-Security-Policy in `index.html` eintragen.
+
+## PbD-Strategie (Backtest vom 26.12.2026)
+- `src/pbd.ts` Regeln (noch nicht in der App benutzt), `scripts/pbd-daten.mjs` holt die Kerzen nach `daten/pbd/`, `scripts/pbd-backtest.mjs` rechnet, `tests/pbd.test.ts` prüft auch, dass keine zukünftigen Kerzen einfließen.
+- Daten: 1.455 Handelstage, 01.01.2023 bis 25.12.2026, keine Minute fehlt, 15-Minuten-Kerzen gleich wie bei Kraken. Das letzte Jahr wurde mit einem getrennten Python-Programm aus den Minutenkerzen nachgerechnet: alle Trades gleich.
+- Nach 0,05 % Gebühr je Seite, in R, 50 Stufen: Variante 1 (17 bis 23 Uhr) 65 Trades, 31 % Treffer, −0,32 im Schnitt (95 %: −0,76 bis +0,12), Summe −20,9, Rückgang 26,1, ohne Gebühr +5,0. Variante 2 (ganzer Tag) 657 Trades, 24 %, −0,61 (−0,75 bis −0,48), Summe −403,6, ohne Gebühr −77,2, jedes Jahr und jedes Setup im Minus.
+- 30 und 100 Stufen: Variante 1 −48,4 und −28,6, Variante 2 −369,9 und −408,3.
+- Je Setup hat Variante 1 nur 8 bis 13 Trades, das reicht für keine Aussage.
