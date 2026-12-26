@@ -63,6 +63,18 @@ const custom: OverlayTemplate[] = [
       ];
     },
   },
+  { // Hebt die Bestätigungskerze hervor und zeigt die Marke, die ihr Schluss überwunden hat.
+    name: 'confirm', totalStep: 2,
+    createPointFigures: ({ chart, coordinates: [a], bounding, overlay: { extendData } }) => {
+      if (!a) return [];
+      const w = chart.getBarSpace().bar, long = extendData === 'long', color = long ? context.up : context.down;
+      return [
+        { type: 'rect', ignoreEvent: true, attrs: { x: a.x - w / 2 - 1, y: 0, width: w + 2, height: bounding.height }, styles: { style: 'fill', color: `${color}2e` } },
+        { type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x: a.x - 1.5 * w, y: a.y }, { x: bounding.width, y: a.y }] }, styles: { style: 'dashed', color, size: 1.5 } },
+        label(a.x + w / 2, bounding.height - 14, `Bestätigung: Schluss ${long ? 'über' : 'unter'} der Linie`, color, { align: 'right' }),
+      ];
+    },
+  },
   { name: 'box', totalStep: 3, needDefaultPointFigure: true, createPointFigures: ({ coordinates: [a, b], overlay }) => (a && b ? rect(a.x, a.y, b.x, b.y, overlay.styles?.line?.color ?? context.text, '26') : []) },
   {
     name: 'measure', totalStep: 3, needDefaultPointFigure: true,

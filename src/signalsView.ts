@@ -24,7 +24,7 @@ const HOW: [string, string][] = [
   ['Platz', 'Der Stop liegt knapp hinter dem letzten Tief im 1-Stunden-Chart. Das Ziel für 1 : 2 nach Gebühren muss vor dem letzten Hoch im 4-Stunden-Chart liegen.'],
 ];
 
-export const coinSwitch = `<div class="switch three" role="group" aria-label="Coin wählen">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-coin="${id}">${c.name}</button>`).join('')}</div><div id="signals"></div>`;
+export const coinSwitch = `<div class="switch three" role="group" aria-label="Coin wählen">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-coin="${id}">${c.name}</button>`).join('')}</div><div id="bell"></div><div id="signals"></div>`;
 
 const ARROW: Record<Vote, [string, string]> = { up: ['↗', 'nach oben'], down: ['↘', 'nach unten'], flat: ['→', 'neutral'], none: [DASH, 'nicht prüfbar'] };
 
@@ -94,7 +94,7 @@ export function renderSignals(now = Date.now()): string {
     <div class="dots" aria-hidden="true">${s.conditions.map((c) => `<i class="${c.state}"></i>`).join('')}</div>
     <p>${text}${s.side === 'short' && spot ? ' Short geht nur mit Margin, im Rechner steht „Ohne Hebel“.' : ''}</p>
     <small>Kraken ${pair} · 1-Std.-Kerze bis ${clock(end1, now)} · 4-Std.-Kerze bis ${clock(end4, now)}</small></section>
-  <section class="card conditions">${s.conditions.map((c) => `<details data-k="${c.id}"><summary><i class="${c.state}" aria-hidden="true">${ICON[c.state][0]}</i><span>${esc(c.title)}<span class="sr">, ${ICON[c.state][1]}</span></span></summary><p>${esc(c.value)}</p></details>`).join('')}</section>
+  <section class="card conditions">${s.conditions.map((c) => `<details data-k="${c.id}"><summary><i class="${c.state}" aria-hidden="true">${ICON[c.state][0]}</i><span>${esc(c.title)}<span class="sr">, ${ICON[c.state][1]}</span></span></summary><p>${esc(c.value)}</p>${c.id === 'confirm' && s.confirm ? `<button type="button" class="button" data-show='${JSON.stringify({ coin: id, ...s.confirm })}'>Im Chart zeigen</button>` : ''}</details>`).join('')}</section>
   ${s.verdict === 'ready' ? `<a class="button main" href="#rechner" data-check="${id}">Im Rechner prüfen</a>` : ''}
   <p class="fine">Das ist keine Empfehlung. Die Entscheidung liegt bei dir.</p>${later}${how}`;
 }

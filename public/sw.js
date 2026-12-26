@@ -14,3 +14,20 @@ self.addEventListener('fetch', (e) => {
   // no-cache: immer beim Server nachfragen, sonst bleibt nach einem Update bis zu 10 Minuten die alte App stehen
   e.respondWith(fetch(e.request, { cache: 'no-cache' }).catch(async () => (await caches.match(key, { ignoreVary: true })) ?? Response.error()));
 });
+// Mitteilungen vom Dienst (worker/). Das iPhone verlangt, dass jede empfangene Mitteilung auch angezeigt wird.
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* dann allgemeiner Text */ }
+  e.waitUntil(self.registration.showNotification(m.title || 'Trade-Check', { body: m.body || 'Öffne die App für den aktuellen Stand.', tag: m.tag || 'info', icon: './icon-192.png', data: { coin: m.coin } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { coin } = e.notification.data || {};
+  const url = new URL(/^[a-z]+$/.test(coin || '') ? `./#signale-${coin}` : './#signale', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))[0];
+    if (!open) return self.clients.openWindow(url);
+    await open.focus();
+    open.postMessage({ open: url });
+  })());
+});

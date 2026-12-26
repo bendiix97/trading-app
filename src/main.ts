@@ -1,10 +1,12 @@
 import './style.css';
 import { mountCalculator } from './calculator';
 import { mountJournal } from './journalView';
+import { mountBell } from './bell';
+import type { Focus } from './chartView';
 import { renderMarket } from './market';
 import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
-import type { Coin, Currency } from './coins';
+import { COINS, type Coin, type Currency } from './coins';
 import { coinSwitch, renderSignals } from './signalsView';
 import { currency, onChange, refresh, showSignals, signalChoice } from './store';
 
@@ -32,10 +34,13 @@ const coinButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-coin
 const paintCoin = () => coinButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.coin === signalChoice.value)));
 coinButtons.forEach((b) => { b.onclick = () => { signalChoice.set(b.dataset.coin as Coin); paintCoin(); }; });
 paintCoin();
+const refreshBell = mountBell(view('bell'));
 
 view('signals').addEventListener('click', (e) => {
   const link = (e.target as Element).closest<HTMLElement>('[data-check]');
   if (link) setCoin(link.dataset.check as Coin);
+  const show = (e.target as Element).closest<HTMLElement>('[data-show]')?.dataset.show;
+  if (show) { focus = { ...JSON.parse(show), currency: currency.value }; location.hash = 'chart'; }
 });
 
 const button = view('refresh') as HTMLButtonElement;
@@ -55,6 +60,11 @@ function paint(): void {
   view('offline').hidden = navigator.onLine;
 }
 function route(): void {
+  const wanted = /^#signale-(\w+)$/.exec(location.hash)?.[1]; // aus einer Mitteilung
+  if (wanted) {
+    if (Object.hasOwn(COINS, wanted)) { signalChoice.set(wanted as Coin); paintCoin(); }
+    history.replaceState(null, '', '#signale');
+  }
   const id = Object.hasOwn(TITLES, location.hash.slice(1)) ? location.hash.slice(1) : 'markt';
   for (const key of Object.keys(TITLES)) view(`v-${key}`).hidden = key !== id;
   view('title').textContent = TITLES[id]!;
@@ -69,11 +79,13 @@ function route(): void {
   void showChart(id === 'chart');
   if (id === 'signale') redraw(view('signals'), renderSignals());
   showSignals(id === 'signale');
+  if (id === 'signale') refreshBell();
   if (id === 'journal') showJournal();
   if (id === 'rechner') updateCalculator();
   scrollTo(0, 0);
 }
 // Der Chart ist groß und wird erst geladen, wenn man ihn öffnet.
+let focus: Focus | null = null;
 let chart: Promise<typeof import('./chartView')> | null = null;
 async function showChart(open: boolean): Promise<void> {
   const root = view('v-chart');
@@ -81,6 +93,7 @@ async function showChart(open: boolean): Promise<void> {
   if (!chart) root.innerHTML = '<p>Chart wird geladen …</p>';
   try {
     const m = await (chart ??= import('./chartView').then((c) => { c.mountChart(root, (idea) => { take(idea); location.hash = 'rechner'; }); return c; }));
+    if (focus && !root.hidden) { m.setFocus(focus); focus = null; }
     m.setOpen(!root.hidden && document.visibilityState === 'visible');
   } catch (e) {
     console.warn('Chart', e);
@@ -103,7 +116,7 @@ async function checkVersion(): Promise<void> {
   } catch { /* offline: beim nächsten Mal */ }
 }
 view('update').onclick = () => location.reload();
-const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); void checkVersion(); } };
+const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); void checkVersion(); refreshBell(); } };
 
 button.onclick = async () => { button.classList.add('busy'); await refresh(true); button.classList.remove('busy'); };
 onChange(paint);
@@ -117,6 +130,7 @@ route();
 wake();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (e) => { const url = (e.data as { open?: string } | null)?.open; if (url) location.hash = new URL(url).hash; });
   void navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
     const files = [...document.querySelectorAll<HTMLElement>('script[src],link[href]')].map((e) => (e as HTMLScriptElement).src || (e as HTMLLinkElement).href);
     reg.active?.postMessage([new URL('./', location.href).href, ...files]);

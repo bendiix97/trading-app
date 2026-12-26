@@ -5,7 +5,7 @@ import { savedSettings, type Idea } from './calculator';
 import { openFeed, type FeedState } from './chartFeed';
 import { context, plus, ratio, register, roundTick, type Extra } from './chartOverlays';
 import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, MAX_BELOW, position, readSettings, sidesOk, TOOLS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool } from './chartTools';
-import { COINS, type Coin } from './coins';
+import { COINS, type Coin, type Currency } from './coins';
 import { age, clock, DASH, dec, esc, moneyIn } from './format';
 import { currency, onChange, readLocal, writeLocal } from './store';
 
@@ -26,6 +26,10 @@ type Spot = { x: number; y: number }; // Bildpunkte im Kerzenfeld
 const SIGNS = { list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18' };
 const round = (id: string, name: string, d: string, more = '') => `<button type="button" class="round" id="${id}" aria-label="${name}" ${more}>${svg(d)}</button>`;
 
+export interface Focus { coin: Coin; currency: Currency; t: number; level: number; side: Side }
+let focusOn: ((f: Focus) => void) | null = null;
+/** Vor setOpen aufrufen: Der Chart öffnet dann mit dieser Kerze im 1-Stunden-Chart. */
+export const setFocus = (f: Focus) => focusOn?.(f);
 let shown: ((open: boolean) => void) | null = null;
 export const setOpen = (open: boolean) => shown?.(open);
 
@@ -64,6 +68,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
 
   let open = false, stop: (() => void) | null = null, key = '', state: FeedState = { live: false, failed: false, time: null };
   let drawing: { tool: Tool; points: Spot[] } | null = null, selected: Overlay<Extra> | null = null;
+  let focus: Focus | null = null; // Kerze, die der Signale-Tab zeigen will
   const keep = () => writeLocal(SETTINGS, settings);
   const press = (q: string, on: (b: HTMLElement) => boolean) => root.querySelectorAll<HTMLElement>(q).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
   const spotKey = () => `${settings.coin}-${currency.value}`;
@@ -309,8 +314,14 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   }
 
   // ---- Laden ----
+  function showFocus(): void {
+    chart.removeOverlay({ id: 'confirm' });
+    if (focus) chart.createOverlay({ name: 'confirm', id: 'confirm', lock: true, points: [{ timestamp: focus.t * 1000, value: focus.level }], extendData: focus.side });
+  }
   function load(): void {
     stop?.();
+    if (focus && (settings.coin !== focus.coin || settings.frame !== '1h' || currency.value !== focus.currency)) focus = null;
+    showFocus();
     const coin = COINS[settings.coin];
     key = spotKey();
     bars = [];
@@ -330,7 +341,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
     paintInfo();
     stop = openFeed({
       coin: settings.coin, currency: currency.value, minutes: FRAMES[settings.frame], last: () => bars.at(-1)?.timestamp,
-      onAll: (list) => { bars = list; chart.resetData(); chart.scrollToRealTime(); },
+      onAll: (list) => { bars = list; chart.resetData(); chart.scrollToRealTime(); showFocus(); },
       onNew: (list) => { for (const c of list) { if (c.timestamp === bars.at(-1)?.timestamp) bars[bars.length - 1] = c; else bars.push(c); push?.(c); } paintInfo(); },
       onState: (s) => { state = s; paintInfo(); },
     });
@@ -428,12 +439,13 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   paintTheme();
   applyIndicators();
 
+  focusOn = (f) => { focus = f; Object.assign(settings, { coin: f.coin, frame: '1h' }); keep(); key = ''; };
   shown = (next) => {
     if (next === open) return;
     open = next;
     if (open) { if (key === spotKey() && bars.length) listen(); else load(); return; }
     stop?.();
     stop = null;
-    if (root.hidden) { sheet.close(); select(null); cancel(); document.body.classList.remove('full'); press('#chart-full', () => false); }
+    if (root.hidden) { focus = null; showFocus(); sheet.close(); select(null); cancel(); document.body.classList.remove('full'); press('#chart-full', () => false); }
   };
 }
