@@ -23,6 +23,7 @@ export const startOf = (t: Trade) => t.watch?.until ?? t.createdAt;
 
 export function follow(t: Trade, steps: Step[]): Followed {
   const old = t.watch ?? { filled: null, until: t.createdAt };
+  const goal = t.target!; // ohne Ziel (Trendfolge) prüft trendJournal.ts
   const unclear: Followed = { watch: old, hit: null, unclear: true };
   const from = startOf(t), long = t.side === 'long';
   if (!steps.length || steps[0]!.t * 1000 > from) return unclear; // der Anfang fehlt
@@ -38,7 +39,7 @@ export function follow(t: Trade, steps: Step[]): Followed {
       filled = Math.max(start, t.createdAt);
     }
     const stop = long ? b.l <= t.stop : b.h >= t.stop;
-    const target = long ? b.h >= t.target : b.l <= t.target;
+    const target = long ? b.h >= goal : b.l <= goal;
     if (!stop && !target) continue;
     if (early) return unclear;
     if (start <= filled) { // Einstieg in derselben Kerze: zählt nur, was sicher danach kam

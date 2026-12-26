@@ -1,8 +1,11 @@
 import { parseNumber } from './calc';
-import { age, DASH, dec, esc, moneyIn } from './format';
+import { age, clock as when, DASH, dec, esc, moneyIn, usd } from './format';
 import { berlinDay, coinOf, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
 import { pairOf } from './coins';
+import { get } from './store';
+import { DAY, isLate, type How } from './trend';
+import { trendStanding } from './trendJournal';
 import { lookAt, watchTrades } from './watch';
 
 const sign = (n: number) => (n > 0.004 ? '+' : n < -0.004 ? '−' : '');
@@ -18,7 +21,7 @@ let kind: Kind = 'uebung';
 let draft: Draft | null = null;
 let message = '';
 
-const draftPrice = (t: Trade, d: Draft) => (d.how === 'stop' ? t.stop : d.how === 'target' ? t.target : parseNumber(d.price));
+const draftPrice = (t: Trade, d: Draft) => (d.how === 'stop' ? t.stop : d.how === 'target' ? t.target! : parseNumber(d.price));
 const orderOf = (d: Draft): Exit['order'] => (d.how === 'target' ? 'limit' : 'market');
 function draftProblem(t: Trade, d: Draft): string {
   const p = draftPrice(t, d);
@@ -37,8 +40,18 @@ function foundText(t: Trade): string {
   const when = auto.minutes >= 1440 ? '' : `, ${clock.format(at)} bis ${clock.format(at + auto.minutes * 60_000)} Uhr`;
   return `Automatisch geprüft: ${pairName(t)}${when}.${auto.both ? ' Stop und Ziel lagen in derselben Kerze. Gezählt wird der Stop.' : ''}`;
 }
+const HOW: Record<How, string> = { stop: 'Stop berührt', trail: '10-Tage-Ausstieg' };
+const hoursText = (n: number) => (n ? ` Für ${n} ${n === 1 ? 'Stunde' : 'Stunden'} fehlt das Funding bei Kraken, sie sind nicht eingerechnet.` : '');
+/** Stand einer offenen Trendfolge-Übung zum letzten Tagesschluss. */
+function trendHtml(t: Trade): string {
+  const s = trendStanding(t), v = get('trend'), now = Date.now(), m = (n: number) => usd(n, coinOf(t).perpDigits);
+  if (!s) return `<p>${v.loading ? 'Wird mit Tageskerzen geprüft …' : 'Die Tageskerzen sind gerade nicht erreichbar. Die App holt die Prüfung nach.'}</p>`;
+  const old = v.status === 'stale' || isLate(s.last, now), source = `<small>Kraken Perps, Tageskerze bis ${when((s.last + DAY) * 1000, now)}, abgerufen ${when(v.time!, now)}${old ? ' <span class="badge">veraltet</span>' : ''}</small>`;
+  return `<p>${s.first ? 'Noch kein Tagesschluss seit dem Einstieg.' : `Läuft. Beim Tagesschluss ${m(s.close)} wären es <b class="${cls(s.r)}">${inR(s.r)}</b> nach Gebühren und Funding.${hoursText(s.missing)}`}</p><p>Ausstieg: Tagesschluss ${t.side === 'long' ? 'unter' : 'über'} ${m(s.exit)} oder Stop.</p>${source}`;
+}
 /** Stand eines offenen Übungs-Trades. */
 function liveHtml(t: Trade): string {
+  if (t.trend) return trendHtml(t);
   const look = lookAt(t.id), now = Date.now(), money = moneyOf(t), digits = coinOf(t).digits;
   const source = look.time === null ? '' : `<small>${pairName(t)}, geprüft ${age(look.time, now)}</small>`;
   if (look.state === 'loading') return '<p>Wird mit Kraken-Kursen geprüft …</p>';
@@ -49,7 +62,7 @@ function liveHtml(t: Trade): string {
   return `<p>Läuft. Beim Kurs ${money(look.price!, digits)} wären es <b class="${cls(r)}">${inR(r)}</b> nach Gebühren.</p>${source}`;
 }
 
-export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; watch: () => void } {
+export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; watch: () => void; changed: () => void } {
   const pressed = (on: boolean) => `aria-pressed="${on}"`;
   const stat = (name: string, value: string, help: string, c = '') => `<div class="row"><div><b>${name}</b><small>${help}</small></div><strong class="${c}">${value}</strong></div>`;
 
@@ -68,13 +81,22 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
       <button type="button" class="button ghost" data-act="cancel">Abbrechen</button></div>`;
   }
 
+  function trendCard(t: Trade): string {
+    const res = resultOf(t), coin = coinOf(t), m = (n: number) => usd(n, coin.perpDigits), x = t.exit;
+    return `<section class="card" data-trade="${t.id}"><h2>${coin.name} · ${day(t.date)} · ${t.side === 'long' ? 'Long ↗' : 'Short ↘'} · Trendfolge<span class="spacer"></span>${res ? `<strong class="${cls(res.r)}">${inR(res.r)}</strong>` : '<span class="badge">offen</span>'}</h2>
+      <div class="levels"><div><small>Einstieg</small>${m(t.entry)}</div><div><small>Stop</small>${m(t.stop)}</div><div><small>Ausstieg</small>${x ? m(x.price) : DASH}</div></div>
+      ${x ? `<p>${HOW[x.trend!.how]} am ${day(x.date)}. ${inR(res!.r)} (${sign(res!.eur)}${usd(Math.abs(res!.eur))}) nach Gebühren und Funding.${hoursText(x.trend!.missing)}</p><small>Automatisch geprüft: Kraken Perps, Tageskerzen.${x.trend!.how === 'stop' ? ' Das Funding zählt für den ganzen Stop-Tag.' : ''}</small>` : `<div data-live>${trendHtml(t)}</div>`}
+      <div class="actions"><button type="button" data-act="delete">Löschen</button></div></section>`;
+  }
+
   function tradeCard(t: Trade): string {
+    if (t.trend) return trendCard(t);
     const res = resultOf(t), coin = coinOf(t), money = moneyOf(t);
     const editing = draft?.id === t.id;
     const tags = [t.side === 'long' ? 'Long ↗' : 'Short ↘', t.mode === 'margin' ? `${t.leverage}x` : t.mode === 'futures' ? `K-Perp ${t.leverage}x` : 'ohne Hebel'];
     return `<section class="card" data-trade="${t.id}"><h2>${coin.name} · ${day(t.date)} · ${tags.join(' · ')}<span class="spacer"></span>${
       res ? `<strong class="${cls(res.r)}">${inR(res.r)}</strong>` : '<span class="badge">offen</span>'}</h2>
-      <div class="levels"><div><small>Einstieg</small>${money(t.entry, coin.digits)}</div><div><small>Stop</small>${money(t.stop, coin.digits)}</div><div><small>Ziel</small>${money(t.target, coin.digits)}</div></div>
+      <div class="levels"><div><small>Einstieg</small>${money(t.entry, coin.digits)}</div><div><small>Stop</small>${money(t.stop, coin.digits)}</div><div><small>Ziel</small>${money(t.target!, coin.digits)}</div></div>
       ${res ? `<p>${inR(res.r)} (${sign(res.eur)}${money(Math.abs(res.eur))}), Ausstieg ${money(t.exit!.price)} am ${day(t.exit!.date)}</p>
         ${t.exit!.auto ? `<small>${foundText(t)}</small>` : ''}
         ${t.exit!.rulesKept === null && !t.ruleBreak ? (editing ? '' : '<div class="field"><span>Alle Regeln eingehalten?</span><div class="switch"><button type="button" data-answer="1">Ja</button><button type="button" data-answer="0">Nein</button></div></div>')
@@ -117,7 +139,8 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
     if (showKind) { kind = showKind; draft = null; message = ''; }
     const now = Date.now();
     const mine = journal.trades.filter((t) => t.kind === kind);
-    const all = stats(mine), kept = stats(mine.filter(keptRules)), goal = monthGoal(mine, journal.goal, berlinDay(now));
+    const own = mine.filter((t) => !t.trend), four = stats(mine.filter((t) => t.trend)); // Trendfolge zählt getrennt
+    const all = stats(own), kept = stats(own.filter(keptRules)), goal = monthGoal(own, journal.goal, berlinDay(now));
     const newest = (a: Trade, b: Trade) => (b.exit?.date ?? b.date).localeCompare(a.exit?.date ?? a.date) || b.createdAt - a.createdAt;
     const asks = (t: Trade) => !t.exit || (t.exit.rulesKept === null && !t.ruleBreak); // offen oder Regelfrage fehlt: steht oben
     const open = mine.filter(asks).sort(newest), done = mine.filter((t) => !asks(t)).sort(newest);
@@ -131,6 +154,12 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
         <progress max="100" value="${width}"></progress>
         <p>${goal.reached ? '✓ Ziel erreicht, ohne Regelbruch.' : goal.breaks ? `${goal.breaks === 1 ? '1 Regelbruch' : `${goal.breaks} Regelbrüche`} in diesem Monat. Das Ziel gilt nur ohne Regelbruch.` : 'Bisher kein Regelbruch in diesem Monat.'}</p>
         <label class="field"><span>Mein Ziel im Monat</span><div class="input"><input id="goal" inputmode="decimal" autocomplete="off" value="${dec(journal.goal, 1, 0)}"><i>R</i></div></label></section>
+      ${kind === 'uebung' ? `<section class="card"><h2>Trendfolge (Übung)</h2>
+        ${stat('Abgeschlossene Trades', String(four.count), `${four.wins} Gewinner`)}
+        ${stat('Trefferquote', four.count ? `${dec(four.hitRate! * 100, 0)} %` : DASH, 'So viele waren im Plus')}
+        ${stat('Gesamt', four.count ? inR(four.sum) : DASH, 'Nach Gebühren und Funding', cls(four.sum))}
+        ${stat('Pro Trade', four.count ? inR(four.expectancy!) : DASH, 'Im Schnitt', cls(four.expectancy ?? 0))}
+        <p class="fine">Zählt nicht zum Monatsziel und nicht zur Statistik unten. Übung. Backtest kein Beweis.</p></section>` : ''}
       <section class="card"><h2>Statistik (${kind === 'uebung' ? 'Übung' : 'Echt'})</h2>${all.count ? `
         ${stat('Abgeschlossene Trades', String(all.count), `${all.wins} Gewinner`)}
         ${stat('Trefferquote', `${dec(all.hitRate! * 100, 0)} %`, 'So viele deiner Trades waren im Plus')}
@@ -236,5 +265,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
       render();
     }
   });
-  return { show: render, watch };
+  /** Die App hat eine Trendfolge-Übung beendet oder ergänzt. */
+  const changed = () => { waiting = true; watch(); };
+  return { show: render, watch, changed };
 }

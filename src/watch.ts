@@ -37,7 +37,7 @@ async function check(id: string, skip: () => string | null): Promise<boolean> {
     const next: Trade = { ...t, watch };
     if (hit) {
       next.exit = {
-        price: hit.how === 'stop' ? t.stop : t.target, order: hit.how === 'stop' ? 'market' : 'limit', date: berlinDay(hit.at), at: hit.at,
+        price: hit.how === 'stop' ? t.stop : t.target!, order: hit.how === 'stop' ? 'market' : 'limit', date: berlinDay(hit.at), at: hit.at,
         rulesKept: t.ruleBreak ? false : null, feeling: '', auto: { minutes: hit.minutes, both: hit.both },
       };
     }
@@ -55,7 +55,7 @@ async function check(id: string, skip: () => string | null): Promise<boolean> {
 export async function watchTrades(skip: () => string | null, done: (changed: boolean) => void): Promise<void> {
   if (busy) return;
   const now = Date.now();
-  const due = journal.trades.filter((t) => t.kind === 'uebung' && !t.exit && t.id !== skip()
+  const due = journal.trades.filter((t) => t.kind === 'uebung' && !t.trend && !t.exit && t.id !== skip()
     && now - (tried.get(t.id) ?? 0) >= (lookAt(t.id).state === 'failed' ? RETRY : EVERY)).map((t) => t.id);
   if (!due.length) return;
   busy = true;

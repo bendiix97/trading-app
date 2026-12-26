@@ -6,30 +6,36 @@ import { badge, meta } from './market';
 import { lightCard } from './news';
 import { closedBars, HOUR } from './signals';
 import { currency, get, quote } from './store';
-import { DAY, facts, isLate, type Facts } from './trend';
+import { trendLock } from './journal';
+import { journal } from './journalStore';
+import { DAY, isLate, isTrendCoin, standing } from './trend';
 
 const pct = (n: number) => `${dec(Math.abs(n), 1)} %`;
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${pct(n)}`;
 const row = (title: string, small: string, value: string, warn = false) => `<div class="row"><span><b>${title}</b><small>${small}</small></span><strong class="${warn ? 'warnt' : ''}">${value}</strong></div>`;
 
 const dayFmt = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', dateStyle: 'medium' });
+const closeDay = (t: number) => berlin.format((t + DAY) * 1000); // Tag des Schlusses in deutscher Zeit
+const berlin = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium' });
 const yes = (b: boolean) => (b ? 'ja' : 'nein');
 /** Abstand einer Marke vom Schlusskurs */
 const away = (mark: number, close: number) => `${pct((mark / close - 1) * 100)} ${mark >= close ? 'höher' : 'tiefer'}`;
-let known: { from: unknown; of: Record<Coin, Facts> } | null = null; // nur neu rechnen, wenn neue Kerzen da sind
 function trend(id: Coin, now: number): string {
   const v = get('trend', now), wrap = (small: string, body: string) => `<details class="trend" data-k="trend-${id}"><summary><span>Trendfolge (Übung)<small>${small}</small></span></summary>${body}</details>`;
   if (!v.data) return wrap(v.loading ? 'Wird geladen …' : `${DASH} Gerade keine Tageskerzen`, `<p>${DASH} ${v.loading ? 'Die Tageskerzen werden geladen.' : 'Die Tageskerzen sind gerade nicht erreichbar.'}</p>`);
-  if (known?.from !== v.data) known = { from: v.data, of: Object.fromEntries(Object.entries(v.data.coins).map(([c, bars]) => [c, facts(bars).at(-1)!])) as Record<Coin, Facts> };
-  const f = known.of[id], coin = COINS[id], m = (n: number) => usd(n, coin.perpDigits), old = v.status === 'stale' || isLate(f.t, now);
-  return wrap(`Long ${f.long.met}/2 · Short ${f.short.met}/2${old ? ' <span class="badge">veraltet</span>' : ''}`, `
+  const { facts: f, position: p, exit, fresh } = standing(v.data, id, now), coin = COINS[id], m = (n: number) => usd(n, coin.perpDigits), old = v.status === 'stale' || isLate(f.t, now);
+  const state = p ? `Strategie: ${p.side === 'long' ? 'Long' : 'Short'} offen seit ${closeDay(p.t)}` : 'Strategie: keine Position offen';
+  const locked = fresh && isTrendCoin(id) ? trendLock([...journal.trades], id, fresh.t) : null;
+  return wrap(`Long ${f.long.met}/2 · Short ${f.short.met}/2${old ? ' <span class="badge">veraltet</span>' : ''}<br>${state}`, `
     <p class="fine">Tageskerze vom ${dayFmt.format(f.t * 1000)}, Schluss ${clock((f.t + DAY) * 1000, now)}</p>
+    ${p ? `<h3>${state}</h3>${row('Einstieg', `Tagesschluss ${clock((p.t + DAY) * 1000, now)}`, m(p.entry))}${row('Stop', 'Bleibt fest, gilt bei Berührung', m(p.stop))}${row('Ausstieg', `Tagesschluss ${p.side === 'long' ? 'unter dem 10-Tage-Tief' : 'über dem 10-Tage-Hoch'}, Stand für den nächsten Tagesschluss`, m(exit!))}` : `<h3>${state}</h3>`}
+    ${fresh && isTrendCoin(id) ? (locked ? `<p class="fine">${locked}</p>` : `<button type="button" class="button ghost" data-take="${id}">Als Übung in den Rechner</button>`) : ''}
     ${row('Schlusskurs', 'Letzte abgeschlossene Tageskerze', m(f.close))}
     <h3>Long: Bedingungen ${f.long.met}/2</h3>
     ${row('Schluss über 20-Tage-Hoch', m(f.high20), yes(f.long.breakout))}${row('Schluss über EMA200', m(f.ema200), yes(f.long.side))}
     <h3>Short: Bedingungen ${f.short.met}/2</h3>
     ${row('Schluss unter 20-Tage-Tief', m(f.low20), yes(f.short.breakout))}${row('Schluss unter EMA200', m(f.ema200), yes(f.short.side))}
-    <h3>Ausstieg</h3>
+    <h3>Ausstieg nach dem letzten Tagesschluss</h3>
     ${row('Long: Schluss unter 10-Tage-Tief', m(f.low10), yes(f.exitLong))}${row('Short: Schluss über 10-Tage-Hoch', m(f.high10), yes(f.exitShort))}
     <h3>Abstände vom Schlusskurs</h3>
     ${row('20-Tage-Hoch', m(f.high20), away(f.high20, f.close))}${row('20-Tage-Tief', m(f.low20), away(f.low20, f.close))}${row('ATR(20)', 'Übliche Tagesspanne', `${m(f.atr)}`)}
@@ -63,5 +69,5 @@ export function renderLage(now = Date.now()): string {
       <p><b>Veränderung:</b> Verglichen werden Tagesschlüsse.</p>
       <p><b>Hoch und Tief:</b> An diesen Marken dreht der Kurs manchmal oder läuft darüber hinaus. Long: Prüf, ob das Hoch zwischen Einstieg und Ziel liegt. Short: Prüf das beim Tief.</p>
       <p><b>200-Tage-Schnitt:</b> Verglichen wird der letzte Tagesschluss. Es zeigt, wo der Coin langfristig steht, und sagt nicht voraus, wohin er geht.</p>
-      <p><b>Trendfolge (Übung):</b> Zählt, welche Regeln nach dem letzten Tagesschluss erfüllt sind, für Long und Short gleich. Alle Werte in $ von Krakens Perps, sie weichen etwas vom Kurs oben ab. Hochs und Tiefs stammen aus den Tagen vor dieser Kerze. Der Tag endet um 0 Uhr UTC, das ist 1 Uhr nachts, im Sommer 2 Uhr. Neue Werte kommen etwas später.</p></details>`;
+      <p><b>Trendfolge (Übung):</b> Zählt, welche Regeln nach dem letzten Tagesschluss erfüllt sind, für Long und Short gleich. Alle Werte in $ von Krakens Perps, sie weichen etwas vom Kurs oben ab. „Strategie“ zeigt, ob sie nach ihren Regeln gerade im Trade wäre, ohne echtes Geld. Hochs und Tiefs stammen aus den Tagen vor dieser Kerze. Der Tag endet um 0 Uhr UTC, das ist 1 Uhr nachts, im Sommer 2 Uhr. Neue Werte kommen etwas später.</p></details>`;
 }

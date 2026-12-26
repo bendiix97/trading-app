@@ -7,15 +7,16 @@ import { moreHtml, rulesHtml } from './more';
 import type { Currency } from './coins';
 import { showSchool } from './schoolView';
 import { renderLage } from './lageView';
-import { currency, onChange, refresh, showCalculator, showLage } from './store';
+import { currency, needTrend, onChange, refresh, showCalculator, showLage } from './store';
+import { settleTrend, trendOpen } from './trendJournal';
 
 const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', lage: 'Lage', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender', schule: 'Chart-Schule' };
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
 const view = (id: string) => document.getElementById(id)!;
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
-const { show: showJournal, watch: watchJournal } = mountJournal(view('v-journal'));
-const { update: updateCalculator, take } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
+const { show: showJournal, watch: watchJournal, changed: journalChanged } = mountJournal(view('v-journal'));
+const { update: updateCalculator, take, trend: openTrend } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
 declare global { interface Window { theme: { readonly choice: string; set(next: string): void } } } // public/theme.js
 const themeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]')];
@@ -99,9 +100,14 @@ async function checkVersion(): Promise<void> {
 }
 view('update').onclick = () => location.reload();
 const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); void checkVersion(); watchJournal(); } };
+view('v-lage').addEventListener('click', (e) => {
+  const c = (e.target as Element).closest<HTMLElement>('[data-take]')?.dataset.take;
+  if (c === 'btc' || c === 'eth') { openTrend(c); location.hash = 'rechner'; }
+});
+needTrend(trendOpen);
 
 button.onclick = async () => { button.classList.add('busy'); await refresh(true); button.classList.remove('busy'); };
-onChange(paint);
+onChange(() => { if (settleTrend()) journalChanged(); else if (!view('v-journal').hidden) watchJournal(); paint(); });
 addEventListener('hashchange', route);
 addEventListener('online', wake);
 addEventListener('offline', paint);

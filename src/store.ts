@@ -27,6 +27,10 @@ export const currency = {
 let lageOpen = false;
 export const showLage = (open: boolean) => { lageOpen = open; if (open) void refresh(); };
 
+/** Tageskerzen der Perps werden auch im Rechner (Modus Trendfolge) und für offene Übungen gebraucht. */
+const trendUsers: (() => boolean)[] = [];
+export const needTrend = (f: () => boolean) => void trendUsers.push(f);
+
 let solInCalculator = false;
 let perpCoin: Coin | null = null, calculatorOpen = false;
 export const calculatorCoin = (c: Coin, perp: boolean) => { solInCalculator = c === 'sol'; perpCoin = perp ? c : null; if (solInCalculator || perp) void refresh(); };
@@ -82,7 +86,7 @@ export async function refresh(force = false): Promise<void> {
   const due = ids.filter((id) => {
     const s = state[id];
     if (id.startsWith('tickerSol') && !solInCalculator && !lageOpen) return false;
-    if (onDemand(id) && !perpNeeds(id) && !(lageOpen && isCandles(id))) return false;
+    if (onDemand(id) && !perpNeeds(id) && !(lageOpen && isCandles(id)) && !(id === 'trend' && trendUsers.some((f) => f()))) return false;
     return (!unused(chosen, id) || perpNeeds(id)) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, perpNeeds(id) ? PERP_EVERY : SOURCES[id].every, force, now);
   });
   if (!due.length) return;

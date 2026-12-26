@@ -1,4 +1,4 @@
-// Schreibt die Tageskerzen der Kraken Perps nach public/data/trend.json. Im Browser sind sie nicht abrufbar (kein CORS).
+// Schreibt die Tageskerzen der Kraken Perps und das Funding je Tag (nur Bitcoin und Ethereum, letztes Jahr) nach public/data/trend.json. Im Browser sind sie nicht abrufbar (kein CORS).
 // Vergangenheit: aus dem festen Archiv public/kerzen (dieselben Kerzen wie im Backtest). Neue Tage: Krakens eigene Tageskerzen.
 // Läuft in GitHub Actions vor jedem Bau. Fällt Kraken aus, bleibt der letzte veröffentlichte Stand samt altem Datum.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -57,6 +57,19 @@ export function pack(days, digits) {
   return { t: days[0].t, start, digits, d: days.flatMap((x) => { const o = w(x.o), c = w(x.c), r = [o - before, c - o, w(x.h) - Math.max(o, c), Math.min(o, c) - w(x.l)]; before = c; return r; }) };
 }
 
+/** Funding je UTC-Tag: Summe in Dollar je Coin (positiv: Long zahlt) und Zahl der Stunden, die Kraken dafür liefert. */
+export function fundingDays(j) {
+  const days = new Map();
+  for (const r of j.rates) {
+    const at = Date.parse(r.timestamp) / 1000, t = Math.floor(at / DAY) * DAY;
+    if (!Number.isFinite(at) || !Number.isFinite(r.fundingRate)) throw new Error('Funding unlesbar');
+    const d = days.get(t) ?? days.set(t, new Map()).get(t);
+    d.set(at, r.fundingRate);
+  }
+  if (!days.size) throw new Error('Funding fehlt');
+  return [...days].sort((a, b) => a[0] - b[0]).map(([t, d]) => [t, Number([...d.values()].reduce((a, b) => a + b, 0).toFixed(6)), d.size]);
+}
+
 const file = (name) => readFile(new URL(`../public/kerzen/${name}`, import.meta.url), 'utf8').then(JSON.parse);
 export async function archive(coin) {
   const n = (await file('index.json'))[coin];
@@ -70,7 +83,15 @@ async function load(url) {
 }
 export async function collect(nowMs, get = load) {
   const now = nowMs / 1000, entries = Object.entries(COINS), past = await Promise.all(entries.map(([c]) => archive(c)));
-  const out = (checked, days) => ({ checked, coins: Object.fromEntries(entries.map(([c, [, digits]], i) => [c, pack(days[i], digits)])) });
+  const previous = async () => { try { const old = await get(LIVE); return old?.checked && old.coins?.btc && old.funding ? old : null; } catch { return null; } };
+  const funding = {};
+  for (const c of ['btc', 'eth']) {
+    try { funding[c] = fundingDays(await get(`https://futures.kraken.com/derivatives/api/v3/historical-funding-rates?symbol=${COINS[c][0]}`)); } catch (e) {
+      console.warn(`Funding ${c}: ${e.message}. Nehme den letzten veröffentlichten Stand.`);
+      funding[c] = (await previous())?.funding[c] ?? [];
+    }
+  }
+  const out = (checked, days) => ({ checked, funding, coins: Object.fromEntries(entries.map(([c, [, digits]], i) => [c, pack(days[i], digits)])) });
   try {
     return out(nowMs, await Promise.all(entries.map(async ([, [symbol]], i) => {
       const candles = [];
@@ -83,11 +104,7 @@ export async function collect(nowMs, get = load) {
     })));
   } catch (e) {
     console.warn(`Tageskerzen: ${e.message}. Nehme den letzten veröffentlichten Stand.`);
-    try {
-      const old = await get(LIVE);
-      if (!old?.checked || !old.coins?.btc) throw new Error('unbrauchbar');
-      return old;
-    } catch { return out((Math.min(...past.map((d) => d.at(-1).t)) + DAY) * 1000, past); } // nur das Archiv, mit dessen Datum
+    return (await previous()) ?? out((Math.min(...past.map((d) => d.at(-1).t)) + DAY) * 1000, past); // sonst nur das Archiv, mit dessen Datum
   }
 }
 

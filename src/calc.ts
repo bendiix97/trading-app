@@ -9,6 +9,7 @@ export interface TradeInput {
   tick?: number; // Nachkommastellen für Kurse bei Kraken, sonst 1
   lot?: number; // Nachkommastellen der Menge, sonst 8
   leverage?: number | null; // selbst gewählt, sonst automatisch
+  noTarget?: boolean; // Trendfolge: kein Ziel, keine 1:2-Sperre
 }
 export interface TradeResult {
   volume: number; position: number; riskEur: number; feesAtStop: number; profitAtTarget: number;
@@ -78,7 +79,7 @@ export function computeTrade(i: TradeInput): TradeCheck {
   const warnings: string[] = [];
   const need = (v: number | null, name: string) => { if (v === null || !(v > 0)) errors.push(`${name} fehlt oder ist ungültig.`); };
   need(i.account, 'Kontostand'); need(i.riskPct, 'Risiko');
-  need(i.entry, 'Einstieg'); need(i.stop, 'Stop'); need(i.target, 'Ziel');
+  need(i.entry, 'Einstieg'); need(i.stop, 'Stop'); if (!i.noTarget) need(i.target, 'Ziel');
   if (i.riskPct !== null && i.riskPct > 1) errors.push('Risiko über 1 % ist nach deinem Regelwerk nicht erlaubt.');
   const spot = i.mode === 'spot', perp = i.mode === 'futures';
   const chosen = spot ? null : i.leverage ?? null;
@@ -90,18 +91,18 @@ export function computeTrade(i: TradeInput): TradeCheck {
   }
   const incomplete = errors.length > 0;
   const long = i.side === 'long';
-  const { entry, stop, target } = i;
+  const { entry, stop } = i, target = i.noTarget ? entry : i.target; // ohne Ziel: Werte zum Ziel im Ergebnis sind bedeutungslos und werden nicht gezeigt
   // Kurse schon prüfen, auch wenn Konto oder Gebühren noch fehlen.
   let crv = 0;
   if (entry && stop && target) {
     const wrongStop = long ? stop >= entry : stop <= entry;
-    const wrongTarget = long ? target <= entry : target >= entry;
+    const wrongTarget = i.noTarget ? false : long ? target <= entry : target >= entry;
     if (wrongStop) errors.push(`Der Stop muss bei ${long ? 'Long unter' : 'Short über'} dem Einstieg liegen.`);
     if (wrongTarget) errors.push(`Das Ziel muss bei ${long ? 'Long über' : 'Short unter'} dem Einstieg liegen.`);
     if (wrongStop || wrongTarget) return { errors, warnings, result: null };
     crv = Math.abs(target - entry) / Math.abs(entry - stop);
     // Ohne vollständige Angaben lässt sich nur das CRV laut Chart prüfen.
-    if (incomplete && crv < MIN_CRV - EPS) errors.push(`Das CRV ist schon ohne Gebühren nur ${ratio(crv)}. Nötig ist mindestens 1 : 2 nach Gebühren.`);
+    if (incomplete && !i.noTarget && crv < MIN_CRV - EPS) errors.push(`Das CRV ist schon ohne Gebühren nur ${ratio(crv)}. Nötig ist mindestens 1 : 2 nach Gebühren.`);
   }
   if (incomplete) return { errors, warnings, result: null };
 
@@ -133,11 +134,13 @@ export function computeTrade(i: TradeInput): TradeCheck {
   const liq = perp ? perpLiquidation(i.side, E, leverage) : leverage === 1 ? null : liquidationPrice({ side: i.side, account: K, entry: E, volume, leverage });
   const liquidation = liq !== null && liq > 0 ? liq : null;
   if (liquidation !== null && Math.abs(liquidation - E) < 3 * stopDist) {
-    errors.push('Die Liquidation wäre weniger als 3 × so weit weg wie der Stop.');
+    if (!i.noTarget) errors.push('Die Liquidation wäre weniger als 3 × so weit weg wie der Stop.');
+    else if (Math.abs(liquidation - E) <= stopDist) errors.push('Die Liquidation käme noch vor dem Stop. Nimm einen kleineren Hebel.');
+    else warnings.push('Die Liquidation ist weniger als 3 × so weit weg wie der Stop. Nimm einen kleineren Hebel.');
   }
 
   const netCrv = winPer / lossPer;
-  if (winPer <= 0) errors.push('Die Gebühren fressen den ganzen Gewinn. Selbst am Ziel machst du keinen Gewinn.');
+  if (i.noTarget) { /* kein Ziel, keine Prüfung */ } else if (winPer <= 0) errors.push('Die Gebühren fressen den ganzen Gewinn. Selbst am Ziel machst du keinen Gewinn.');
   else if (netCrv < MIN_CRV - 1e-6) errors.push(`Nach Gebühren ist das CRV nur ${ratio(netCrv)}. Es muss mindestens 1 : 2 sein.`);
 
   return {
