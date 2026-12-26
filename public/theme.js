@@ -6,7 +6,11 @@
   const apply = () => {
     const light = choice === 'light' || (choice === 'auto' && media.matches);
     document.documentElement.dataset.theme = light ? 'light' : 'dark';
-    document.querySelector('meta[name=theme-color]').content = light ? '#e4edf1' : '#06141b';
+    // Neu einsetzen statt nur ändern: So übernimmt Safari die Farbe der Statusleiste zuverlässiger.
+    const old = document.querySelector('meta[name=theme-color]');
+    const meta = old.cloneNode();
+    meta.content = light ? '#e4edf1' : '#06141b';
+    old.replaceWith(meta);
   };
   window.theme = {
     get choice() { return choice; },

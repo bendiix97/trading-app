@@ -23,7 +23,10 @@ paintTheme();
 const button = view('refresh') as HTMLButtonElement;
 function paint(): void {
   if (document.visibilityState === 'hidden') return;
-  view('v-markt').innerHTML = renderMarket();
+  const market = view('v-markt');
+  const helpOpen = market.querySelector('details')?.open ?? false; // Neuzeichnen soll die Erklärung nicht zuklappen
+  market.innerHTML = renderMarket();
+  market.querySelector('details')!.open = helpOpen;
   updateCalculator();
   view('offline').hidden = navigator.onLine;
 }
