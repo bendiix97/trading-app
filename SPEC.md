@@ -160,12 +160,12 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - „Linien von gestern“ (Tab „Chart“, nur Bitcoin und 15 Minuten, über die Auswahl):
   - POC orange, VAH und VAL lila, jeweils mit Preis. Dieselbe Rechnung wie im Backtest: 50 Stufen, 70 %, Tag ab 0 Uhr UTC. Dazu die Form (P, b, D oder unklar) mit kurzer Begründung.
   - Kerzen und Linien kommen beide von Kraken Futures (PF_XBTUSD), in Dollar. Startansicht: gestern und heute. Zoomen und Schieben ändern die Linien nie.
-  - GitHub holt die Daten alle 30 Minuten (Minute 7 und 37), kostenlos. Fällt ein Lauf nach Mitternacht aus, holt der nächste ihn nach. Die laufende Kerze kommt live.
+  - GitHub holt die Daten einmal je Stunde (Minute 7), kostenlos. Fällt ein Lauf nach Mitternacht aus, holt der nächste ihn nach. Die laufende Kerze kommt live.
   - Linien nur, wenn sie wirklich von gestern sind und keine Minute fehlt. Sonst „keine aktuellen Daten“, auch bei offener App nach dem Tageswechsel.
   - Lücken in den Kerzen werden markiert und nie mit geschätzten Werten gefüllt.
   - Kein Hinweis auf Testergebnisse in der App. Die früheren Sätze zu Backtest und Zufallspreisen sind auf Wunsch entfernt (27.12.2026). Die Ergebnisse stehen nur in den Projektnotizen.
   - Keine Signale, keine Handelsempfehlung, keine weiteren PbD-Funktionen.
-  - GitHub schaltet Zeitpläne öffentlicher Projekte nach 60 Tagen ohne Aktivität ab. Läuft 6 Stunden nichts, sagt die App das auf „Markt“ und bei den Linien und zeigt den Weg zum Einschalten.
+  - Läuft 6 Stunden nichts, sagt die App das auf „Markt“ und bei den Linien und nennt mögliche Gründe.
 - PbD, eine Zusatzregel nur im Backtest (27.12.2026), nicht in der App: Retest nach gescheitertem b (Long). Signal wie Setup D, aber ohne Einstieg. Danach ist am selben UTC-Tag die erste Kerze der Einstieg, deren Tief den VAH berührt oder unterschreitet und die darüber schließt. Schließt vorher eine Kerze unter dem VAH, verfällt die Idee. Stop 0,05 % unter dem Tief der Einstiegskerze, Ziel Vortageshoch, Weg zum Ziel mindestens 1,5 × Weg zum Stop. Retest nach gescheitertem P (Short) gespiegelt am VAL.
   - Festlegungen: Nur der erste Retest zählt. Liegt er in Variante 1 vor 17 Uhr oder scheitert er an der 1,5-Regel, ist die Idee verbraucht. Ein neuer Ausbruch am selben Tag ist eine neue Idee. Die Regel ist allein gerechnet, ohne die Setups A bis F.
 - Tab „Chart“: Unter dem Kurs an der rechten Seite läuft die Zeit bis zum Schluss der laufenden Kerze, in allen Zeiteinheiten. Fehlt die laufende Kerze, steht dort nichts.
@@ -199,3 +199,4 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Bestanden nur, wenn alles zutrifft: mindestens 100 Trades, nach Kosten in 2023–2024 und 2025–2026 im Plus, Bereich ganz über null, auch ohne die drei besten Trades im Plus, bei Test A klar besser als Zufall. Zu wenige Trades heißt nicht bestanden.
   - Nur zur Information: Zahl der Wochenformen, Trades ohne Filter je Wochenform und Richtung, Test A mit Einstieg ab 17 Uhr und Schluss um 23 Uhr deutscher Zeit.
   - Ergebnis: A und B nicht bestanden. Zahlen in CLAUDE.md.
+- Öffentlich soll nur noch die fertige App sein (27.12.2026): Quelltext, Notizen und Tests kommen in eine private Ablage, die Adresse der App bleibt gleich. Geprüft wird das bei jedem Veröffentlichen automatisch.
