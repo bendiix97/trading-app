@@ -7,6 +7,7 @@ INDEX = ('GRXEUR', 'FRXEUR', 'UKXGBP', 'JPXJPY', 'HKXHKD', 'AUXAUD'); TREND = IN
 MARKETS = dict(GRXEUR=('DAX', 'Europe/Berlin', 540, 510, 0.9, 0.0001), FRXEUR=('CAC 40', 'Europe/Paris', 540, 510, 0.9, 0.0001), UKXGBP=('FTSE 100', 'Europe/London', 480, 510, 0.9, 0.00012), JPXJPY=('Nikkei', 'Asia/Tokyo', 540, 360, 0.5, 0.0002),
     HKXHKD=('Hang Seng', 'Asia/Hong_Kong', 570, 390, 0.5, 0.00015), AUXAUD=('Australien', 'Australia/Sydney', 600, 360, 0.5, 0.00015), XAUUSD=('Gold', 'America/New_York', 500, 310, 0.9, 0.0001), XAGUSD=('Silber', 'America/New_York', 505, 300, 0.9, 0.0002),
     WTIUSD=('Öl', 'America/New_York', 540, 330, 0.9, 0.0002), USDJPY=('USD/JPY', 'Europe/London', 480, 540, 0.9, 0.0001), EURJPY=('EUR/JPY', 'Europe/London', 480, 540, 0.9, 0.0001))
+FX = {m: (n, 'Europe/London', 480, 540, 0.9, c) for m, n, c in (('EURUSD', 'EUR/USD', 0.0001), ('GBPUSD', 'GBP/USD', 0.0001), ('AUDUSD', 'AUD/USD', 0.00012), ('USDCAD', 'USD/CAD', 0.00012), ('USDCHF', 'USD/CHF', 0.00012), ('EURGBP', 'EUR/GBP', 0.00012), ('NZDUSD', 'NZD/USD', 0.00015), ('GBPJPY', 'GBP/JPY', 0.00015))}  # nur Runde 2
 COSTS = {m: v[5] for m, v in MARKETS.items()}; NIGHT = 0.0001; DAY = dt.timedelta(1)
 
 def read(folder, first=0, last=9999): return np.vstack([np.load(p) for p in sorted(glob.glob(f'{folder}/*.npy')) if first <= int(os.path.basename(p)[:4]) <= last])
@@ -64,9 +65,9 @@ def fill(x, crosses, a, b):
 def market(m, raw, patch=None):
     """patch: (Dreiecke, von, bis) für lückenhafte Monate, Uhr der Dreiecke schon geprüft"""
     moved = odd = 0
-    if m in ('USDJPY', 'EURJPY'): raw, moved, odd = clock(raw)
+    if m in ('USDJPY', 'EURJPY', *FX): raw, moved, odd = clock(raw)
     if patch: raw, _ = fill(raw, *patch)
-    name, tz, start, M, full, _ = MARKETS[m]; g = grid(raw, tz, start, M, full); return dict(m=m, M=M, raw=raw, short=g['short'], moved=moved, odd=odd, when=g['when'], x=g['x'], **prepare(g['x']))
+    name, tz, start, M, full, _ = {**MARKETS, **FX}[m]; g = grid(raw, tz, start, M, full); return dict(m=m, M=M, raw=raw, short=g['short'], moved=moved, odd=odd, when=g['when'], x=g['x'], **prepare(g['x']))
 def at(D, tz, day, minute, tol=10):
     """Eröffnung der ersten Kerze ab dieser Ortszeit, höchstens tol Minuten später"""
     t = dt.datetime(day.year, day.month, day.day, minute // 60, minute % 60, tzinfo=ZoneInfo(tz)).timestamp(); i = np.searchsorted(D['raw'][:, 0], t); return float(D['raw'][i, 1]) if i < len(D['raw']) and D['raw'][i, 0] < t + tol * 60 else None

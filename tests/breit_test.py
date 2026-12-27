@@ -120,4 +120,58 @@ class Endpruefung(unittest.TestCase):
             E.LOCK = d + '/sperre.json'; open(d + '/leer.json', 'w').write('{"weiter": []}'); open(d + '/gut.json', 'w').write('{"weiter": [2]}'); self.assertRaises(SystemExit, E.main, [d, d, d + '/leer.json']); self.assertFalse(os.path.exists(E.LOCK))
             self.assertRaises(Exception, E.main, [d + '/fehlt', d, d + '/gut.json']); self.assertTrue(os.path.exists(E.LOCK))  # Die Sperre steht schon vor der Rechnung, auch nach einem Abbruch
             self.assertRaises(SystemExit, E.main, [d, d, d + '/gut.json'])
+import breit_runde2 as R2
+def slow(D, d, i, side, leave, stop):
+    """Langsame Gegenrechnung einer Position, Minute für Minute"""
+    x, w = D['x'], D['when']; e = x[d, i, 0]; s = e - side * D['atr'][d] / 2 if stop else None; hit = lambda b: s is not None and (b[2] <= s if side > 0 else b[1] >= s); fill = lambda b: min(b[0], s) if side > 0 else max(b[0], s)
+    if leave != 'C' and (d + 1 >= len(x) or w[d + 1] - w[d] != dt.timedelta(1)): return None
+    for j in range(i, D['M']):
+        if hit(x[d, j]): return fill(x[d, j]), 0
+    if leave == 'C': return x[d, -1, 3], 0
+    end = 5 if leave == 'N' else i
+    for j in range(end):
+        if hit(x[d + 1, j]): return fill(x[d + 1, j]), 1
+    return x[d + 1, end, 0], 1
+class Runde2(unittest.TestCase):
+    @classmethod
+    def setUpClass(c): c.D = market(walk(330, seed=11, gap=0.004)); c.V = {k: v for k, *v in R2.signals(c.D)}
+    def test_zahl_der_varianten(self):
+        v = R2.variants(self.D); self.assertEqual(len(v), 544); fam = [q[0][0] for q in v]; self.assertEqual({f: fam.count(f) for f in 'ABCDEF'}, dict(A=288, B=60, C=36, D=16, E=72, F=72)); self.assertEqual(len({q[0] for q in v}), 544)
+    def test_ausstieg_gleich_wie_langsame_rechnung(self):
+        d, i, side = self.V['A 1/2 Eröffnung 0.25']; n = 0
+        for leave in 'CND':
+            for stop in (False, True):
+                p, nights, ok = R2.outcome(self.D, d, i, side, leave, stop)
+                for q in range(0, len(d), 3):
+                    r = slow(self.D, d[q], i[q], side[q], leave, stop); self.assertEqual(bool(ok[q]), r is not None)
+                    if r: self.assertAlmostEqual(p[q], r[0], 10); self.assertEqual(nights[q], r[1]); n += 1
+        self.assertGreater(n, 200)
+    def test_bewegung_des_tages(self):
+        D = self.D; d, i, side = self.V['A 1/4 Vortag 0.5']; self.assertEqual(set(i), {125}); want = [(t, int(np.sign(D['x'][t, 124, 3] - D['prev'][t]))) for t in range(21, len(D['x'])) if abs(D['x'][t, 124, 3] - D['prev'][t]) > 0.5 * D['atr'][t]]; self.assertEqual(list(zip(d.tolist(), side.tolist())), want)
+    def test_ausbruch(self):
+        D = self.D; x = D['x']; d, i, side = self.V['B 5T']; want = []
+        for t in range(21, len(x)):
+            hi, lo = x[t - 5:t, :, 1].max(), x[t - 5:t, :, 2].min()
+            for m in range(30, 481, 30):
+                c = x[t, m - 1, 3]
+                if c > hi or c < lo: want.append((t, m, 1 if c > hi else -1)); break
+        self.assertGreater(len(want), 50); self.assertEqual(list(zip(d.tolist(), i.tolist(), side.tolist())), want)
+    def test_ruhe_schluss_luecke_unruhe(self):
+        D = self.D; x = D['x']; H, L = x[:, :, 1].max(1), x[:, :, 2].min(1); g = H - L; b = set(self.V['B 1T'][0].tolist()); self.assertEqual(set(self.V['C innen'][0].tolist()), {t for t in b if H[t - 1] < H[t - 2] and L[t - 1] > L[t - 2]}); self.assertEqual(set(self.V['C eng7'][0].tolist()), {t for t in b if g[t - 1] == g[t - 7:t].min()})
+        d, i, side = self.V['D Lage 0.1']; self.assertEqual(set(i), {505}); t = d[0]; hi, lo = x[t, :505, 1].max(), x[t, :505, 2].min(); u = (x[t, 504, 3] - lo) / (hi - lo); self.assertTrue(u > 0.9 and side[0] == 1 or u < 0.1 and side[0] == -1)
+        d, i, side = self.V['E 0.25 5min']; self.assertEqual(d.tolist(), [t for t in range(21, len(x)) if abs(x[t, 0, 0] - D['prev'][t]) > 0.25 * D['atr'][t]]); self.assertEqual(set(i), {5})
+        a, hot, cold = (set(self.V[k][0].tolist()) for k in ('A 1/2 Eröffnung 0.5', 'F 1/2 0.5 unruhig', 'F 1/2 0.5 ruhig')); self.assertFalse(hot & cold); self.assertTrue(hot | cold <= a); self.assertTrue(min(hot | cold) >= 121)
+    def test_zukunft_aendert_kein_signal(self):
+        E = dict(self.D); y = self.D['x'].copy(); t = 300; y[t, 255:] *= 1.03; y[t + 1:] *= 1.03; E = {**E, 'x': y, **K.prepare(y)}; new = {k: v for k, *v in R2.signals(E)}
+        for k, (d, i, side) in self.V.items():
+            f = lambda v: [q for q in zip(*(a.tolist() for a in v)) if q[0] < t or q[0] == t and q[1] <= 255]; self.assertEqual(f((d, i, side)), f(new[k]), k)
+    def test_auf_zufallskursen_kein_gewinn_vor_kosten(self):
+        t = []
+        for s in range(5):
+            D = market(walk(400, seed=50 + s, gap=0.004)); t.append([(q[1]['gross'].sum(), (q[1]['gross'] ** 2).sum()) for q in R2.play(D, 'GRXEUR')])
+        t = np.array(t).sum(0); t = t[t[:, 1] > 0]; self.assertGreater(len(t), 500); z = t[:, 0] / np.sqrt(t[:, 1]); self.assertLess(np.abs(z).max(), 5); self.assertLess(abs(z.mean()), 0.3); self.assertLess(z.std(), 1.6)
+    def test_modell_lernt_nur_aus_der_vergangenheit_und_findet_echtes(self):
+        r = np.random.default_rng(1); n = 9000; F = r.normal(0, 1, (n, 5)); year = np.repeat(np.arange(2011, 2020), 1000); y = 0.5 * F[:, 0] + r.normal(0, 1, n)
+        for kind in ('ridge', 'baum'):
+            p = R2.learn(F, y, year, kind); self.assertTrue(np.isnan(p[year < 2013]).all()); self.assertGreater(np.corrcoef(p[year >= 2013], y[year >= 2013])[0, 1], 0.3); z = y.copy(); z[year >= 2016] = r.normal(5, 1, (year >= 2016).sum()); q = R2.learn(F, z, year, kind); np.testing.assert_allclose(p[(year >= 2013) & (year <= 2016)], q[(year >= 2013) & (year <= 2016)])
 if __name__ == '__main__': unittest.main()
