@@ -81,4 +81,16 @@ class Regeln(unittest.TestCase):
         self.assertLess(abs(K.versus(mk(400, 0.2), mk(400, 0.2), dt.date(2015, 1, 5), dt.date(2017, 1, 1))), 3); self.assertGreater(K.versus(mk(400, 0.5), mk(400, 0), dt.date(2015, 1, 5), dt.date(2017, 1, 1)), 4)
     def test_finanzierung_je_nacht(self):
         q = dict(m='A', day=dt.date(2015, 1, 5), side=1, entry=100.0, price=100.0, atr=1.0); f = lambda n: K.facts([{**q, 'nights': n}], dt.date(2015, 1, 5), dt.date(2015, 1, 19), {'A': 0.0001}, 1)['r'][0]; self.assertAlmostEqual(f(0), -0.02, 12); self.assertAlmostEqual(f(1), -0.03, 12)
+class Endpruefung(unittest.TestCase):
+    def test_urteil(self):
+        E = script('breit-ende'); good = dict(mean=0.05, years={y: 1.0 for y in range(2020, 2027)}, markets=dict(a=1, b=1), rest=3, double=0.01, hold=2.0); f = lambda **k: E.verdict({**good, **k}, 0.01)
+        self.assertEqual(f(), 'bestanden'); self.assertEqual(f(years={**{y: 1.0 for y in range(2020, 2025)}, 2025: -1, 2026: -1}), 'bestanden'); self.assertEqual(E.verdict(good, -0.001), 'Kandidat')
+        for bad in (dict(rest=-1), dict(double=-0.01), dict(hold=1.0), dict(markets=dict(a=1, b=-1)), dict(years={**{y: 1.0 for y in range(2020, 2024)}, 2024: -1, 2025: -1, 2026: -1})): self.assertEqual(f(**bad), 'Kandidat', bad)
+        self.assertEqual(f(mean=-0.01), 'durchgefallen')
+    def test_bereich_zieht_ganze_wochen(self):
+        E = script('breit-ende'); r = np.random.default_rng(1); w = np.repeat(np.arange(300), 2); x = np.repeat(r.normal(0.1, 1, 300), 2); f = dict(w=w, r=x, s=np.bincount(w, x)); lo, hi = E.area(f, 0.025); self.assertAlmostEqual((hi - lo) / 2, 1.96 / np.sqrt(300), delta=0.02); self.assertAlmostEqual((hi + lo) / 2, x.mean(), delta=0.01)
+    def test_nur_einmal(self):
+        E = script('breit-ende')
+        with tempfile.TemporaryDirectory() as d:
+            open(d + '/a.json', 'w').write('{"weiter": [2]}'); open(d + '/e.json', 'w').write('{}'); self.assertRaises(SystemExit, E.main, [d, d + '/a.json', d + '/e.json']); open(d + '/b.json', 'w').write('{"weiter": []}'); self.assertRaises(SystemExit, E.main, [d, d + '/b.json', d + '/f.json'])
 if __name__ == '__main__': unittest.main()
