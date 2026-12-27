@@ -211,3 +211,5 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Phase 1 bestanden, wenn nach Kosten alles stimmt: mindestens 100 Trades über alle Coins, 2023 und 2024 jeweils im Plus, mindestens 2 von 3 Coins im Plus, ohne die drei besten Trades im Plus.
   - Phase 2: „Bestanden“, wenn im Plus und der 99 %-Bereich des Schnitts über null liegt (10.000 Ziehungen ganzer Kalenderwochen, auch solcher ohne Trade, alle Coins gemeinsam, Grenzen bei 0,5 % und 99,5 %). „Kandidat“, wenn im Plus, aber der Bereich die Null enthält. Sonst „durchgefallen“.
   - Bekannte Schwäche: Beide Zeiträume waren schon Teil früherer Rückblicke, sind also nicht völlig unbekannt.
+  - „Mehr als“ heißt: Genau an der Grenze zählt nicht. Zwei Trades von Idee 1 lagen genau dort und waren in je einem der beiden Programme durch Rundung falsch, vor dem Öffnen von Phase 2 behoben, ohne Einfluss auf das Urteil.
+  - Ergebnis: Ideen 1 bis 4 fallen in Phase 1 durch, Phase 2 blieb für sie zu. Idee 5 besteht Phase 1 und ist in Phase 2 „Kandidat“, nicht bestanden. Phase 2 ist für Idee 5 verbraucht. Zahlen in CLAUDE.md. Keine weiteren Ideen daraus.

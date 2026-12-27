@@ -180,3 +180,19 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - Je Setup hat Variante 1 nur 8 bis 13 Trades, das reicht für keine Aussage.
 - Zusatzregel Retest (27.12.2026, `scripts/pbd-retest.mjs`, `tests/pbdRetest.test.ts`, nicht in der App), Summe in R, 50 Stufen, mit einem getrennten Python-Programm gleich nachgerechnet. Variante 1: 2023–2024 5 Trades, ohne Gebühr +0,37, mit −2,03; 2025–2026 6 Trades, −0,60 und −3,08, zu wenige für eine Aussage. Variante 2: 2023–2024 23 Trades, −6,11 und −19,77; 2025–2026 39 Trades, −21,86 und −43,13.
 - Letzter PbD-Test (27.12.2026, `scripts/pbd-letzter.mjs`, `tests/pbdLetzter.test.ts`, Regeln vorher in SPEC.md festgelegt, Commit 8afb663): **beide nicht bestanden.** Nach Gebühren und Funding: A mit beiden Filtern 216 Trades, 22,7 % Treffer, −0,62 im Schnitt (97,5 %: −0,86 bis −0,39), Summe −134,6, besser als nur 46 % der Zufallsauswahlen. Die Zufallsläufe hatten im Mittel 290 Trades; mit genau 216 Trades 47 %. B 54 Trades, 25,9 %, −0,24 (−0,72 bis +0,27), Summe −13,2 (2023–2024 −18,0, 2025–2026 +4,8, ohne die drei besten −24,6), zu wenige Trades. Getrenntes Python-Programm: alle Trades gleich. Die Daten sind mehrfach benutzt, keine weiteren PbD-Tests.
+
+## Suche nach einer Daytrading-Strategie, fünf Ideen (27.12.2026)
+Regeln in SPEC.md, vorher festgelegt (Commit 4b6559a), je Idee eine Version, nichts in der App. `scripts/daytrading.mjs`, `tests/daytrading.test.ts`, getrennte Gegenprobe `scripts/daytrading-gegenprobe.py` (holt die Kerzen selbst): alle Trades gleich. BTC, ETH, SOL, je 2.229.120 Minuten ab 01.10.2022, keine fehlt. Kosten 0,07 % je Seite, Funding bis 17.12.2025 fest 0,03 % am Tag zulasten beider Richtungen, danach echt. In R:
+
+| Idee, Phase 1 (2023–2024) | Trades | Treffer vor/nach | Schnitt vor/nach | Summe vor/nach | Rückgang vor/nach | Stop | 2023 / 2024 | BTC / ETH / SOL | ohne 3 beste |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 Tagesbewegung | 651 | 49,2/44,2 % | +0,07/+0,00 | +45,0/+2,3 | 9,1/18,5 | 2,51 % | +6,9 / −4,6 | −7,8 / +1,2 / +8,9 | −10,3 |
+| 2 US-Eröffnung | 987 | 44,5/38,4 % | +0,05/−0,03 | +52,1/−29,6 | 36,1/71,4 | 2,11 % | +34,5 / −64,1 | −3,6 / −1,9 / −24,1 | −50,6 |
+| 3 Tagesrichtung | 539 | 47,9/42,7 % | +0,01/−0,06 | +5,1/−30,6 | 14,5/37,5 | 2,48 % | −6,7 / −23,9 | +1,7 / −19,6 / −12,7 | −40,5 |
+| 4 Übertreibung | 120 | 47,5/43,3 % | −0,07/−0,14 | −7,9/−16,5 | 13,4/20,4 | 2,26 % | −9,6 / −6,9 | −5,3 / −6,6 / −4,6 | −21,1 |
+| 5 Trend 4 Std. | 272 | 37,9/37,1 % | +0,56/+0,47 | +151,3/+127,6 | 18,3/22,8 | 3,89 % | +94,3 / +33,4 | +65,8 / +23,0 / +38,8 | +61,3 |
+
+- **Ideen 1 bis 4 (Daytrading) durchgefallen**, Phase 2 blieb zu und darf für sie auch nicht mehr geöffnet werden.
+- **Idee 5 (kein Daytrading): „Kandidat“, nicht bestanden.** Phase 2 (2025 bis 26.12.2026): 301 Trades, Treffer 30,9/29,9 %, Schnitt +0,25/+0,19 (99 %: −0,29 bis +0,88), Summe +76,5/+57,6, Rückgang 28,1/30,2, Stop 3,71 %. 2025 +1,3, 2026 +56,3. BTC +12,6, ETH +34,4, SOL +10,6. Ohne die drei besten nur +5,7: Diese drei begannen alle am 17.08.2026 (BTC, ETH, SOL Long, zusammen 52,0). Long +52,6, Short +5,0.
+- Phase 2 ist für Idee 5 verbraucht (`daten/daytrading-phase2.json` sperrt einen zweiten Lauf). Neue Belege kommen nur aus der Zukunft.
+- `readMinutes(Coin, letztes Jahr)` in `scripts/pbd-minuten.mjs` liest jetzt auch `eth` und `sol`.
