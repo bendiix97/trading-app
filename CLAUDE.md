@@ -21,7 +21,7 @@
 | Extra | Mitteilungen | entfallen, der Nutzer will keine; nicht wieder vorschlagen |
 | 5 | Chart-Schule | fertig, abgenommen; am 26.12.2026 alles zu Strategie 1 und Daytrading entfernt, Regelwerk und Rechner-Start auf Trendfolge umgestellt, abgenommen |
 | Übung | Trendfolge im Tageschart („Strategie 4“), Entscheidungen am Ende von SPEC.md | Schritt 1 (Lage) abgenommen; 2 Rechner und Journal abgenommen; 3 Chart-Schule abgenommen; 4 Mitteilungen entfallen (Entscheidung des Nutzers); am 26.12.2026 auf dem iPhone geprüft und abgenommen |
-| PbD | Volumenprofil-Strategie P, b, D | Daten, Regeln, Tests und Backtest fertig (26.12.2026). In der App nur „Linien von gestern“ im Tab „Chart“ (27.12.2026, auf dem iPhone geprüft und abgenommen). Dazu Footprint und Retest-Tests im Journal (27.12.2026, auf dem iPhone noch zu prüfen). Keine Signale, keine weiteren PbD-Funktionen |
+| PbD | Volumenprofil-Strategie P, b, D | Daten, Regeln, Tests und Backtest fertig (26.12.2026). In der App nur „Linien von gestern“ im Tab „Chart“ (27.12.2026, auf dem iPhone geprüft und abgenommen). Dazu Footprint, Zeit bis Kerzenschluss und Retest-Tests im Journal (27.12.2026, auf dem iPhone geprüft und abgenommen). Keine Signale, keine weiteren PbD-Funktionen |
 
 ## To-do für später
 - [ ] Jeden Herbst die BLS-Termine in `scripts/termine.mjs` ergänzen.
