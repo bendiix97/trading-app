@@ -196,3 +196,19 @@ Regeln in SPEC.md, vorher festgelegt (Commit 4b6559a), je Idee eine Version, nic
 - **Idee 5 (kein Daytrading): „Kandidat“, nicht bestanden.** Phase 2 (2025 bis 26.12.2026): 301 Trades, Treffer 30,9/29,9 %, Schnitt +0,25/+0,19 (99 %: −0,29 bis +0,88), Summe +76,5/+57,6, Rückgang 28,1/30,2, Stop 3,71 %. 2025 +1,3, 2026 +56,3. BTC +12,6, ETH +34,4, SOL +10,6. Ohne die drei besten nur +5,7: Diese drei begannen alle am 17.08.2026 (BTC, ETH, SOL Long, zusammen 52,0). Long +52,6, Short +5,0.
 - Phase 2 ist für Idee 5 verbraucht (`daten/daytrading-phase2.json` sperrt einen zweiten Lauf). Neue Belege kommen nur aus der Zukunft.
 - `readMinutes(Coin, letztes Jahr)` in `scripts/pbd-minuten.mjs` liest jetzt auch `eth` und `sol`.
+
+## Nasdaq-Test (27.12.2026)
+Regeln in SPEC.md, vor dem Laden der Kurse festgelegt (Commit 593e87c), nichts in der App. `scripts/nq-holen.py`, `scripts/nq-test.py`, `tests/nq_test.py` (`python3 tests/nq_test.py`), getrennte Gegenprobe `scripts/nq-gegenprobe.py`: gleiche Zahl an Trades und gleiche Summen. Minutenkerzen NSXUSD von histdata.com, 2011 bis 2019. Die Dateien laufen in New Yorker Ortszeit mit Sommerzeit, anders als die Seite schreibt; März 2019 ist verschoben und fehlt. Endprüfung 2020 bis 11/2026 ist **zu und nie geladen**.
+
+Prozent des Einstiegs, in Klammern t-Wert der Wochensummen:
+
+| Regel | Trades | Treffer | Schnitt vor Kosten | nach 0,02 % je Seite | nach Krakens 0,07 % | Summe ohne Kosten | Summe bei 0,005 % | Summe bei 0,02 % |
+|---|---|---|---|---|---|---|---|---|
+| 1 Erste 5 Minuten | 2.159 | 21,7 % | +0,030 | −0,010 | −0,110 | +63,9 (3,0) | +42,3 (2,0) | −22,5 (−1,1) |
+| 2 Üblicher Bereich | 2.248 | 32,6 % | +0,032 | −0,009 | −0,109 | +70,9 (3,7) | +48,4 (2,5) | −19,1 (−1,0) |
+| 3 Letzte halbe Stunde | 2.190 | 41,3 % | +0,005 | −0,035 | −0,135 | +10,7 (0,8) | −11,2 (−0,9) | −76,9 (−6,0) |
+| 4 Erste Stunde | 1.917 | 45,2 % | −0,001 | −0,041 | −0,141 | −2,0 (−0,1) | −21,2 (−0,9) | −78,7 (−3,2) |
+| 5 Tagesrichtung | 523 | 48,8 % | +0,059 | +0,019 | −0,081 | +30,6 (2,2) | +25,4 (1,8) | +9,7 (0,7) |
+| 6 Lücke schließen | 443 | 42,4 % | −0,034 | −0,074 | −0,174 | −14,9 (−1,1) | −19,3 (−1,4) | −32,6 (−2,4) |
+
+**Keine Regel kam nach den festen Bedingungen weiter.** Regel 1 und 2 haben vor Kosten einen Vorteil, der ab etwa 0,015 % Kosten je Seite weg ist. Die Autoren dieser Regeln kannten einen Teil dieser Jahre, der Vorteil ist also eher zu schön. Kraken führt den Nasdaq als `PF_US100USD` erst seit 25.08.2026 und `PF_QQQXUSD` seit 17.12.2025.
