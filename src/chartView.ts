@@ -3,6 +3,7 @@ import { init, registerLocale, type Chart, type Overlay, type OverlayCreate, typ
 import { effectiveFees, parseNumber, targetForRule, type Side, type TradeInput } from './calc';
 import { savedSettings, type Idea } from './calculator';
 import { openFeed, type FeedState } from './chartFeed';
+import { footprintHelp, openFootprint } from './footprintView';
 import { openFutures, type FuturesFeed } from './futuresFeed';
 import { formName, gaps, linesNow, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
 import { context, plus, ratio, register, roundTick, type Extra, type Level } from './chartOverlays';
@@ -41,11 +42,12 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   root.innerHTML = `<div class="chart-row"><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.name}">${c.symbol}</button>`).join('')}</div>
       ${round('chart-indicators', 'Indikatoren wählen', SIGNS.list)}${round('chart-eye', 'Indikatoren zeigen', EYE)}${round('chart-full', 'Großansicht', SIGNS.full)}</div>
     <div class="chart-row"><div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div>
-    <div class="chart-row" id="lines-row" hidden><button type="button" id="lines-switch">Linien von gestern</button><span id="lines-short" role="status"></span></div>
+    <div class="chart-row" id="lines-row" hidden><button type="button" id="lines-switch">Linien von gestern</button><span id="lines-short" role="status"></span><button type="button" id="foot-jump">Footprint ↓</button></div>
     <p class="chart-info"><b id="chart-price"></b><span id="chart-pair"></span><span id="chart-state"></span></p>
     <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div><div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}</div>
     <div class="chart-row"><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}<button type="button" id="chart-tools" class="round" aria-label="Alle Werkzeuge">${svg('M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3')}</button></div>
     <section class="card" id="lines-card" hidden></section>
+    <section class="card" id="foot-card" hidden><h2>Footprint<small><span class="down">links verkauft</span><br><span class="up">rechts gekauft</span></small><button type="button" class="round" id="foot-help" aria-label="So liest du den Footprint">?</button></h2><div id="foot-body"></div></section>
     <div id="selected" hidden></div><dialog id="sheet"></dialog>`;
   const $ = <T extends HTMLElement = HTMLElement>(q: string) => root.querySelector<T>(q)!;
   const canvas = $('#chart-canvas'), panel = $('#selected'), sheet = $<HTMLDialogElement>('#sheet'), hint = $('#chart-hint');
@@ -68,12 +70,15 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   chart.setDataLoader({ getBars: ({ type, callback }) => callback(type === 'init' ? [...bars] : [], false), subscribeBar: ({ callback }) => { push = callback; }, unsubscribeBar: () => { push = null; } });
   chart.setOffsetRightDistance(48);
 
+  let stopFoot: (() => void) | null = null, footStep = 50;
   let open = false, stop: (() => void) | null = null, key = '', state: FeedState = { live: false, failed: false, time: null };
   let drawing: { tool: Tool; points: Spot[] } | null = null, selected: Overlay<Extra> | null = null;
   const keep = () => writeLocal(SETTINGS, settings);
   const press = (q: string, on: (b: HTMLElement) => boolean) => root.querySelectorAll<HTMLElement>(q).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
   /** „Linien von gestern“: Kerzen und Linien kommen dann beide von Kraken Futures, immer in Dollar. */
   const linesOn = () => settings.lines && settings.coin === 'btc' && settings.frame === '15m';
+  /** Der Footprint kommt vom Spotmarkt, deshalb nie zusammen mit den Futures-Kursen. */
+  const footOn = () => settings.coin === 'btc' && settings.frame === '15m' && !settings.lines;
   const cur = () => (linesOn() ? 'usd' : currency.value);
   const spotKey = () => (linesOn() ? 'btc-futures' : `${settings.coin}-${currency.value}`);
 
@@ -333,6 +338,10 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
     $('#lines-row').hidden = settings.coin !== 'btc' || settings.frame !== '15m';
     press('#lines-switch', () => on);
     $('#lines-card').hidden = !on;
+    const foot = footOn();
+    $('#foot-card').hidden = $('#foot-jump').hidden = !foot;
+    $('#lines-short').hidden = !on;
+    root.classList.toggle('with-foot', foot);
     root.classList.toggle('with-lines', on);
     showCurrency();
     for (const id of ['#chart-indicators', '#chart-eye']) $<HTMLButtonElement>(id).disabled = on;
@@ -353,6 +362,8 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   /** Holt fehlende Kerzen und hört dann live zu. Die Ansicht bleibt, wie sie ist. */
   function listen(): void {
     stop?.();
+    stopFoot?.();
+    stopFoot = footOn() ? openFootprint($('#foot-card'), currency.value, (n) => { footStep = n; }) : null;
     readFees();
     paintInfo();
     if (linesOn()) { futures = openFutures(updateLines); stop = () => { futures?.close(); futures = null; }; updateLines(); return; }
@@ -499,6 +510,12 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   }
   const openSheet = (draw: () => void) => { select(null); cancel(); draw(); sheet.showModal(); sheet.scrollTop = 0; };
 
+  $('#foot-jump').onclick = () => $('#foot-card').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'end' });
+  $('#foot-help').onclick = () => openSheet(() => {
+    sheet.innerHTML = `<h2>Footprint lesen${round('sheet-close', 'Schließen', SIGNS.close)}</h2>${footprintHelp(footStep, currency.value)}`;
+    sheet.onchange = null;
+    sheet.onclick = (e) => { if (e.target === sheet || (e.target as Element).closest('#sheet-close')) sheet.close(); };
+  });
   $('#chart-indicators').onclick = () => openSheet(indicatorSheet);
   $('#chart-tools').onclick = () => openSheet(toolSheet);
   $('#chart-eye').onclick = () => { settings.hidden = !settings.hidden; keep(); applyIndicators(); };
@@ -532,6 +549,8 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
     if (open) { showCurrency(); if (key === spotKey() && bars.length) listen(); else load(); return; }
     stop?.();
     stop = null;
+    stopFoot?.();
+    stopFoot = null;
     if (root.hidden) { sheet.close(); select(null); cancel(); document.body.classList.remove('full'); press('#chart-full', () => false); }
   };
 }
