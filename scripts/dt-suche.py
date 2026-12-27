@@ -18,11 +18,13 @@ def facts(d, r, a, n):
     w = weeks(d, r, a); y = years(d, r).astype('datetime64[Y]').astype(int) + 1970; s = np.bincount(w, r['net'], n); best5 = np.sort(s)[-5:].sum()
     order = np.argsort(r['until'], kind='stable'); cum = np.concatenate([[0], np.cumsum(r['net'][order])])
     return dict(n=len(w), days=len(np.unique(r['at'] // 24)), gross=float(r['gross'].mean()) if len(w) else 0.0, net=float(r['net'].mean()) if len(w) else 0.0, sum=float(r['net'].sum()), hit=float((r['net'] > 0).mean()) if len(w) else 0.0, years={int(k): float(r['net'][y == k].sum()) for k in np.unique(y)}, rest=float(s.sum() - best5), down=float((np.maximum.accumulate(cum) - cum).max()), t=float(s.mean() / max(s.std(ddof=1), 1e-12) * np.sqrt(n)), stop=float(r['risk'].mean()) if len(w) else 0.0), s
-def shifted(d, sd, v, a, z, runs=500, seed=4):
-    """Gleiche Trades, aber je Tag gemeinsam um 1 bis 14 Tage verschoben: Schnitt je Lauf"""
-    t, c = np.nonzero(v['S']); ok = (t + 1 >= a) & (t + 1 < z); t, c = t[ok], c[ok]; side = v['S'][t, c]; r = np.random.default_rng(seed); out = []
+def rotated(d, sd, v, a, z, place, runs=500, seed=4):
+    """Fairer Zufallsvergleich: der ganze Signalkalender um eine gemeinsame Strecke verschoben (31 Tage bis Länge minus 31, im Kreis), jeder Coin ersetzt durch den mit gleichem Umsatzplatz am neuen Tag.
+    Tageszeit-Signale auch um Stunden. Gibt je Lauf Schnitt und t-Wert der Wochensummen. Ersetzt den alten Vergleich (je Tag 1 bis 14 Tage vor oder zurück), der bei Ausbrüchen vor dem Anstieg kaufte."""
+    rank, coin = place; t, c = np.nonzero(v['S']); ok = (t + 1 >= a) & (t + 1 < z); t, c = t[ok], c[ok]; side = v['S'][t, c]; r = np.random.default_rng(seed); out = []; first, N = a // 24, (z - a) // 24; day = np.maximum(t // 24, first); k = rank[day, c]; n = int(weeks(d, dict(at=np.array([z - 1])), a)[0]) + 1
     for _ in range(runs):
-        m = r.integers(1, 15, len(d['C']) // 24 + 1) * r.choice([-1, 1], len(d['C']) // 24 + 1); x = t + 24 * m[t // 24]; ok = (x + 1 >= a) & (x + 1 < z); q = K.play(d, sd, x[ok], c[ok], side[ok], v['hold']); out.append(q['net'].mean())
+        x = first + (day - first + r.integers(31, N - 30)) % N; h = (t % 24 + (r.integers(0, 24) if v['fam'] == 'Tageszeit' else 0)) % 24; c2 = coin[x, k]; ok = (k >= 0) & (c2 >= 0) & (x * 24 + h + 1 < z)
+        q = K.play(d, sd, x[ok] * 24 + h[ok], c2[ok], side[ok], v['hold']); s = np.bincount(weeks(d, q, a), q['net'], n); out.append((q['net'].mean(), s.mean() / s.std(ddof=1) * np.sqrt(n)))
     return np.array(out)
 
 if __name__ == '__main__':
@@ -41,11 +43,11 @@ if __name__ == '__main__':
     print(head)
     for i in order:
         f = rows[i]; print(f"{f['name']:40} {f['n']:6} {f['days']:5} {f['hit']:7.1%} {f['gross']:+7.3f} {f['net']:+7.3f} {f['sum']:+8.1f} " + ' '.join(f"{f['years'].get(y, 0):+7.1f}" for y in (2021, 2022, 2023)) + f" {f['rest']:+8.1f} {f['double']:+7.3f} {f['t']:+6.2f} {f['p']:6.3f} {'WEITER' if f['ok'] else ''}")
-    chosen, fams = [], set()
+    chosen, fams, place = [], set(), K.places(d)
     for i in order:
         f = rows[i]
         if not f['ok'] or f['fam'] in fams or len(chosen) == 3: continue
-        x = shifted(d, sd, V[i], a, z); f['chance'] = float((x < f['net']).mean()); print(f"{f['name']}: besser als {f['chance']:.1%} der verschobenen Trades (deren Schnitt {x.mean():+.3f})")
+        x = rotated(d, sd, V[i], a, z, place); f['chance'] = float((x[:, 0] < f['net']).mean()); print(f"{f['name']}: besser als {f['chance']:.1%} der verschobenen Trades (deren Schnitt {x[:, 0].mean():+.3f}), nach t-Wert {(x[:, 1] < f['t']).mean():.1%}")
         if f['chance'] >= 0.95: chosen.append(f['name']); fams.add(f['fam'])
-    print('Zur Endprüfung:', chosen or 'keine')
+    print('Nach den festen Bedingungen weiter:', chosen or 'keine', '| Die Krypto-Endprüfung bleibt trotzdem zu, siehe SPEC.md')
     if len(sys.argv) > 2: json.dump(dict(rows=rows, chosen=chosen), open(sys.argv[2], 'w'))

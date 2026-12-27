@@ -44,6 +44,11 @@ def universe(d, top=40):
         ok = live[i - 30:i].all(0); s = np.where(ok, q[i - 30:i].sum(0), -1); best = [j for j in np.argsort(-s, kind='stable')[:top] if s[j] > 0]
         out[i * 24:(i + 1) * 24, best] = True
     return out
+def places(d, top=40):
+    """Platz nach Umsatz der 30 Tage davor je UTC-Tag und Coin (−1: nicht in der Auswahl), dazu der Coin je Platz"""
+    U = universe(d, top)[::24]; days = len(d['Q']) // 24; q = np.nansum(d['Q'][:days * 24].reshape(days, 24, -1), 1); rank = np.full(U.shape, -1); coin = np.full((len(U), top), -1)
+    for i in range(30, len(U)): j = np.flatnonzero(U[i]); j = j[np.argsort(-q[i - 30:i, j].sum(0), kind='stable')]; rank[i, j] = np.arange(len(j)); coin[i, :len(j)] = j
+    return rank, coin
 def daily_sd(d): r = np.log(d['C'] / before(d['C'])); return std(r, 720, 480) * np.sqrt(24)
 
 def play(d, sd, t, c, side, hold, cost=1.0, single=True):
