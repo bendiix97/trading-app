@@ -42,7 +42,7 @@ class Nasdaq(unittest.TestCase):
     def test_kosten(self):
         t = dict(side=1, entry=100.0, price=101.0); self.assertAlmostEqual(N.net(t, 0.0002), 0.01 - 0.0002 * 2.01); self.assertAlmostEqual(N.net({**t, 'side': -1}, 0.0002), -0.01 - 0.0002 * 2.01)
     def test_kein_blick_in_die_zukunft(self):
-        r = np.random.default_rng(4); g = np.zeros(60 * 390); g[::390] = r.normal(0, 0.03, 60); c = 100 * np.exp(np.cumsum(r.normal(0, 0.001, 60 * 390) + g)); o = np.concatenate([[100], c[:-1]]) * np.exp(g); x = np.stack([o, np.maximum(o, c) * 1.0002, np.minimum(o, c) * 0.9998, c], 1).reshape(60, 390, 4)
+        r = np.random.default_rng(4); g = np.zeros(300 * 390); g[::390] = r.normal(0, 0.03, 300); c = 100 * np.exp(np.cumsum(r.normal(0, 0.001, 300 * 390) + g)); o = np.concatenate([[100], c[:-1]]) * np.exp(g); x = np.stack([o, np.maximum(o, c) * 1.0002, np.minimum(o, c) * 0.9998, c], 1).reshape(300, 390, 4)
         for rule in range(1, 7):
             all_ = N.play(rule, x, N.prepare(x)); self.assertGreater(len(all_), 5, rule)
             for t in all_[:: max(1, len(all_) // 8)]:
