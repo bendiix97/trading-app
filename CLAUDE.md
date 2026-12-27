@@ -243,3 +243,31 @@ Je Jahr bei 0,005 % je Seite (Summe in Prozent, nur diese drei wären damit weit
 | 5 Tagesrichtung | −2,4 | +4,2 | −0,2 | −3,8 | +1,0 | +0,1 | +3,5 | +22,3 | +0,6 | +8,9 | 0,65 % |
 
 **Keine Regel kam nach den festen Bedingungen weiter.** Regel 1 und 2 haben vor Kosten einen Vorteil, der ab etwa 0,015 % Kosten je Seite weg ist. Die Autoren dieser Regeln kannten einen Teil dieser Jahre, der Vorteil ist also eher zu schön. Kraken führt den Nasdaq als `PF_US100USD` erst seit 25.08.2026 und `PF_QQQXUSD` seit 17.12.2025.
+
+## Suche über viele Märkte (27.12.2026)
+Regeln und Entscheidungen am Ende von SPEC.md, jeweils vor dem Ergebnis festgelegt, nichts in der App. `scripts/breit-holen.py`, `scripts/breit_kern.py`, `scripts/breit-suche.py` (Runde 1), `scripts/breit-ende.py` (Endprüfung), `scripts/breit_runde2.py`, `tests/breit_test.py` (`python3 tests/breit_test.py`, braucht numpy und lightgbm). Minutenkerzen von histdata.com, nur Geldkurse. Suche 2011 bis 2019, Position höchstens 24 Stunden, Kosten 0,01 bis 0,02 % je Seite. **Ergebnis: keine Strategie belegt.**
+
+Runde 1, sechs Regeln über alle Märkte (Einheit „Tagesschwankung“, t-Wert der Wochensummen nach Kosten):
+
+| Regel | Trades | vor Kosten | nach Kosten | t-Wert |
+|---|---|---|---|---|
+| Schwacher Schluss (Indizes) | 2.048 | +0,009 | −0,021 | −0,8 |
+| Zahltage in Japan (USD/JPY, EUR/JPY) | 1.087 | +0,097 | +0,049 | +3,9 |
+| Nacht (Indizes) | 10.359 | +0,017 | −0,013 | −1,4 |
+| Gold-Nacht (Gold, Silber) | 3.655 | +0,009 | −0,018 | −1,4 |
+| Üblicher Bereich (Indizes, Rohstoffe) | 20.633 | +0,015 | −0,006 | −2,1 |
+| Tagesrichtung (Indizes, Rohstoffe) | 3.706 | +0,027 | +0,004 | +0,5 |
+
+- **Zahltage in Japan: Suche bestanden, Endprüfung durchgefallen.** 2011 bis 2019 +0,040 % je Trade nach Kosten, alle neun Jahre im Plus. 2020 bis 13.11.2026: 832 Trades, vor Kosten +0,025 %, nach Kosten −0,008 % (95 % in Tagesschwankungen: −0,039 bis +0,009), Jahre 2020 bis 2026: −2,4, +3,6, +0,9, −4,1, −3,5, −3,6, −2,9. `daten/breit-endpruefung.json` sperrt einen zweiten Lauf. Der Effekt ist veröffentlicht und seitdem auf ein Drittel geschrumpft.
+- Getrennt nachgerechnet von einem zweiten Durchgang: Suche und Endprüfung dieser Regel, alle Trades gleich. Runde 2 ist nicht getrennt nachgerechnet, nur durch Tests mit langsamer Gegenrechnung gesichert.
+
+Runde 2, 2.180 Versuche: 364 nach Kosten im Plus, 49 erfüllen alles außer der Korrektur für viele Versuche, keiner alles. Die vier Lernmodelle bringen nichts (bestes +0,009, t 1,1).
+- **Spur, nicht belegt: Tagestrend bei Gold, Silber, Öl.** Alle 58 Varianten, die der Bewegung bis zum Schluss folgen, sind dort vor Kosten im Plus, 46 nach Kosten. Bei Indizes 58 und 28, bei Devisen 55 und 4.
+
+| Rohstoffe, Stop 0,5 ATR, Schluss am selben Tag | Trades | Treffer | vor Kosten | nach Kosten | t-Wert | p nach Korrektur | Jahre im Plus |
+|---|---|---|---|---|---|---|---|
+| Nach einem Viertel der Zeit über 1 ATR vom Vortagesschluss entfernt | 675 | 51 % | +0,111 | +0,091 (0,18 %) | 3,7 | 0,31 | 8 von 9 |
+| Ausbruch über Hoch oder unter Tief der letzten 20 Tage | 1.365 | 53 % | +0,075 | +0,055 (0,10 %) | 3,6 | 0,35 | 9 von 9 |
+
+- Zu: Nasdaq ab 2020, Krypto ab 2024, Indizes, Rohstoffe und übrige Devisen ab 2020 (2023 bei einigen Paaren nur zum Füllen von Lücken geladen). Nie ohne ausdrückliche Zustimmung öffnen.
+- Eigenheiten der Quelle: New Yorker Ortszeit mit Sommerzeit, seit 2019 aber in den Wochen eine Stunde falsch, in denen die USA und Europa die Uhr verschieden gestellt haben (`clock`, nur für Devisen eingebaut). Vom 20.02. bis 28.07.2023 fehlen täglich sechs bis acht Stunden. Dukascopy ist genau, bremst aber stark. Krakens Devisen-Spot weicht bis 0,35 % ab und taugt nicht als Ersatz.
