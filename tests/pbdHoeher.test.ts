@@ -56,6 +56,8 @@ describe('Test der höheren Linien', () => {
     const d = new Float64Array([28319, 28320, 28310, 28315, 1.2345, 28315, 28319.01027283563, 28300.5, 28301, 0, 28301, 28301, 28200, 28200, 46479.1234]);
     expect([...unpack(pack(d))]).toEqual([...d]);
     expect(() => pack(new Float64Array(5).fill(NaN))).toThrow('passt nicht');
+    const sol = new Float64Array([9.94, 9.95, 9.93, 9.95, 27705.96, 9.95, 9.9945, 9.95, 9.99, 250000.5]);
+    expect([...unpack(pack(sol, 100, 100), 100, 100)]).toEqual([...sol]); // Coins mit anderem Kursschritt
   });
   it('Gegenprobe: gespiegelte Minuten behalten Spanne und Volumen und schließen aneinander an', () => {
     const x = mirrored(new Float64Array([100, 102, 99, 101, 5, 101, 103, 101, 102, 6]), () => 0.9);
