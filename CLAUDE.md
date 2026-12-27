@@ -259,7 +259,7 @@ Runde 1, sechs Regeln über alle Märkte (Einheit „Tagesschwankung“, t-Wert 
 | Tagesrichtung (Indizes, Rohstoffe) | 3.706 | +0,027 | +0,004 | +0,5 |
 
 - **Zahltage in Japan: Suche bestanden, Endprüfung durchgefallen.** 2011 bis 2019 +0,040 % je Trade nach Kosten, alle neun Jahre im Plus. 2020 bis 13.11.2026: 832 Trades, vor Kosten +0,025 %, nach Kosten −0,008 % (95 % in Tagesschwankungen: −0,039 bis +0,009), Jahre 2020 bis 2026: −2,4, +3,6, +0,9, −4,1, −3,5, −3,6, −2,9. `daten/breit-endpruefung.json` sperrt einen zweiten Lauf. Der Effekt ist veröffentlicht und seitdem auf ein Drittel geschrumpft.
-- Getrennt nachgerechnet von einem zweiten Durchgang: Suche und Endprüfung dieser Regel, alle Trades gleich. Runde 2 ist nicht getrennt nachgerechnet, nur durch Tests mit langsamer Gegenrechnung gesichert.
+- Getrennt nachgerechnet von einem zweiten Durchgang: Suche und Endprüfung dieser Regel, alle Trades gleich. Von Runde 2 sind nur die zwei stärksten Rohstoff-Einstiege getrennt nachgerechnet (alle 2.040 Trades gleich), der Rest ist durch Tests mit langsamer Gegenrechnung gesichert.
 
 Runde 2, 2.180 Versuche: 364 nach Kosten im Plus, 49 erfüllen alles außer der Korrektur für viele Versuche, keiner alles. Die vier Lernmodelle bringen nichts (bestes +0,009, t 1,1).
 - **Spur, nicht belegt: Tagestrend bei Gold, Silber, Öl.** Alle 58 Varianten, die der Bewegung bis zum Schluss folgen, sind dort vor Kosten im Plus, 46 nach Kosten. Bei Indizes 58 und 28, bei Devisen 55 und 4.
@@ -269,5 +269,16 @@ Runde 2, 2.180 Versuche: 364 nach Kosten im Plus, 49 erfüllen alles außer der 
 | Nach einem Viertel der Zeit über 1 ATR vom Vortagesschluss entfernt | 675 | 51 % | +0,111 | +0,091 (0,18 %) | 3,7 | 0,31 | 8 von 9 |
 | Ausbruch über Hoch oder unter Tief der letzten 20 Tage | 1.365 | 53 % | +0,075 | +0,055 (0,10 %) | 3,6 | 0,35 | 9 von 9 |
 
-- Zu: Nasdaq ab 2020, Krypto ab 2024, Indizes, Rohstoffe und übrige Devisen ab 2020 (2023 bei einigen Paaren nur zum Füllen von Lücken geladen). Nie ohne ausdrückliche Zustimmung öffnen.
+- **Kosten der zwei Rohstoff-Einstiege, 2011 bis 2019 (Schnitt in Tagesschwankungen, einfach / doppelt).** Bedingung für die Endprüfung war ein Plus auch mit doppelten Kosten. Nicht sauber erfüllt, deshalb **nicht geöffnet**. Bedingungen und Umgang mit den Daten in SPEC.md.
+
+| Kosten | je Seite Gold / Silber / Öl | über 1 ATR vom Vortag | 20-Tage-Ausbruch |
+|---|---|---|---|
+| Annahme im Test | 0,01 / 0,02 / 0,02 % | +0,091 / +0,070 | +0,055 / +0,035 |
+| Capital.com, Abstand 0,5 / 0,05 / 0,04 $, in Prozent von heute | 0,007 / 0,058 / 0,025 % | +0,073 / +0,034 | +0,040 / +0,004 |
+| Capital.com, Abstand in Dollar auf die alten Kurse | 0,019 / 0,130 / 0,032 % | +0,026 / −0,059 | +0,003 / −0,069 |
+| Kraken K-Perps, 0,05 % Gebühr und Abstand | 0,06 / 0,07 / 0,07 % | +0,020 / −0,072 | −0,011 / −0,097 |
+
+  Capital.com zusätzlich 0,7 % Umrechnung auf Gewinn und Verlust. Werden Stops 10 % schlechter ausgeführt, kostet das weitere 0,011. Seiten gelesen am 27.12.2026, einem Sonntag, ohne Datum auf der Seite. Kraken: Gold, Silber und Öl erst seit Mai bis August 2026, sehr wenig Umsatz.
+- Die zwei Einstiege sind fast dieselbe Wette: Das Plus kommt von 267 gemeinsamen Tagen (+0,21 und +0,25), ohne sie bleibt je +0,01.
+- Zu: Gold, Silber, Öl, Nasdaq ab 2020, Krypto ab 2024, Indizes, Rohstoffe und übrige Devisen ab 2020 (2023 bei einigen Paaren nur zum Füllen von Lücken geladen). Nie ohne ausdrückliche Zustimmung öffnen.
 - Eigenheiten der Quelle: New Yorker Ortszeit mit Sommerzeit, seit 2019 aber in den Wochen eine Stunde falsch, in denen die USA und Europa die Uhr verschieden gestellt haben (`clock`, nur für Devisen eingebaut). Vom 20.02. bis 28.07.2023 fehlen täglich sechs bis acht Stunden. Dukascopy ist genau, bremst aber stark. Krakens Devisen-Spot weicht bis 0,35 % ab und taugt nicht als Ersatz.
