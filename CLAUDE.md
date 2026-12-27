@@ -8,6 +8,7 @@
 - Die App handelt nie und sagt nie „Kaufen“ oder „Verkaufen“.
 - Nach jeder Phase auf das Okay des Nutzers warten.
 - SPEC.md und diese Datei aktuell halten.
+- **Die Strategiesuche ist beendet (Entscheidung des Nutzers, 27.12.2026).** Keine weiteren Runden, keine neuen Ideen, Märkte oder Varianten, auch wenn später danach gefragt wird. Dann nicht rechnen, sondern an diesen Eintrag und den Abschnitt „Strategiesuche: Schlussstrich“ erinnern.
 
 ## Stand der Phasen
 | Phase | Inhalt | Stand |
@@ -181,6 +182,15 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - Zusatzregel Retest (27.12.2026, `scripts/pbd-retest.mjs`, `tests/pbdRetest.test.ts`, nicht in der App), Summe in R, 50 Stufen, mit einem getrennten Python-Programm gleich nachgerechnet. Variante 1: 2023–2024 5 Trades, ohne Gebühr +0,37, mit −2,03; 2025–2026 6 Trades, −0,60 und −3,08, zu wenige für eine Aussage. Variante 2: 2023–2024 23 Trades, −6,11 und −19,77; 2025–2026 39 Trades, −21,86 und −43,13.
 - Letzter PbD-Test (27.12.2026, `scripts/pbd-letzter.mjs`, `tests/pbdLetzter.test.ts`, Regeln vorher in SPEC.md festgelegt, Commit 8afb663): **beide nicht bestanden.** Nach Gebühren und Funding: A mit beiden Filtern 216 Trades, 22,7 % Treffer, −0,62 im Schnitt (97,5 %: −0,86 bis −0,39), Summe −134,6, besser als nur 46 % der Zufallsauswahlen. Die Zufallsläufe hatten im Mittel 290 Trades; mit genau 216 Trades 47 %. B 54 Trades, 25,9 %, −0,24 (−0,72 bis +0,27), Summe −13,2 (2023–2024 −18,0, 2025–2026 +4,8, ohne die drei besten −24,6), zu wenige Trades. Getrenntes Python-Programm: alle Trades gleich. Die Daten sind mehrfach benutzt, keine weiteren PbD-Tests.
 
+## Strategiesuche: Schlussstrich (27.12.2026)
+**Ergebnis: Keine Daytrading-Strategie ist belegt. Die Suche ist beendet, auf Wunsch des Nutzers ohne Ausnahme, auch bei späterer Nachfrage.**
+- Geprüft: fünf Ideen bei Krypto, 222 Varianten bei 259 Coins, sechs Regeln beim Nasdaq, 2.186 Versuche bei Indizes, Rohstoffen und Devisen.
+- Am weitesten kamen „Zahltage in Japan“ (Endprüfung durchgefallen) und der Tagestrend bei Gold, Silber und Öl (Endprüfung nicht geöffnet).
+- Grund für das Nichtöffnen: Mit doppelten Kosten bleibt nur in der günstigsten Rechnung ein Plus, beim 20-Tage-Ausbruch praktisch null, bei Kraken sind beide Einstiege im Minus. Außerdem sind beide fast dieselbe Wette, und nach Korrektur für alle Versuche liegt p bei 0,31 und 0,35.
+- Grund für das Ende: Vorteile vor Kosten sind klein und werden von den Kosten aufgezehrt. Weitere Runden mit denselben Daten finden nur Glückstreffer.
+- Alle gesperrten Jahre bleiben zu: Krypto ab 2024 (Binance-Suche), Nasdaq, Indizes, Gold, Silber, Öl und übrige Devisen ab 2020.
+- Nicht betroffen: die Trendfolge als Übung. Neue Belege kommen nur aus der Zukunft.
+
 ## Suche nach einer Daytrading-Strategie, fünf Ideen (27.12.2026)
 Regeln in SPEC.md, vorher festgelegt (Commit 4b6559a), je Idee eine Version, nichts in der App. `scripts/daytrading.mjs`, `tests/daytrading.test.ts`, getrennte Gegenprobe `scripts/daytrading-gegenprobe.py` (holt die Kerzen selbst): alle Trades gleich. BTC, ETH, SOL, je 2.229.120 Minuten ab 01.10.2022, keine fehlt. Kosten 0,07 % je Seite, Funding bis 17.12.2025 fest 0,03 % am Tag zulasten beider Richtungen, danach echt. In R:
 
@@ -280,5 +290,5 @@ Runde 2, 2.180 Versuche: 364 nach Kosten im Plus, 49 erfüllen alles außer der 
 
   Capital.com zusätzlich 0,7 % Umrechnung auf Gewinn und Verlust. Werden Stops 10 % schlechter ausgeführt, kostet das weitere 0,011. Seiten gelesen am 27.12.2026, einem Sonntag, ohne Datum auf der Seite. Kraken: Gold, Silber und Öl erst seit Mai bis August 2026, sehr wenig Umsatz.
 - Die zwei Einstiege sind fast dieselbe Wette: Das Plus kommt von 267 gemeinsamen Tagen (+0,21 und +0,25), ohne sie bleibt je +0,01.
-- Zu: Gold, Silber, Öl, Nasdaq ab 2020, Krypto ab 2024, Indizes, Rohstoffe und übrige Devisen ab 2020 (2023 bei einigen Paaren nur zum Füllen von Lücken geladen). Nie ohne ausdrückliche Zustimmung öffnen.
+- Zu und bleiben zu: Nasdaq, übrige Indizes, Gold, Silber, Öl und übrige Devisen ab 2020 (2023 bei einigen Paaren nur zum Füllen von Lücken geladen), Krypto ab 2024.
 - Eigenheiten der Quelle: New Yorker Ortszeit mit Sommerzeit, seit 2019 aber in den Wochen eine Stunde falsch, in denen die USA und Europa die Uhr verschieden gestellt haben (`clock`, nur für Devisen eingebaut). Vom 20.02. bis 28.07.2023 fehlen täglich sechs bis acht Stunden. Dukascopy ist genau, bremst aber stark. Krakens Devisen-Spot weicht bis 0,35 % ab und taugt nicht als Ersatz.
