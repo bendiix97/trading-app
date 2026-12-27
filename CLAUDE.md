@@ -25,7 +25,7 @@
 
 ## To-do für später
 - [ ] Jeden Herbst die BLS-Termine in `scripts/termine.mjs` ergänzen.
-- [ ] Nach 6 Stunden ohne neuen Lauf sagt die App auf „Markt“ und bei den Linien, dass die Aktualisierung steht (Schlüssel, Minuten, Zeitplan oder Fehler). Solange diese Ablage öffentlich ist, schaltet GitHub den Zeitplan nach 60 Tagen ohne Änderung ab.
+- [ ] Nach 6 Stunden ohne neuen Lauf sagt die App auf „Markt“ und bei den Linien, dass die Aktualisierung steht mit Weg zur Abhilfe. GitHub schaltet den Zeitplan nach 60 Tagen ohne Änderung ab; unter „Actions“ wieder einschalten.
 
 ## Rückblick: Wie gut waren die Regeln? (26.12.2026)
 Methode: `checkSetup` (inzwischen entfernt) auf dem Archiv `public/kerzen/`, Einstieg zum Schlusskurs, danach Stunde für Stunde, was zuerst kommt (Stop vor Ziel, wenn beides in derselben Kerze liegt). Ein Trade gleichzeitig je Coin, Gewinn +2 R, Verlust −1 R nach Gebühren. Termine nicht berücksichtigt. ± ist der Standardfehler.
@@ -145,7 +145,7 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - `npm test` (Rechenregeln, Parser), `npm run build`, `npm run dev`. Veröffentlicht wird über `.github/workflows/pages.yml` bei jedem Push auf `main`, nur nach bestandenen Tests.
 - `src/calc.ts` Rechenregeln · `src/sources.ts` Quellen und Prüfung der Antworten · `src/store.ts` Laden und Alter · `src/market.ts`, `src/calculator.ts`, `src/more.ts` Anzeige · `src/journal.ts` Rechenregeln des Journals · `src/journalStore.ts` Speicher auf dem Gerät · `src/journalView.ts` Anzeige des Journals · `public/theme.js` Hell/Nacht vor dem ersten Bild · `public/sw.js` Offline-Start (nur App-Dateien).
 - Design: Glas-Look, alle Farben oben in `src/style.css`. Unschärfe nur bei Kopfzeile und Leiste. `-webkit-backdrop-filter` immer vor `backdrop-filter` schreiben, sonst wirft der Build eine der beiden weg.
-- Veröffentlichen (Umbau seit 27.12.2026, Tausch der Ablagen erst nach OK des Nutzers): `scripts/veroeffentlichen.sh` legt nur `dist` in eine eigene öffentliche Ablage, immer als einen Stand ohne Verlauf. `scripts/pruefe-oeffentlich.mjs` lässt nur bekannte Dateien durch und hält bei Source Maps, Notizen, Chat-Hinweisen, Schlüsseln oder Mailadressen an. Kommt eine neue Datei zur App dazu, dort in `ALLOWED` eintragen. Der Deploy Key liegt nur im Secret `APP_SCHLUESSEL`, nie im Chat. Ein Job je Lauf, weil private Ablagen jeden Job als mindestens eine Minute zählen (frei sind etwa 2.000 im Monat).
+- Umzug in eine private Ablage: am 27.12.2026 vorbereitet, dann vom Nutzer abgesagt. Das Projekt bleibt öffentlich, die Vorbereitung ist entfernt. Nicht wieder vorschlagen.
 - Commits und Pull Requests: keine Links oder Hinweise auf Chats (Wunsch des Nutzers).
 - Updates: GitHub Pages erlaubt 10 Minuten Zwischenspeicher. `sw.js` fragt deshalb immer nach, und `checkVersion` in `src/main.ts` zeigt bei neuer Version einen Knopf.
 - Kalender: `scripts/termine.mjs` schreibt `public/data/termine.json` (nicht im Repo) vor jedem Bau, auch per Zeitplan (Minute 7 jeder Stunde, nicht zur vollen, da ist GitHub oft überlastet). Fällt eine Quelle aus, bleibt ihr letzter veröffentlichter Stand mit altem Datum. Ampel und Prüfung in `src/calendar.ts`, Anzeige in `src/news.ts`. In der Cloud-Umgebung mit `NODE_USE_ENV_PROXY=1` starten.

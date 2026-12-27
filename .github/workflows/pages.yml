@@ -3,18 +3,20 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  schedule: # Termine, Tageskerzen und Linien von gestern auffrischen, einmal je Stunde. Nicht zur vollen Stunde, da ist GitHub oft überlastet
+  schedule: # Termine, Tageskerzen und Linien von gestern auffrischen. Nicht zur vollen oder halben Stunde, da ist GitHub oft überlastet
     - cron: '7 * * * *'
 permissions:
   contents: read
+  pages: write
+  id-token: write
 concurrency:
   group: pages
 jobs:
-  bauen: # ein einziger Job, denn in einer privaten Ablage zählt jeder Job als mindestens eine Minute
+  deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      gebaut: ${{ steps.bau.outcome }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -26,32 +28,10 @@ jobs:
       - run: node scripts/termine.mjs
       - run: node scripts/tageskerzen.mjs
       - run: node scripts/pbd-linien.mjs
-      - id: bau
-        run: npm run build
-      - if: github.repository == 'bendiix97/trading-app' # nur bis zum Tausch der Ablagen
-        uses: actions/upload-pages-artifact@v5
+      - run: npm run build
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
-      - name: Fertige App in die öffentliche Ablage legen
-        env:
-          APP_SCHLUESSEL: ${{ secrets.APP_SCHLUESSEL }}
-          ZIEL: git@github.com:bendiix97/${{ github.repository == 'bendiix97/trading-app' && 'trading-app-neu' || 'trading-app' }}.git
-        run: |
-          if [ -z "$APP_SCHLUESSEL" ]; then
-            echo "Kein Schlüssel hinterlegt."
-            [ "$GITHUB_REPOSITORY" = bendiix97/trading-app ] && exit 0 || exit 1
-          fi
-          scripts/veroeffentlichen.sh
-  bisher: # die App unter der bisherigen Einrichtung, bis die Ablagen getauscht sind. Fällt danach von selbst weg
-    needs: bauen
-    if: always() && needs.bauen.outputs.gebaut == 'success' && github.repository == 'bendiix97/trading-app'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
       - id: deployment
         uses: actions/deploy-pages@v5

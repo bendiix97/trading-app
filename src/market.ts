@@ -61,8 +61,8 @@ const HELP: [string, string][] = [
   ['Liquidations-Zonen', 'Kurse, bei denen viele gehebelte Trades geschlossen würden.'],
 ];
 
-/** Kommt nichts Neues mehr an, soll man das in der App merken: Schlüssel weg, Minuten verbraucht, Zeitplan aus oder ein Fehler. */
-export const stoppedHtml = (since: number, now: number) => `<p class="warnt"><b>Die automatische Aktualisierung steht seit ${clock(since, now)}.</b> Termine, Tageskerzen und Linien werden alt. Den Grund zeigt GitHub: anmelden, deine Ablage mit dem Quelltext öffnen, „Actions“ antippen. Häufig ist der Schlüssel ungültig, die freien Minuten sind verbraucht oder der Zeitplan ist aus.</p>`;
+/** GitHub schaltet Zeitpläne nach 60 Tagen ohne Änderung am Projekt ab. Das soll man in der App merken. */
+export const stoppedHtml = (since: number, now: number) => `<p class="warnt"><b>Die automatische Aktualisierung steht seit ${clock(since, now)}.</b> Termine, Tageskerzen und Linien werden alt. GitHub schaltet den Zeitplan nach 60 Tagen ohne Änderung am Projekt ab. So geht es weiter: <a href="https://github.com/bendiix97/trading-app/actions/workflows/pages.yml" target="_blank" rel="noopener noreferrer">Seite „Actions“ öffnen</a>, anmelden, „Enable workflow“ antippen.</p>`;
 export function renderMarket(now = Date.now()): string {
   const g = get('global', now), f = get('fearGreed', now), a = get('altSeason', now);
   const alt = a.data?.value ?? null;

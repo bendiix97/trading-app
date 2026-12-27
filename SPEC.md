@@ -161,7 +161,7 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Lücken in den Kerzen werden markiert und nie mit geschätzten Werten gefüllt.
   - Kein Hinweis auf Testergebnisse in der App. Die früheren Sätze zu Backtest und Zufallspreisen sind auf Wunsch entfernt (27.12.2026). Die Ergebnisse stehen nur in den Projektnotizen.
   - Keine Signale, keine Handelsempfehlung, keine weiteren PbD-Funktionen.
-  - Läuft 6 Stunden nichts, sagt die App das auf „Markt“ und bei den Linien und nennt mögliche Gründe.
+  - GitHub schaltet Zeitpläne öffentlicher Projekte nach 60 Tagen ohne Aktivität ab. Läuft 6 Stunden nichts, sagt die App das auf „Markt“ und bei den Linien und zeigt den Weg zum Einschalten.
 - PbD, eine Zusatzregel nur im Backtest (27.12.2026), nicht in der App: Retest nach gescheitertem b (Long). Signal wie Setup D, aber ohne Einstieg. Danach ist am selben UTC-Tag die erste Kerze der Einstieg, deren Tief den VAH berührt oder unterschreitet und die darüber schließt. Schließt vorher eine Kerze unter dem VAH, verfällt die Idee. Stop 0,05 % unter dem Tief der Einstiegskerze, Ziel Vortageshoch, Weg zum Ziel mindestens 1,5 × Weg zum Stop. Retest nach gescheitertem P (Short) gespiegelt am VAL.
   - Festlegungen: Nur der erste Retest zählt. Liegt er in Variante 1 vor 17 Uhr oder scheitert er an der 1,5-Regel, ist die Idee verbraucht. Ein neuer Ausbruch am selben Tag ist eine neue Idee. Die Regel ist allein gerechnet, ohne die Setups A bis F.
 - Tab „Chart“: Unter dem Kurs an der rechten Seite läuft die Zeit bis zum Schluss der laufenden Kerze, in allen Zeiteinheiten. Fehlt die laufende Kerze, steht dort nichts.
@@ -195,4 +195,4 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Bestanden nur, wenn alles zutrifft: mindestens 100 Trades, nach Kosten in 2023–2024 und 2025–2026 im Plus, Bereich ganz über null, auch ohne die drei besten Trades im Plus, bei Test A klar besser als Zufall. Zu wenige Trades heißt nicht bestanden.
   - Nur zur Information: Zahl der Wochenformen, Trades ohne Filter je Wochenform und Richtung, Test A mit Einstieg ab 17 Uhr und Schluss um 23 Uhr deutscher Zeit.
   - Ergebnis: A und B nicht bestanden. Zahlen in CLAUDE.md.
-- Öffentlich soll nur noch die fertige App sein (27.12.2026): Quelltext, Notizen und Tests kommen in eine private Ablage, die Adresse der App bleibt gleich. Geprüft wird das bei jedem Veröffentlichen automatisch.
+- Umzug in eine private Ablage (27.12.2026): vom Nutzer abgesagt, das Projekt bleibt öffentlich.
