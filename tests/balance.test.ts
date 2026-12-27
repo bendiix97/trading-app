@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { balance, openHtml, perpOf, priceKey, reached, realHtml, startOffer, type Live } from '../src/balance';
+import { balance, openHtml, perpOf, priceKey, reached, realHtml, startOffer, trendNow, type Live } from '../src/balance';
 import { computeTrade } from '../src/calc';
 import { follow, type Step } from '../src/follow';
 import { fromFile, isTrade, resultAt, toFile, type Trade } from '../src/journal';
 import { practice, startNow } from '../src/practice';
+import { DAY, fundingOf, type Trend } from '../src/trend';
 import type { Look } from '../src/watch';
 
 const NOW = Date.parse('2026-12-27T22:00:30Z'), MIN = 60_000;
@@ -158,5 +159,55 @@ describe('Übung selbst starten', () => {
   it('beschädigte Angabe wird abgelehnt', () => {
     const t = startNow(trade(), 50200, [], NOW).trade!;
     for (const bad of [{ manual: { at: 0, planned: 50000 } }, { manual: { at: NOW, planned: -1 } }, { watch: undefined }, { kind: 'echt' }]) expect(isTrade({ ...t, ...bad })).toBe(false);
+  });
+});
+
+describe('Bilanz der Trendfolge', () => {
+  // 230 Tage bei 100, Einstieg zum Schluss von Tag 220. Jetzt ist Tag 230, mittags.
+  const T0 = 1_700_006_400, day = (i: number) => T0 + i * DAY, now = (day(230) + DAY / 2) * 1000;
+  const bars = (n: number, over: Record<number, object> = {}) => Array.from({ length: n }, (_, i) => ({ t: day(i), o: 100, h: 101, l: 99, c: 100, v: 0, ...over[i] }));
+  const data = (n = 230, over = {}): Trend => { const b = bars(n, over), f = new Map(b.map((x) => [x.t, { sum: 0.1, hours: 24 }])); return { time: day(n) * 1000, coins: { btc: b, eth: b, sol: b }, funding: { btc: f, eth: f } }; };
+  const candle = (i: number, over: object = {}) => ({ timestamp: day(i) * 1000, open: 100, high: 101, low: 99, close: 100, volume: 0, ...over });
+  const own = (over: Partial<Trade> = {}) => trade({ entry: 100, stop: 90, target: null, volume: 2, trend: { t: day(220) }, ...over });
+  it('Kurs von jetzt, Funding bis zum letzten Tagesschluss, Ausstieg aus den fertigen Kerzen', () => {
+    const n = trendNow(own(), data(), [candle(230, { high: 108, close: 105, low: 98 })], now)!;
+    expect(n).toMatchObject({ end: null, price: 105, exit: 99, missing: 0, closed: day(230), paid: day(230) });
+    expect(n.move).toBeCloseTo(5, 9);
+    expect(n.money).toBeCloseTo(2 * (5 - 0.9), 9); // 9 Tage zu je 0,1 $ Funding
+    expect(n.r).toBeCloseTo((5 - 0.9) / 10, 9);
+  });
+  it('Short bekommt das Funding, gleiche Rechnung wie das Journal', () => {
+    const t = own({ side: 'short', stop: 110, fees: perp }), n = trendNow(t, data(), [candle(230, { close: 96 })], now)!;
+    const { cost } = fundingOf({ side: 'short', t: day(220), entry: 100, stop: 110 }, data().funding.btc, day(229)), end = resultAt(t, 96, 'market', cost);
+    expect(cost).toBeCloseTo(-0.9, 9);
+    expect([n.r, n.money, n.exit]).toEqual([end.r, end.eur, 101]);
+  });
+  it('Stop heute schon berührt: zu Ende, auch wenn der Kurs wieder darüber liegt', () => {
+    expect(trendNow(own(), data(), [candle(230, { low: 90, close: 105 })], now)!.end).toBe('stop');
+    expect(trendNow(own({ side: 'short', stop: 110 }), data(), [candle(230, { high: 110 })], now)!.end).toBe('stop');
+    expect(trendNow(own(), data(), [candle(230, { low: 90.5, close: 95 })], now)!.end).toBeNull(); // unter dem 10-Tage-Tief zählt erst der Tagesschluss
+  });
+  it('gestrige Kerze noch nicht in der Datei, aber live gesehen: gleiche Regeln', () => {
+    const go = (over: object) => trendNow(own(), data(229), [candle(230), candle(229, over)], now)!;
+    expect(go({})).toMatchObject({ end: null, closed: day(230), paid: day(229) });
+    expect(go({ close: 98.5, low: 98 }).end).toBe('trail');
+    expect(go({ low: 89 }).end).toBe('stop');
+    expect(go({ low: 95 }).exit).toBe(95);
+  });
+  it('fehlt ein Tag oder die laufende Kerze: keine Bilanz', () => {
+    expect(trendNow(own(), data(229), [candle(230)], now)).toBeNull();
+    expect(trendNow(own(), data(228), [candle(230), candle(229)], now)).toBeNull();
+    expect(trendNow(own(), data(), [], now)).toBeNull();
+    expect(trendNow(own(), data(), [candle(230)], now + DAY * 1000)).toBeNull(); // alte Kerze nach Mitternacht
+    expect(trendNow(own({ trend: { t: day(230) } }), data(), [candle(230)], now)).toBeNull();
+  });
+  it('fehlendes Funding wird gezählt', () => {
+    const d = data();
+    d.funding.btc.set(day(225), { sum: 0.05, hours: 20 });
+    expect(trendNow(own(), d, [candle(230)], now)!.missing).toBe(4);
+  });
+  it('direkt nach dem Einstieg: nur Gebühren', () => {
+    const n = trendNow(own({ trend: { t: day(229) }, fees: perp }), data(), [candle(230)], now)!;
+    expect(n.money).toBeCloseTo(-2 * 100 * 0.0007, 9);
   });
 });

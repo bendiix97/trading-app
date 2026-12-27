@@ -1,12 +1,15 @@
 import { parseNumber } from './calc';
-import { cls, inR, isFresh, moneyOf, openHtml, pairName, perpOf, priceKey, reached, realHtml, sign, startOffer, type Live } from './balance';
+import { cls, inR, isFresh, moneyOf, openHtml, pairName, perpOf, priceKey, reached, realHtml, sign, startOffer, trendNow, type Live } from './balance';
 import { age, clock as when, DASH, dec, esc, usd } from './format';
 import { berlinDay, coinOf, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
+import { followJournal } from './drawings';
 import { journal } from './journalStore';
+import { COINS } from './coins';
+import { openFutures, type FuturesFeed } from './futuresFeed';
 import { openTickers, PERPS, SPOT } from './livePrices';
 import { keepOpen, retestsHtml, watchRetests } from './retestView';
 import { get } from './store';
-import { DAY, isLate, type How } from './trend';
+import { DAY, isLate, type How, type TrendCoin } from './trend';
 import { trendStanding } from './trendJournal';
 import { checkSoon, lookAt, watchTrades } from './watch';
 
@@ -39,12 +42,25 @@ function foundText(t: Trade): string {
 }
 const HOW: Record<How, string> = { stop: 'Stop berührt', trail: '10-Tage-Ausstieg' };
 const hoursText = (n: number) => (n ? ` Für ${n} ${n === 1 ? 'Stunde' : 'Stunden'} fehlt das Funding bei Kraken, sie sind nicht eingerechnet.` : '');
-/** Stand einer offenen Trendfolge-Übung zum letzten Tagesschluss. */
+const feeds = new Map<TrendCoin, { since: number; feed: FuturesFeed }>(); // laufende Tageskerze für Trendfolge-Übungen
+/** Stand einer offenen Trendfolge-Übung: beim Kurs von jetzt, sonst zum letzten Tagesschluss. */
 function trendHtml(t: Trade): string {
   const s = trendStanding(t), v = get('trend'), now = Date.now(), m = (n: number) => usd(n, coinOf(t).perpDigits);
   if (!s) return `<p>${v.loading ? 'Wird mit Tageskerzen geprüft …' : 'Die Tageskerzen sind gerade nicht erreichbar. Die App holt die Prüfung nach.'}</p>`;
+  const f = feeds.get(t.coin as TrendCoin), on = f?.feed.live() ?? false, n = f ? trendNow(t, v.data!, f.feed.bars(), now) : null;
+  const wait = `Ausstieg: Tagesschluss ${t.side === 'long' ? 'unter' : 'über'} ${m(n && on ? n.exit : s.exit)} oder Stop.`;
+  if (n?.end) return `<p><b>${HOW[n.end]}.</b> Der Trade ist zu Ende. Die App trägt das Ergebnis ein, sobald die fertige Tageskerze da ist.</p><small>Kraken ${coinOf(t).symbol} K-Perp, laufende Tageskerze</small>`;
+  if (n && on) {
+    const until = (x: number) => when(x * 1000, now), got = v.time ? `, abgerufen ${when(v.time, now)}` : '';
+    return `<div class="balance"><small>Bilanz jetzt</small><div class="big ${cls(n.r)}">${inR(n.r)} <span>${sign(n.money)}${usd(Math.abs(n.money))}</span></div></div>
+      <p>Kurs ${m(n.price)}, ${sign(n.move)}${dec(Math.abs(n.move))}\u00a0% seit dem Einstieg.</p><p>${wait}</p>
+      <small>Wenn der Trade jetzt endet: nach Gebühren und Funding.${hoursText(n.missing)} Live, Kraken ${coinOf(t).symbol} K-Perp</small>
+      <div><small>${n.closed === n.paid ? `Ausstieg und Funding: Tageskerzen bis ${until(n.closed)}` : `Ausstieg: Tageskerzen bis ${until(n.closed)}, Funding bis ${until(n.paid)}`}${got}</small></div>`;
+  }
+  if (f && !on && navigator.onLine && now - f.since < 10_000) return '<p>Kurs wird geladen …</p>';
   const old = v.status === 'stale' || isLate(s.last, now), source = `<small>Kraken Perps, Tageskerze bis ${when((s.last + DAY) * 1000, now)}, abgerufen ${when(v.time!, now)}${old ? ' <span class="badge">veraltet</span>' : ''}</small>`;
-  return `<p>${s.first ? 'Noch kein Tagesschluss seit dem Einstieg.' : `Läuft. Beim Tagesschluss ${m(s.close)} wären es <b class="${cls(s.r)}">${inR(s.r)}</b> nach Gebühren und Funding.${hoursText(s.missing)}`}</p><p>Ausstieg: Tagesschluss ${t.side === 'long' ? 'unter' : 'über'} ${m(s.exit)} oder Stop.</p>${source}`;
+  const why = on ? 'Die letzte Tageskerze fehlt noch. Bis sie da ist, gibt es keine Bilanz zum Kurs von jetzt.' : 'Der Live-Kurs ist gerade nicht abrufbar.';
+  return `<p>${why}</p><p>${s.first ? 'Noch kein Tagesschluss seit dem Einstieg.' : `Beim Tagesschluss ${m(s.close)} wären es <b class="${cls(s.r)}">${inR(s.r)}</b> nach Gebühren und Funding.${hoursText(s.missing)}`}</p><p>${wait}</p>${source}`;
 }
 const live = new Map<string, Live>(); // letzter Live-Kurs je Handelspaar oder Kontrakt
 const lines = new Map<typeof SPOT, { key: string; since: number; stop: () => void }>(); // offene Live-Verbindungen
@@ -145,8 +161,23 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
       }) });
     }
   }
+  /** Laufende Tageskerze je Coin, solange dort eine Trendfolge-Übung offen ist */
+  function connectDays(): void {
+    const coins = new Set(visible() && kind === 'uebung' ? journal.trades.filter((t) => t.trend && !t.exit).map((t) => t.coin as TrendCoin) : []);
+    for (const [coin, { feed }] of feeds) if (!coins.has(coin)) { feed.close(); feeds.delete(coin); }
+    for (const coin of coins) if (!feeds.has(coin)) {
+      let told = 0;
+      feeds.set(coin, { since: Date.now(), feed: openFutures(() => {
+        if (!visible()) return connectDays();
+        if (Date.now() - told < 1000) return; // Kraken meldet jeden Trade
+        told = Date.now();
+        repaint();
+      }, COINS[coin].future, '1d') });
+    }
+  }
   function watch(): void {
     connect();
+    connectDays();
     repaint();
     if (document.visibilityState !== 'visible' || !navigator.onLine) return;
     void watchRetests((changed) => { waiting ||= changed; repaint(); });
@@ -199,6 +230,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
         <small>Beim Laden kommen Trades dazu. Gelöscht wird nichts.</small></section>`;
     preview();
     connect();
+    connectDays();
   }
 
   async function backup(): Promise<void> {
@@ -251,7 +283,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
     else if (act === 'start') {
       const s = offerOf(t)?.trade;
       if (!s) return repaint(); // Kurs gerade nicht sicher bekannt oder schon gelaufen
-      if (journal.put(s)) { checkSoon(t.id); message = 'Gestartet. Ab jetzt läuft die Bilanz.'; }
+      if (journal.put(s)) { checkSoon(t.id); followJournal(); message = 'Gestartet. Ab jetzt läuft die Bilanz.'; }
     } else if (act === 'edit') {
       const x = t.exit, look = lookAt(t.id), l = live.get(priceKey(t));
       const current = !x && t.watch?.filled && look.state === 'ok' && Date.now() - look.time! < 120_000 ? (isFresh(l, Date.now()) ? l.price : look.price) : null;

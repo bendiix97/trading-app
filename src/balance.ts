@@ -1,8 +1,10 @@
 // Bilanz eines offenen Trades beim aktuellen Kurs: Rechnung und Text. Kein Zugriff auf Netz oder Speicher.
 import { COINS, pairOf } from './coins';
 import { age, dec, moneyIn } from './format';
-import { coinOf, resultAt, type Trade } from './journal';
+import type { Candle } from './chartTools';
+import { coinOf, positionOf, resultAt, type Trade } from './journal';
 import { startNow, type Start } from './practice';
+import { DAY, follow, fundingOf, nextExit, type How, type Trend, type TrendCoin } from './trend';
 import type { Look } from './watch';
 
 export const sign = (n: number) => (n > 0.004 ? '+' : n < -0.004 ? '−' : '');
@@ -85,4 +87,16 @@ export function realHtml(t: Trade, live: Live | undefined, now: number, online: 
   return `${balanceHtml(t, price, isFresh(live, now) ? `Live, ${name}` : `${name}, Stand ${age(time, now)}${old ? ' <span class="badge">veraltet</span>' : ''}`)}
     ${at ? `<p class="warnt">Der Kurs hat ${at === 'Stop' ? 'deinen Stop' : 'dein Ziel'} erreicht. Ist der Trade beendet, trag das Ergebnis unter „Abschließen“ ein.</p>` : ''}
     <div><small>Gerechnet ab dem Einstieg oben. Ob der Trade bei Kraken läuft, sieht die App nicht.</small></div>`;
+}
+
+export interface TrendNow { end: How | null; price: number; r: number; money: number; move: number; exit: number; missing: number; closed: number; paid: number } // end: nach den Regeln schon zu Ende · closed: letzter Tagesschluss · paid: Funding bis dahin eingerechnet (Sekunden)
+/** Trendfolge-Übung beim Kurs von jetzt. days: Tageskerzen der Live-Verbindung samt der laufenden von heute. null: Zwischen den fertigen Kerzen und heute fehlt ein Tag, dann ist nicht sicher, ob der Trade noch läuft. */
+export function trendNow(t: Trade, data: Trend, days: readonly Candle[], now: number): TrendNow | null {
+  const coin = t.coin as TrendCoin, p = positionOf(t), done = data.coins[coin], from = done.at(-1)!.t;
+  const more = days.map((c) => ({ t: c.timestamp / 1000, o: c.open, h: c.high, l: c.low, c: c.close, v: 0 })).filter((b) => b.t > from).sort((a, b) => a.t - b.t);
+  const today = more.pop(), bars = [...done, ...more];
+  if (!today || today.t !== Math.floor(now / 1000 / DAY) * DAY || bars.at(-1)!.t !== today.t - DAY || more.some((b, i) => b.t !== from + (i + 1) * DAY) || today.t <= p.t) return null;
+  const { cost, missing } = fundingOf(p, data.funding[coin], from), { r, eur } = resultAt(t, today.c, 'market', cost);
+  const end = follow(p, bars)?.how ?? ((t.side === 'long' ? today.l <= p.stop : today.h >= p.stop) ? 'stop' : null);
+  return { end, price: today.c, r, money: eur, move: (today.c / p.entry - 1) * 100, exit: nextExit(t.side, bars), missing, closed: today.t, paid: from + DAY };
 }

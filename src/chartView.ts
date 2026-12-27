@@ -2,7 +2,8 @@
 import { init, registerLocale, type Chart, type Overlay, type OverlayCreate, type Period, type YAxisOverride } from 'klinecharts';
 import { parseNumber, targetForRule, type Side } from './calc';
 import { chartTrade, savedAccount, type Idea } from './calculator';
-import { practice, type Practice } from './practice';
+import { practice, toolTrade, type Practice } from './practice';
+import { drawings as store, followJournal, keepDrawings } from './drawings';
 import { openFeed, type FeedState } from './chartFeed';
 import { footprintHelp, openFootprint } from './footprintView';
 import { openFutures, type FuturesFeed } from './futuresFeed';
@@ -19,7 +20,7 @@ import { openTouch, type Spot } from './touch';
 import { dayOf, trendCard, trendShort } from './trendCard';
 import { dayCandles, trendView, widen } from './trendChart';
 
-const SETTINGS = 'chart-v1', DRAWINGS = 'zeichnungen-v1';
+const SETTINGS = 'chart-v1';
 const PALETTE = ['#2f8fff', '#f2a900', '#12b886', '#f0525f', '#a26bff'];
 const LINES: Record<number, string> = { 9: '#f0525f', 20: '#2f8fff', 50: '#f2a900', 100: '#12b886', 200: '#a26bff' };
 const PERIODS: Record<Frame, Period> = { '1m': { type: 'minute', span: 1 }, '5m': { type: 'minute', span: 5 }, '15m': { type: 'minute', span: 15 }, '1h': { type: 'hour', span: 1 }, '4h': { type: 'hour', span: 4 }, '1T': { type: 'day', span: 1 }, '1W': { type: 'week', span: 1 } };
@@ -43,8 +44,6 @@ export const setOpen = (open: boolean) => shown?.(open);
 export interface Ways { check: (idea: Idea) => void; tests: () => void; journal: () => void; account: (c: Currency, text: string) => void }
 export function mountChart(root: HTMLElement, go: Ways): void {
   const settings = readSettings(readLocal<unknown>(SETTINGS, null));
-  const store: Record<string, Drawing[]> = {};
-  for (const [key, all] of Object.entries(readLocal<Record<string, unknown>>(DRAWINGS, {}))) if (Array.isArray(all)) store[key] = all.filter(isDrawing);
   const undo: Record<string, string[]> = {};
 
   root.innerHTML = `<div class="chart-row"><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.name}">${c.symbol}</button>`).join('')}</div>
@@ -162,16 +161,23 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     onRightClick: (e) => (e as { preventDefault?: () => void }).preventDefault?.(),
   };
   const mine = () => chart.getOverlays({ groupId: 'mine' }).filter((o) => o.currentStep === -1) as Overlay<Extra>[];
+  /** Eine eingetragene Übung hält ihr Werkzeug fest, solange sie offen ist. Sonst passt es nicht mehr zum Journal. */
+  const held = (tool: Tool, values: number[]) => isPosition(tool) && !!toolTrade(journal.trades, settings.coin, cur(), tool, values);
+  const current = (): Drawing[] => mine().map((o) => ({ id: o.id, tool: o.name as Tool, color: o.extendData.color, text: o.extendData.text, points: o.points.map((p) => ({ t: p.timestamp!, v: p.value! })) })).filter(isDrawing);
   function saveDrawings(remember = true): void {
-    const next: Drawing[] = mine().map((o) => ({ id: o.id, tool: o.name as Tool, color: o.extendData.color, text: o.extendData.text, points: o.points.map((p) => ({ t: p.timestamp!, v: p.value! })) })).filter(isDrawing);
-    const before = JSON.stringify(store[key] ?? []);
+    const next = current(), before = JSON.stringify(store[key] ?? []);
     if (before === JSON.stringify(next)) return;
     if (remember) undo[key] = [...(undo[key] ?? []), before].slice(-30);
     store[key] = next;
-    writeLocal(DRAWINGS, store);
+    keepDrawings();
     paintBar();
+    if (!followJournal()) return;
+    const id = selected?.id;
+    showDrawings();
+    select(mine().find((o) => o.id === id) ?? null);
   }
   function showDrawings(): void {
+    followJournal();
     select(null);
     cancel();
     chart.removeOverlay({ groupId: 'mine' });
@@ -309,7 +315,6 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     mark(o);
     panel.hidden = !o;
     if (!o) { panel.innerHTML = ''; return; }
-    chart.overrideOverlay({ id: o.id, lock: false });
     const tool = o.name as Tool, input = (id: string, name: string) => `<label>${name}<div class="input"><input id="p-${id}" inputmode="decimal" autocomplete="off"></div></label>`;
     const also = !isPosition(tool) || trendOn() ? '' : testOn() ? '<button type="button" id="p-test" class="also">Als Test ins Journal</button>' : '<button type="button" id="p-check" class="also">Im Rechner prüfen</button>';
     panel.innerHTML = `<h2>${TOOLS[tool].name}${also}${round('p-bin', 'Löschen', SIGNS.bin)}${round('p-close', 'Schließen', SIGNS.close)}</h2>${isPosition(tool)
@@ -383,10 +388,11 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   }
   function paintPractice(o: Overlay<Extra>): void {
     const p = practiceOf(o), log = panel.querySelector<HTMLButtonElement>('#p-log')!, info = panel.querySelector('#p-info')!;
+    for (const el of panel.querySelectorAll<HTMLInputElement>('.three-in input')) el.disabled = p.known;
     log.textContent = p.known ? 'Im Journal ansehen' : 'Als Übung ins Journal';
     log.disabled = !p.known && !!p.problem;
     if (info.querySelector('#p-account')) return; // gerade wird der Kontostand eingetippt
-    info.innerHTML = p.known ? '<p>Als Übung eingetragen. Die App prüft mit Kraken-Kursen, was zuerst kommt.</p>' : p.problem ? `<p class="warnt">${esc(p.problem)}</p>` : breakText(p);
+    info.innerHTML = p.known ? '<p>Als Übung eingetragen. Solange sie offen ist, bleibt die Zeichnung fest. Zum Ändern die Übung im Journal löschen.</p>' : p.problem ? `<p class="warnt">${esc(p.problem)}</p>` : breakText(p);
   }
   function move(o: Overlay<Extra>, v: [number, number, number]): void {
     chart.overrideOverlay({ id: o.id, points: o.points.map((p, i) => ({ timestamp: p.timestamp, value: roundTick(v[i]!) })) });
@@ -400,7 +406,8 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   function paintPanel(): void {
     const o = selected;
     if (!o) return;
-    const tool = o.name as Tool;
+    const tool = o.name as Tool, fixed = held(tool, prices(o));
+    if (o.lock !== fixed || o.needDefaultPointFigure === fixed) chart.overrideOverlay({ id: o.id, lock: fixed, needDefaultPointFigure: !fixed }); // fest: ohne Griffe
     if (!isPosition(tool)) { press('[data-color]', (b) => Number(b.dataset.color) === o.extendData.color); return; }
     const v = prices(o), money = moneyIn(cur()), { mode, fees } = chartTrade(settings.coin, cur(), tool, futuresOn()), q = position(tool, ...v, fees), t = ruleTarget(o);
     ['entry', 'stop', 'target'].forEach((id, i) => { const el = panel.querySelector<HTMLInputElement>(`#p-${id}`)!; if (el !== document.activeElement || !panel.contains(document.activeElement)) el.value = dec(v[i]!, context.tick); });
@@ -408,7 +415,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
       ? `Stop ${plus(q.stopPct)}, Ziel ${plus(q.targetPct)}. CRV ${ratio(q.crv)}, nach Gebühren <b class="${q.ok ? 'up' : 'down'}">${ratio(q.net)}</b> (${TRADED[mode]}). ${q.ok ? 'Regel 1 : 2 erfüllt.' : 'Regel 1 : 2 nicht erfüllt.'}${mode === 'margin' && tool === 'short' ? ' Short geht nur mit Margin.' : ''}`
       : 'Die Gebühren im Rechner fehlen oder sind ungültig.';
     const rule = panel.querySelector<HTMLButtonElement>('#p-rule')!;
-    rule.disabled = !t || t === v[2];
+    rule.disabled = fixed || !t || t === v[2];
     rule.textContent = t ? `1 : 2 bei ${money(t, context.tick)}` : '1 : 2 nicht möglich';
     paintPractice(o);
   }
@@ -738,11 +745,15 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   $('#chart-auto').onclick = () => { touch.auto(); paintAuto(); };
   document.addEventListener('pointerup', () => { if (open) setTimeout(paintAuto); }); // nach touchend, dort fällt die Entscheidung
   $('#chart-undo').onclick = () => {
-    const last = undo[key]?.pop();
-    if (last === undefined) return;
-    store[key] = JSON.parse(last) as Drawing[];
-    writeLocal(DRAWINGS, store);
-    showDrawings();
+    const now = store[key] ?? [], stay = now.filter((d) => held(d.tool, d.points.map((p) => p.v)));
+    for (let last = undo[key]?.pop(); last !== undefined; last = undo[key]?.pop()) {
+      const old = JSON.parse(last) as Drawing[], next = [...old.map((d) => stay.find((x) => x.id === d.id) ?? d), ...stay.filter((x) => !old.some((d) => d.id === x.id))];
+      if (JSON.stringify(next) === JSON.stringify(now)) continue; // hätte nur ein festes Werkzeug geändert
+      store[key] = next;
+      keepDrawings();
+      return showDrawings();
+    }
+    paintBar();
   };
   hint.querySelector('button')!.onclick = cancel;
   $('.favs').onclick = (e) => {
@@ -753,9 +764,11 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   root.querySelectorAll<HTMLElement>('[data-frame]').forEach((b) => { b.onclick = () => { settings.frame = b.dataset.frame as Frame; keep(); load(); }; });
   chart.subscribeAction('onVisibleRangeChange', () => { $('#chart-now').hidden = !bars.length || chart.getVisibleRange().to >= bars.length; });
 
-  // Fast ohne Breite (kurz beim Umbauen der Seite) verliert der Chart seine rechte Kante, deshalb dann nichts tun.
+  // Fast ohne Breite (anderer Tab, kurz beim Umbauen der Seite) verliert der Chart seine rechte Kante, deshalb dann nichts tun. Der Baukasten misst auch von sich aus nach.
+  const tiny = () => !canvas.clientHeight || canvas.clientWidth < 100, resize = chart.resize.bind(chart);
+  chart.resize = () => { if (!tiny()) resize(); };
   new ResizeObserver(() => {
-    if (!canvas.clientHeight || canvas.clientWidth < 100) return;
+    if (tiny()) return;
     chart.resize();
     fitPanes();
     // Neben den Kerzen bleibt höchstens gut die Hälfte leer, auch nach kräftigem Wischen
@@ -773,7 +786,13 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   shown = (next) => {
     if (next === open) return;
     open = next;
-    if (open) { if (key === spotKey() && bars.length) listen(); else load(); return; }
+    if (open) {
+      if (key !== spotKey() || !bars.length) { load(); return; }
+      if (followJournal() || JSON.stringify(current()) !== JSON.stringify(store[key] ?? [])) showDrawings();
+      else paintPanel(); // die Übung kann inzwischen beendet oder gelöscht sein
+      listen();
+      return;
+    }
     stop?.();
     stop = null;
     stopFoot?.();

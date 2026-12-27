@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { computeTrade } from '../src/calc';
 import { isTrade, resultAt, type Trade } from '../src/journal';
-import { practice, type Plan } from '../src/practice';
+import type { Drawing, Tool } from '../src/chartTools';
+import { matchTools, practice, startNow, toolTrade, type Plan } from '../src/practice';
 
 const NOW = Date.parse('2026-12-27T12:00:00Z');
 const free = { entry: 0, stop: 0, target: 0, open: 0 }, perp = { entry: 0.05, stop: 0.05, target: 0.02, open: 0 };
@@ -88,5 +89,42 @@ describe('Übung aus dem Chart', () => {
     expect(practice(plan({ fees: { ...perp, entry: null } }), [], NOW)).toMatchObject({ trade: null, problem: expect.stringContaining('Gebühren') });
     expect(practice(plan({ riskPct: 2 }), [], NOW)).toMatchObject({ trade: null, problem: expect.stringContaining('1 %') });
     expect(practice(plan({ riskPct: null }), [], NOW)).toMatchObject({ trade: null, problem: expect.stringContaining('Risiko') });
+  });
+});
+
+describe('Werkzeug im Chart und Übung bleiben gleich', () => {
+  const tool = (v: number[], name: Tool = 'long', id = 'a'): Drawing => ({ id, tool: name, color: 0, text: '', points: v.map((x, i) => ({ t: i, v: x })) });
+  const at = (d: Drawing) => d.points.map((p) => p.v), started = (price: number, over: Partial<Plan> = {}) => startNow(saved(plan(over)), price, [], NOW).trade!;
+  it('findet die offene Übung an den Preisen, vor und nach dem eigenen Start', () => {
+    const t = saved(plan()), s = started(50200);
+    const find = (list: Trade[], v: number[], side: 'long' | 'short' = 'long') => toolTrade(list, 'btc', 'usd', side, v);
+    expect(find([t], [50000, 49500, 51500])).toBe(t);
+    expect(find([s], [50000, 49500, 51500])).toBe(s);
+    expect(find([s], [50200, 49500, 51500])).toBe(s);
+    for (const v of [[50075, 49500, 51500], [50000, 49575, 51500], [50000, 49500, 51575]]) expect(find([t, s], v)).toBeUndefined();
+    expect(find([t], [50000, 49500, 51500], 'short')).toBeUndefined();
+    expect(find([closed(49500), saved(plan(), { kind: 'echt' }), saved(plan(), { target: null, trend: { t: 1 } })], [50000, 49500, 51500])).toBeUndefined();
+    expect(toolTrade([t], 'eth', 'usd', 'long', [50000, 49500, 51500])).toBeUndefined();
+    expect(toolTrade([t], 'btc', 'eur', 'long', [50000, 49500, 51500])).toBeUndefined();
+  });
+  it('nach dem eigenen Start übernimmt das Werkzeug den echten Einstieg, Stop und Ziel bleiben', () => {
+    const s = started(50200.3), all = { 'btc-usd': [tool([50000, 49500, 51500]), tool([50075, 49575, 51575], 'long', 'b'), tool([50000, 49500], 'segment', 'c')], 'btc-futures': [tool([50000, 49500, 51500])], 'btc-eur': [tool([50000, 49500, 51500])], 'eth-usd': [tool([50000, 49500, 51500])] };
+    expect(matchTools(all, [s])).toBe(true);
+    expect(all['btc-usd'].map(at)).toEqual([[50200.3, 49500, 51500], [50075, 49575, 51575], [50000, 49500]]);
+    expect(at(all['btc-futures'][0]!)).toEqual([50200.3, 49500, 51500]);
+    expect([at(all['btc-eur'][0]!), at(all['eth-usd'][0]!)]).toEqual([[50000, 49500, 51500], [50000, 49500, 51500]]);
+    expect(matchTools(all, [s])).toBe(false); // zweites Mal: nichts mehr zu tun
+    expect(practice(plan({ entry: 50200 }), [s], NOW).known).toBe(true); // Futures-Chart zeigt ganze Dollar
+  });
+  it('Short in Euro, und unbekannte Einträge stören nicht', () => {
+    const s = started(98, { coin: 'sol', currency: 'eur', mode: 'margin', side: 'short', entry: 100, stop: 102, target: 90, fees: { entry: 0.8, stop: 0.8, target: 0.4, open: 0.04 }, minVolume: null });
+    const all = { 'sol-eur': [tool([100, 102, 90], 'short')], 'alt-usd': [tool([100, 102, 90], 'short')] };
+    expect(matchTools(all, [s])).toBe(true);
+    expect([at(all['sol-eur'][0]!), at(all['alt-usd'][0]!)]).toEqual([[98, 102, 90], [100, 102, 90]]);
+  });
+  it('mehrere gleiche Übungen: Die mit genau diesem Einstieg gewinnt', () => {
+    const a = started(50200), b = saved(plan(), { id: 'zweite' }), all = { 'btc-usd': [tool([50000, 49500, 51500])] };
+    expect(toolTrade([a, b], 'btc', 'usd', 'long', [50000, 49500, 51500])).toBe(b);
+    expect(matchTools(all, [a, b])).toBe(false);
   });
 });

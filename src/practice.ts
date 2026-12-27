@@ -1,5 +1,6 @@
 // Übung direkt vom Long- oder Short-Werkzeug im Chart, und wartende Übung selbst starten. Checkliste und Begründung gibt es nur im Rechner (Entscheidung des Nutzers), alle anderen Regeln gelten. Kein Zugriff auf Anzeige, Speicher oder Netz.
 import { computeTrade, MAX_LEVERAGE, MIN_CRV, pct, perCoin, perpLiquidation, type Fees, type Mode, type Side } from './calc';
+import { isPosition, type Drawing } from './chartTools';
 import { COINS, type Coin, type Currency } from './coins';
 import { berlinDay, journalLocks, type Trade } from './journal';
 
@@ -8,9 +9,30 @@ export interface Plan { coin: Coin; currency: Currency; mode: Mode; side: Side; 
  *  breaks: weitere Gründe für einen Regelbruch neben 1 : 2 (crvBad). */
 export interface Practice { trade: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'> | null; needsAccount: boolean; problem: string; known: boolean; crvBad: boolean; breaks: string[] }
 
+type Prices = readonly number[]; // Einstieg, Stop, Ziel
+/** Die offene Übung zu einem Werkzeug im Chart: gleiche Preise, so genau wie das Journal sie zeigt. Nach einem eigenen Start zählt auch der geplante Einstieg. */
+export function toolTrade(trades: readonly Trade[], coin: Coin, currency: Currency, side: Side, [entry, stop, target]: Prices): Trade | undefined {
+  const all = trades.filter((t) => {
+    const near = (a: number, b: number | null) => b !== null && Math.abs(a - b) <= 0.5 / 10 ** (t.mode === 'futures' ? COINS[coin].perpDigits : COINS[coin].tick) + 1e-9;
+    return t.kind === 'uebung' && !t.trend && !t.exit && (t.coin ?? 'btc') === coin && (t.currency ?? 'eur') === currency && t.side === side && near(stop!, t.stop) && near(target!, t.target) && (near(entry!, t.entry) || near(entry!, t.manual?.planned ?? null));
+  });
+  return all.find((t) => t.entry === entry) ?? all[0];
+}
+/** Zeichnungen übernehmen die Preise ihrer Übung, etwa den Einstieg nach einem eigenen Start. all: Zeichnungen je Chart, z. B. btc-eur, btc-usd, btc-futures. Gibt zurück, ob sich etwas geändert hat. */
+export function matchTools(all: Record<string, Drawing[]>, trades: readonly Trade[]): boolean {
+  let changed = false;
+  for (const [key, list] of Object.entries(all)) for (const d of list) {
+    const [coin, kind] = key.split('-') as [Coin, string];
+    if (!isPosition(d.tool) || !COINS[coin]) continue;
+    const t = toolTrade(trades, coin, kind === 'eur' ? 'eur' : 'usd', d.tool, d.points.map((p) => p.v));
+    if (t) [t.entry, t.stop, t.target!].forEach((v, i) => { const p = d.points[i]!; if (p.v !== v) { p.v = v; changed = true; } });
+  }
+  return changed;
+}
+
 export function practice(p: Plan, trades: readonly Trade[], now: number): Practice {
   const { coin, currency, mode, side, entry, stop, target, fees: f } = p, info = COINS[coin], perp = mode === 'futures';
-  const known = trades.some((t) => t.kind === 'uebung' && !t.trend && !t.exit && (t.coin ?? 'btc') === coin && (t.currency ?? 'eur') === currency && t.side === side && (t.manual?.planned ?? t.entry) === entry && t.stop === stop && t.target === target);
+  const known = !!toolTrade(trades, coin, currency, side, [entry, stop, target]);
   // Hängt nicht vom Kontostand ab und steht deshalb schon da, bevor er eingetragen ist.
   const costs = Object.values(f).every((v) => v !== null) ? perCoin(entry, stop, f) : null;
   const crvBad = !!costs && (Math.abs(target - entry) - costs.openFee - target * pct(f.target)) / costs.loss < MIN_CRV - 1e-6;
