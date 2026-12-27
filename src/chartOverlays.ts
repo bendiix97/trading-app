@@ -146,7 +146,7 @@ custom.push({
       if (width < 290) taken.push(at); // schmales Handy: nicht neben ein anderes Schild
       out.push({ type: 'text', ignoreEvent: true, attrs: { x: 5, y: at, text: `Deine Linie ${dec(v, digits)}`, align: 'left', baseline: 'middle' }, styles: { style: 'fill', color: (o.styles?.line as { color?: string } | undefined)?.color ?? context.text, backgroundColor: `${context.back}cc`, size: 12, weight: 600, borderSize: 0, borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 } });
     }
-    const low = bounding.height - (running ? 32 : past ? 64 : 11); // zurückgeschoben steht unten rechts der Knopf zum neuesten Kurs
+    const low = bounding.height - (past ? 64 : running ? 32 : 11); // zurückgeschoben steht unten rechts der Knopf zum neuesten Kurs
     // Schilder nie übereinander, nie außerhalb und nie auf dem Text unten
     const place = (m: TrendMark, wish: number[], text: string) => {
       const free = (v: number) => v >= 11 && v <= low && taken.every((t) => Math.abs(t - v) >= 20);

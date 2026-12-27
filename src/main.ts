@@ -5,7 +5,7 @@ import { openPrices } from './livePrices';
 import { priceCard, renderMarket } from './market';
 import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
-import type { Coin, Currency } from './coins';
+import type { Currency } from './coins';
 import { forgetOld, showSchool } from './schoolView';
 import { renderLage } from './lageView';
 import { currency, needTrend, onChange, putPrices, refresh, showCalculator, showLage } from './store';

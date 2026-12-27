@@ -16,7 +16,7 @@ export function trendShort(v: TrendView | null, loading: boolean): { text: strin
 
 /** spot: Paar der Kerzen im Chart, wenn sie nicht von Kraken Futures kommen */
 export function trendCard(v: TrendView | null, coin: Coin, loading: boolean, fetched: number | null, now: number, spot: string | null = null): string {
-  const info = COINS[coin], m = (n: number) => usd(n, info.perpDigits), head = '<h2>Trendfolge</h2>';
+  const info = COINS[coin], m = (n: number) => usd(n, info.perpDigits).replace(' ', '\u00a0'), head = '<h2>Trendfolge</h2>';
   const foot = `${spot ? `<p class="fine">Kerzen im Chart: Kraken Spotmarkt (${spot}). Marken: Kraken Futures. Die Preise können etwas abweichen.</p>` : ''}<p class="fine">Nur Werte aus vergangenen Kursen, keine Empfehlung.${fetched ? `<br>Quelle: Kraken Futures (${info.future}), abgerufen ${clock(fetched, now)}` : ''}</p>`;
   if (!v) return loading ? `${head}<p>Wird geladen …</p>` : `${head}<p><b>Keine aktuellen Daten.</b> Die Tageskerzen sind gerade nicht erreichbar. Die App versucht es weiter.</p>${foot}`;
   if (!v.levels) return `${head}<p><b>Keine aktuellen Daten.</b> ${v.fresh === 'late' ? `Die Tageskerze vom ${dayOf(yesterday(now))} fehlt noch. Sie kommt automatisch, oft mit Verspätung.` : `Die letzte Tageskerze ist vom ${dayOf(v.last.t)}.`} Deshalb gibt es gerade keine Marken.</p>${foot}`;
