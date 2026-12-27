@@ -3,6 +3,7 @@ import { age, clock as when, DASH, dec, esc, moneyIn, usd } from './format';
 import { berlinDay, coinOf, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
 import { pairOf } from './coins';
+import { keepOpen, retestsHtml, watchRetests } from './retestView';
 import { get } from './store';
 import { DAY, isLate, type How } from './trend';
 import { trendStanding } from './trendJournal';
@@ -62,7 +63,7 @@ function liveHtml(t: Trade): string {
   return `<p>Läuft. Beim Kurs ${money(look.price!, digits)} wären es <b class="${cls(r)}">${inR(r)}</b> nach Gebühren.</p>${source}`;
 }
 
-export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; watch: () => void; changed: () => void } {
+export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; toTests: () => void; watch: () => void; changed: () => void } {
   const pressed = (on: boolean) => `aria-pressed="${on}"`;
   const stat = (name: string, value: string, help: string, c = '') => `<div class="row"><div><b>${name}</b><small>${help}</small></div><strong class="${c}">${value}</strong></div>`;
 
@@ -131,11 +132,13 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
     };
     repaint();
     if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+    void watchRetests((changed) => { waiting ||= changed; repaint(); });
     void watchTrades(() => draft?.id ?? null, (changed) => { waiting ||= changed; repaint(); });
   }
 
   function render(showKind?: Kind): void {
     waiting = false;
+    keepOpen(root);
     if (showKind) { kind = showKind; draft = null; message = ''; }
     const now = Date.now();
     const mine = journal.trades.filter((t) => t.kind === kind);
@@ -159,7 +162,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
         ${stat('Trefferquote', four.count ? `${dec(four.hitRate! * 100, 0)} %` : DASH, 'So viele waren im Plus')}
         ${stat('Gesamt', four.count ? inR(four.sum) : DASH, 'Nach Gebühren und Funding', cls(four.sum))}
         ${stat('Pro Trade', four.count ? inR(four.expectancy!) : DASH, 'Im Schnitt', cls(four.expectancy ?? 0))}
-        <p class="fine">Zählt nicht zum Monatsziel und nicht zur Statistik unten. Übung. Backtest kein Beweis.</p></section>` : ''}
+        <p class="fine">Zählt nicht zum Monatsziel und nicht zur Statistik unten. Übung. Backtest kein Beweis.</p></section>${retestsHtml(now)}` : ''}
       <section class="card"><h2>Statistik (${kind === 'uebung' ? 'Übung' : 'Echt'})</h2>${all.count ? `
         ${stat('Abgeschlossene Trades', String(all.count), `${all.wins} Gewinner`)}
         ${stat('Trefferquote', `${dec(all.hitRate! * 100, 0)} %`, 'So viele deiner Trades waren im Plus')}
@@ -173,14 +176,14 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
       ${done.length ? `<h3>Abgeschlossen</h3>${done.map(tradeCard).join('')}` : ''}
       <section class="card"><h2>Sicherung</h2><p>Dein Journal liegt nur auf diesem Gerät. Löschst du die App, ist es ohne Sicherung weg. In der Datei stehen Übung und Echt zusammen.</p>
         <p><b>Letzte Sicherung: ${journal.lastBackup ? age(journal.lastBackup, now) : 'noch nie'}</b></p>
-        <button type="button" class="button ghost" data-act="export" ${journal.trades.length ? '' : 'disabled'}>Als Datei sichern</button>
+        <button type="button" class="button ghost" data-act="export" ${journal.trades.length || journal.tests.length ? '' : 'disabled'}>Als Datei sichern</button>
         <label class="button ghost filebutton">Sicherung laden<input type="file" id="import" accept=".json,application/json"></label>
         <small>Beim Laden kommen Trades dazu. Gelöscht wird nichts.</small></section>`;
     preview();
   }
 
   async function backup(): Promise<void> {
-    const file = new File([toFile(journal.goal, [...journal.trades])], `trade-journal-${berlinDay(Date.now())}.json`, { type: 'application/json' });
+    const file = new File([toFile(journal.goal, [...journal.trades], [...journal.tests])], `trade-journal-${berlinDay(Date.now())}.json`, { type: 'application/json' });
     if (navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file] }); } catch (e) {
         message = (e as Error).name === 'AbortError' ? 'Sicherung abgebrochen.' : 'Die Sicherung hat nicht geklappt. Versuch es noch einmal.';
@@ -204,7 +207,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
     try {
       if (file.size > 5_000_000) throw new Error('Die Datei ist zu groß für eine Sicherung.');
       const m = journal.load(fromFile(await file.text()));
-      message = m ? `Geladen: ${m.added} neue und ${m.updated} aktualisierte Trades.` : '';
+      message = m ? `Geladen: ${m.added} neue und ${m.updated} aktualisierte Trades${m.tests ? `, ${m.tests} Retest-Tests` : ''}.` : '';
     } catch (e) { message = (e as Error).message; }
     draft = null;
     render();
@@ -219,6 +222,11 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
     if (act === 'export') return void backup();
     message = '';
     if (k) return render(k as Kind);
+    if (act === 'delete-test') {
+      if (!confirm('Diesen Test wirklich löschen? Das lässt sich nicht rückgängig machen.')) return;
+      journal.removeTest(b.closest<HTMLElement>('[data-test]')!.dataset.test!);
+      return render();
+    }
     if (!t) return;
     if (answer && t.exit) journal.put({ ...t, updatedAt: Date.now(), exit: { ...t.exit, rulesKept: answer === '1' } });
     else if (act === 'edit') {
@@ -257,6 +265,10 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
   });
   root.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement;
+    if (el.dataset.note !== undefined) {
+      const t = journal.tests.find((x) => x.id === el.closest<HTMLElement>('[data-test]')?.dataset.test);
+      if (t && !journal.putTest({ ...t, note: el.value.trim(), updatedAt: Date.now() })) render();
+    }
     if (el.id === 'import') void restore(el);
     if (el.id === 'goal') {
       const g = parseNumber(el.value);
@@ -267,5 +279,6 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
   });
   /** Die App hat eine Trendfolge-Übung beendet oder ergänzt. */
   const changed = () => { waiting = true; watch(); };
-  return { show: render, watch, changed };
+  const toTests = () => { render('uebung'); root.querySelector('#retests')!.scrollIntoView(); };
+  return { show: render, toTests, watch, changed };
 }

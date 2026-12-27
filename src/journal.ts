@@ -1,6 +1,7 @@
 // Journal-Regeln: Ergebnis in R, Statistik, Prüfung und Zusammenführen. Kein Zugriff auf Anzeige oder Speicher.
 import { COINS, type Coin, type Currency } from './coins';
 import { pct, perCoin, type Mode, type Side } from './calc';
+import { isRetest, type Retest } from './retest';
 import { DAY, follow, fundingOf, type Position, type Trend, type TrendCoin } from './trend';
 
 export type Kind = 'uebung' | 'echt';
@@ -113,9 +114,9 @@ export function isTrade(t: any): t is Trade {
     && (t.watch === undefined || (!!t.watch && isNum(t.watch.until, 1, 1e14) && (t.watch.filled === null || isNum(t.watch.filled, 1, 1e14))));
 }
 
-export interface JournalFile { app: 'trade-check'; version: 1; goal: number; trades: Trade[] }
-export const toFile = (goal: number, trades: Trade[]): string =>
-  JSON.stringify({ app: 'trade-check', version: 1, goal, trades } satisfies JournalFile, null, 1);
+export interface JournalFile { app: 'trade-check'; version: 1; goal: number; trades: Trade[]; tests?: Retest[] } // tests: Retest-Tests, fehlen in älteren Sicherungen
+export const toFile = (goal: number, trades: Trade[], tests: Retest[] = []): string =>
+  JSON.stringify({ app: 'trade-check', version: 1, goal, trades, ...(tests.length ? { tests } : {}) } satisfies JournalFile, null, 1);
 /** Liest eine Sicherung. Passt etwas nicht, wird die ganze Datei abgelehnt. */
 export function fromFile(text: string): JournalFile {
   let j: any;
@@ -125,11 +126,13 @@ export function fromFile(text: string): JournalFile {
   const bad = j.trades.findIndex((t: unknown) => !isTrade(t));
   if (bad >= 0) throw new Error(`Trade ${bad + 1} in der Datei ist beschädigt. Es wurde nichts geladen.`);
   if (new Set(j.trades.map((t: Trade) => t.id)).size !== j.trades.length) throw new Error('Die Datei enthält doppelte Trades. Es wurde nichts geladen.');
-  return { app: 'trade-check', version: 1, goal: isNum(j.goal, 0.1, 100) ? j.goal : 6, trades: j.trades };
+  const tests: unknown = j.tests ?? [];
+  if (!Array.isArray(tests) || !tests.every(isRetest) || new Set(tests.map((t) => t.id)).size !== tests.length) throw new Error('Die Retest-Tests in der Datei sind beschädigt. Es wurde nichts geladen.');
+  return { app: 'trade-check', version: 1, goal: isNum(j.goal, 0.1, 100) ? j.goal : 6, trades: j.trades, ...(tests.length ? { tests } : {}) };
 }
 
 /** Ergänzt fehlende Trades und übernimmt neuere Fassungen. Löscht nie etwas. */
-export function merge(own: Trade[], other: Trade[]): { trades: Trade[]; added: number; updated: number } {
+export function merge<T extends { id: string; updatedAt: number }>(own: T[], other: T[]): { trades: T[]; added: number; updated: number } {
   const map = new Map(own.map((t) => [t.id, t]));
   let added = 0, updated = 0;
   for (const t of other) {

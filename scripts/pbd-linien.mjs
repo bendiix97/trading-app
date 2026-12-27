@@ -1,6 +1,7 @@
 // Linien von gestern (POC, VAH, VAL, Form) und die 15-Minuten-Kerzen von gestern und heute, BTC bei Kraken Futures (PF_XBTUSD).
 // Schreibt public/data/pbd.json (nicht im Repo). Im Browser sind die Kerzen nicht abrufbar (keine CORS-Freigabe).
 // Jeder Lauf rechnet „gestern“ (Tag ab 0 Uhr UTC) neu. Ein ausgefallener Lauf nach Mitternacht holt sich so von selbst nach.
+// Schreibt auch public/data/pbd-14.json: die 15-Minuten-Kerzen der letzten 14 Tage für die Retest-Tests im Journal.
 // Fehlt eine Minute, gibt es keine Linien. Fehlende Kerzen bleiben weg, nichts wird geschätzt.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -46,8 +47,26 @@ export async function collect(nowMs, get = load) {
     return null; // keine Datei: Die App zeigt „keine aktuellen Daten“
   }
 }
+/** Kerzen der letzten 14 Tage. Fällt Kraken aus, bleibt der letzte veröffentlichte Stand samt seinem Alter. */
+export async function history(nowMs, get = load) {
+  const now = nowMs / 1000, from = Math.floor(now / DAY) * DAY - 14 * DAY;
+  try {
+    const bars = candles(await get(`${CHARTS}/15m?from=${from}&to=${Math.floor(now)}`), 900, from, now, now);
+    return { checked: nowMs, bars: bars.map((b) => [b.t * 1000, b.o, b.h, b.l, b.c]) };
+  } catch (e) {
+    console.warn(`Kerzen der letzten 14 Tage: ${e.message}. Nehme den letzten veröffentlichten Stand.`);
+    try { const old = await get(LIVE.replace('pbd.json', 'pbd-14.json')); if (old?.checked && Array.isArray(old.bars)) return old; } catch { /* auch nicht erreichbar */ }
+    return null;
+  }
+}
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const past = await history(Date.now());
+  if (past) {
+    await mkdir('public/data', { recursive: true });
+    await writeFile('public/data/pbd-14.json', JSON.stringify(past));
+    console.log('Kerzen der letzten 14 Tage', past.bars.length);
+  }
   const data = await collect(Date.now());
   if (data) {
     await mkdir('public/data', { recursive: true });

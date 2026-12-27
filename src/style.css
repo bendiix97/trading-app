@@ -306,3 +306,11 @@ body.full .with-lines .chart-box{height:max(260px,calc(100dvh - 260px - env(safe
 .facts{margin:8px 0;font-variant-numeric:tabular-nums}.facts div{display:flex;justify-content:space-between;gap:12px;padding:4px 0}.facts span{color:var(--dim)}
 .picker{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;gap:8px;text-align:center}
 .picker button{font-size:24px;padding:0}.picker p{color:var(--text);font-variant-numeric:tabular-nums}
+/* Retest-Tests im Journal */
+#retests{scroll-margin-top:calc(84px + env(safe-area-inset-top))}
+.retest{padding:12px 0;border-top:1px solid var(--line)}
+.retest h3{display:flex;align-items:center;gap:8px;margin:0}
+.retest p{margin:6px 0}
+.link{min-height:0;padding:0;border:0;background:none;box-shadow:none;color:var(--accent);font-weight:700;text-decoration:underline}
+#p-saved:empty{display:none}
+#p-saved{margin:8px 0 0}

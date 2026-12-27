@@ -9,6 +9,8 @@ import { formName, gaps, linesNow, merge, PRODUCT, reason, stoppedSince, yesterd
 import { context, plus, ratio, register, roundTick, type Extra, type Level } from './chartOverlays';
 import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, MAX_BELOW, position, readSettings, sidesOk, TOOLS, untilClose, type Candle, type Drawing, type Frame, type IndicatorId, type Tool } from './chartTools';
 import { COINS, type Coin } from './coins';
+import { journal } from './journalStore';
+import { create as createTest, type Retest } from './retest';
 import { age, clock, DASH, dec, esc, moneyIn } from './format';
 import { stoppedHtml } from './market';
 import { currency, get, onChange, readLocal, writeLocal } from './store';
@@ -33,7 +35,7 @@ const round = (id: string, name: string, d: string, more = '') => `<button type=
 let shown: ((open: boolean) => void) | null = null;
 export const setOpen = (open: boolean) => shown?.(open);
 
-export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): void {
+export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onTests: () => void): void {
   const settings = readSettings(readLocal<unknown>(SETTINGS, null));
   const store: Record<string, Drawing[]> = {};
   for (const [key, all] of Object.entries(readLocal<Record<string, unknown>>(DRAWINGS, {}))) if (Array.isArray(all)) store[key] = all.filter(isDrawing);
@@ -244,7 +246,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
     chart.overrideOverlay({ id: o.id, lock: false });
     const tool = o.name as Tool, input = (id: string, name: string) => `<label>${name}<div class="input"><input id="p-${id}" inputmode="decimal" autocomplete="off"></div></label>`;
     panel.innerHTML = `<h2>${TOOLS[tool].name}${round('p-bin', 'Löschen', SIGNS.bin)}${round('p-close', 'Schließen', SIGNS.close)}</h2>${isPosition(tool)
-      ? `<div class="three-in">${input('entry', 'Einstieg')}${input('stop', 'Stop')}${input('target', 'Ziel')}</div><p id="p-text" role="status"></p><div class="actions"><button type="button" id="p-rule"></button>${linesOn() ? '' : '<button type="button" id="p-check" class="button main">Im Rechner prüfen</button>'}</div>`
+      ? `<div class="three-in">${input('entry', 'Einstieg')}${input('stop', 'Stop')}${input('target', 'Ziel')}</div><p id="p-text" role="status"></p><div class="actions"><button type="button" id="p-rule"></button>${linesOn() ? '<button type="button" id="p-test" class="button main">Als Test ins Journal</button>' : '<button type="button" id="p-check" class="button main">Im Rechner prüfen</button>'}</div>${linesOn() ? '<p id="p-saved" role="status"></p>' : ''}`
       : `${tool === 'note' ? '<div class="input"><input id="p-note" maxlength="60" placeholder="Text" aria-label="Text"></div>' : ''}${tool === 'measure' ? '' : `<div class="colors" role="group" aria-label="Farbe">${PALETTE.slice(0, COLORS).map((_, i) => `<button type="button" data-color="${i}" aria-label="Farbe ${i + 1}"></button>`).join('')}</div>`}`}`;
     const p = <T extends HTMLElement = HTMLElement>(id: string) => panel.querySelector<T>(`#p-${id}`)!;
     p('close').onclick = () => select(null);
@@ -258,6 +260,13 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
         };
       }
       p('rule').onclick = () => { const t = ruleTarget(o); if (t) move(o, [prices(o)[0], prices(o)[1], t]); };
+      if (linesOn()) p('test').onclick = () => {
+        const now = Date.now(), [entry, stopAt, target] = prices(o), t = createTest({ side: tool, time: o.points[0]!.timestamp!, entry, stop: stopAt, target }, linesNow(get('linien', now).data, now), journal.tests, now, crypto.randomUUID());
+        const bad = typeof t === 'string' ? t : journal.putTest(t) ? '' : journal.problem;
+        p('saved').innerHTML = bad ? `<b class="warnt">${esc(bad)}</b>` : `Im Journal gespeichert${(t as Retest).late ? ', als nachträglich markiert' : ''}. <button type="button" class="link">Ansehen</button>`;
+        const see = p('saved').querySelector('button');
+        if (see) see.onclick = () => { document.body.classList.remove('full'); onTests(); };
+      };
       if (!linesOn()) p('check').onclick = () => { // der Rechner nimmt Kurse vom Spotmarkt
         const [entry, stopAt, target] = prices(o);
         document.body.classList.remove('full');

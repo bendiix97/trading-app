@@ -16,7 +16,7 @@ const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', lage: '
 const view = (id: string) => document.getElementById(id)!;
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
-const { show: showJournal, watch: watchJournal, changed: journalChanged } = mountJournal(view('v-journal'));
+const { show: showJournal, toTests, watch: watchJournal, changed: journalChanged } = mountJournal(view('v-journal'));
 const { update: updateCalculator, take, trend: openTrend } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
 declare global { interface Window { theme: { readonly choice: string; set(next: string): void } } } // public/theme.js
@@ -99,7 +99,7 @@ async function showChart(open: boolean): Promise<void> {
   if (!open && !chart) return;
   if (!chart) root.innerHTML = '<p>Chart wird geladen …</p>';
   try {
-    const m = await (chart ??= import('./chartView').then((c) => { c.mountChart(root, (idea) => { take(idea); location.hash = 'rechner'; }); return c; }));
+    const m = await (chart ??= import('./chartView').then((c) => { c.mountChart(root, (idea) => { take(idea); location.hash = 'rechner'; }, () => { addEventListener('hashchange', toTests, { once: true }); location.hash = 'journal'; }); return c; }));
     m.setOpen(!root.hidden && document.visibilityState === 'visible');
   } catch (e) {
     console.warn('Chart', e);
