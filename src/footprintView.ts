@@ -10,7 +10,7 @@ const sign = (n: number) => { const t = dec(Math.abs(n), 1); return t === '0,0' 
 const money = (cur: Currency) => (cur === 'usd' ? '$' : '€');
 
 /** Lädt einmal sofort, danach nur, solange die Karte zu sehen ist. Gibt eine Funktion zum Beenden zurück. */
-export function openFootprint(card: HTMLElement, cur: Currency, onStep: (step: number) => void): () => void {
+export function openFootprint(card: HTMLElement, cur: Currency, futures: boolean, onStep: (step: number) => void): () => void {
   const pair = pairOf('btc', cur);
   let cells: Cells = new Map(), lastId = 0, since = '', at: number | null = null, closed = false, busy = false, failed = false, seen = false, tried = 0;
   const body = card.querySelector<HTMLElement>('#foot-body')!;
@@ -57,7 +57,7 @@ export function openFootprint(card: HTMLElement, cur: Currency, onStep: (step: n
     body.innerHTML = `<div class="f-row head"><span></span>${t.columns.map((c, i) => `<b>${time.format(c.start)}${i === SHOWN - 1 ? ' <small>läuft</small>' : ''}</b>`).join('')}</div>
       ${t.levels.map((l) => `<div class="f-row"><small>${dec(l, 0)}</small>${t.columns.map((c) => cell(c.cells.get(l), c.top === l)).join('')}</div>`).join('') || '<p>Keine Trades in dieser Zeit.</p>'}
       <div class="f-row sum"><small>Delta</small>${t.columns.map((c) => `<b class="${sign(c.delta).startsWith('+') ? 'up' : sign(c.delta).startsWith('−') ? 'down' : ''}">${sign(c.delta)}</b>`).join('')}</div>
-      <p class="fine${old ? ' warnt' : ''}">In BTC. Kraken ${pair.label}, ${old ? `veraltet, Stand ${clock(at, now)}` : age(at, now)}</p>`;
+      <p class="fine${old ? ' warnt' : ''}">In BTC. ${futures ? 'Spotmarkt, nicht Futures: ' : ''}Kraken ${pair.label}, ${old ? `veraltet, Stand ${clock(at, now)}` : age(at, now)}</p>`;
   }
   const watch = new IntersectionObserver((list) => { seen = list.at(-1)!.isIntersecting; if (seen) void load(); });
   watch.observe(card);
@@ -68,7 +68,7 @@ export function openFootprint(card: HTMLElement, cur: Currency, onStep: (step: n
 }
 
 /** Erklärung hinter dem „?“. Die Zahlen darin sind Beispiele. */
-export function footprintHelp(step: number, cur: Currency): string {
+export function footprintHelp(step: number, cur: Currency, futures: boolean): string {
   const from = 50_000, line = (left: string, text: string) => `${left}<p>${text}</p>`;
   return `<p>Der Footprint zeigt, bei welchem Preis in einer Kerze wie viel gehandelt wurde. Die Zahlen hier sind Beispiele.</p><div class="f-help">
     ${line('<b>11:15</b>', 'Eine Spalte ist eine Kerze. Die Uhrzeit ist ihr Beginn.')}
@@ -77,5 +77,6 @@ export function footprintHelp(step: number, cur: Currency): string {
     ${line('<span class="c top"><b>3,9</b><b class="up">15,6</b></span>', 'Mit Rahmen: Hier wurde in dieser Kerze am meisten gehandelt.')}
     ${line('<b class="up">+17,8</b>', 'Delta: gekauft minus verkauft. Plus heißt, es wurde mehr aktiv gekauft, minus heißt, mehr aktiv verkauft.')}</div>
     <p><b>Aktiv</b> heißt: Jemand wollte sofort handeln und nahm den vorhandenen Preis. Zu jedem Kauf gehört immer auch ein Verkäufer.</p>
+    ${futures ? '<p>Die Kerzen oben sind Futures, der Footprint ist vom Spotmarkt. Die Preise liegen meist nur wenige Dollar auseinander, die Mengen sind verschieden.</p>' : ''}
     <p class="fine">Der Footprint zeigt, was war. Er sagt nicht, wohin der Kurs geht.</p>`;
 }

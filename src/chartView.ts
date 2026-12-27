@@ -46,8 +46,8 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
     <p class="chart-info"><b id="chart-price"></b><span id="chart-pair"></span><span id="chart-state"></span></p>
     <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div><div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}</div>
     <div class="chart-row"><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}<button type="button" id="chart-tools" class="round" aria-label="Alle Werkzeuge">${svg('M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3')}</button></div>
-    <section class="card" id="lines-card" hidden></section>
     <section class="card" id="foot-card" hidden><h2>Footprint<small><span class="down">links verkauft</span><br><span class="up">rechts gekauft</span></small><button type="button" class="round" id="foot-help" aria-label="So liest du den Footprint">?</button></h2><div id="foot-body"></div></section>
+    <section class="card" id="lines-card" hidden></section>
     <div id="selected" hidden></div><dialog id="sheet"></dialog>`;
   const $ = <T extends HTMLElement = HTMLElement>(q: string) => root.querySelector<T>(q)!;
   const canvas = $('#chart-canvas'), panel = $('#selected'), sheet = $<HTMLDialogElement>('#sheet'), hint = $('#chart-hint');
@@ -77,8 +77,8 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   const press = (q: string, on: (b: HTMLElement) => boolean) => root.querySelectorAll<HTMLElement>(q).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
   /** „Linien von gestern“: Kerzen und Linien kommen dann beide von Kraken Futures, immer in Dollar. */
   const linesOn = () => settings.lines && settings.coin === 'btc' && settings.frame === '15m';
-  /** Der Footprint kommt vom Spotmarkt, deshalb nie zusammen mit den Futures-Kursen. */
-  const footOn = () => settings.coin === 'btc' && settings.frame === '15m' && !settings.lines;
+  /** Der Footprint kommt immer vom Spotmarkt, auch unter den Futures-Kerzen. Das steht dort dabei. */
+  const footOn = () => settings.coin === 'btc' && settings.frame === '15m';
   const cur = () => (linesOn() ? 'usd' : currency.value);
   const spotKey = () => (linesOn() ? 'btc-futures' : `${settings.coin}-${currency.value}`);
 
@@ -363,7 +363,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   function listen(): void {
     stop?.();
     stopFoot?.();
-    stopFoot = footOn() ? openFootprint($('#foot-card'), currency.value, (n) => { footStep = n; }) : null;
+    stopFoot = footOn() ? openFootprint($('#foot-card'), cur(), linesOn(), (n) => { footStep = n; }) : null;
     readFees();
     paintInfo();
     if (linesOn()) { futures = openFutures(updateLines); stop = () => { futures?.close(); futures = null; }; updateLines(); return; }
@@ -426,7 +426,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   function paintLines(): void {
     const now = Date.now(), v = get('linien', now), file = v.data, l = linesNow(file, now), day = utcDay(yesterday(now)), stopped = stoppedSince(file, now), money = moneyIn('usd');
     const loading = !file && !v.failed;
-    $('#lines-short').textContent = l ? `${day.slice(0, 6)} · ${formName(l.form)}` : loading ? 'lädt …' : 'keine aktuellen Daten';
+    $('#lines-short').innerHTML = l ? `${day.slice(0, 6)} <span>${formName(l.form)}</span>` : loading ? 'lädt …' : 'keine aktuellen Daten';
     $('#lines-short').className = l || loading ? '' : 'bad';
     const why = !file ? 'Die Datei ist gerade nicht erreichbar. Die App versucht es weiter.' : file.day === yesterday(now) && file.missing ? `Für den ${day} fehlen bei Kraken ${file.missing} Minuten. Ohne vollständigen Tag gibt es keine Linien.`
       : `Die Linien vom ${day} sind noch nicht berechnet. Das passiert automatisch nach 0 Uhr UTC, oft mit Verspätung.`;
@@ -512,7 +512,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
 
   $('#foot-jump').onclick = () => $('#foot-card').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'end' });
   $('#foot-help').onclick = () => openSheet(() => {
-    sheet.innerHTML = `<h2>Footprint lesen${round('sheet-close', 'Schließen', SIGNS.close)}</h2>${footprintHelp(footStep, currency.value)}`;
+    sheet.innerHTML = `<h2>Footprint lesen${round('sheet-close', 'Schließen', SIGNS.close)}</h2>${footprintHelp(footStep, cur(), linesOn())}`;
     sheet.onchange = null;
     sheet.onclick = (e) => { if (e.target === sheet || (e.target as Element).closest('#sheet-close')) sheet.close(); };
   });
