@@ -168,8 +168,9 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 - Neue Datenquelle: Adresse auch in der Content-Security-Policy in `index.html` eintragen.
 
 ## PbD-Strategie (Backtest vom 26.12.2026)
-- `src/pbd.ts` Regeln (noch nicht in der App benutzt), `scripts/pbd-daten.mjs` holt die Kerzen nach `daten/pbd/`, `scripts/pbd-backtest.mjs` rechnet, `tests/pbd.test.ts` prüft auch, dass keine zukünftigen Kerzen einfließen.
+- `src/pbd.ts` Regeln (die App nutzt nur die Linien und die Form), `scripts/pbd-daten.mjs` holt die Kerzen nach `daten/pbd/`, `scripts/pbd-backtest.mjs` rechnet, `tests/pbd.test.ts` prüft auch, dass keine zukünftigen Kerzen einfließen.
 - Daten: 1.455 Handelstage, 01.01.2023 bis 25.12.2026, keine Minute fehlt, 15-Minuten-Kerzen gleich wie bei Kraken. Das letzte Jahr wurde mit einem getrennten Python-Programm aus den Minutenkerzen nachgerechnet: alle Trades gleich.
 - Nach 0,05 % Gebühr je Seite, in R, 50 Stufen: Variante 1 (17 bis 23 Uhr) 65 Trades, 31 % Treffer, −0,32 im Schnitt (95 %: −0,76 bis +0,12), Summe −20,9, Rückgang 26,1, ohne Gebühr +5,0. Variante 2 (ganzer Tag) 657 Trades, 24 %, −0,61 (−0,75 bis −0,48), Summe −403,6, ohne Gebühr −77,2, jedes Jahr und jedes Setup im Minus.
 - 30 und 100 Stufen: Variante 1 −48,4 und −28,6, Variante 2 −369,9 und −408,3.
 - Je Setup hat Variante 1 nur 8 bis 13 Trades, das reicht für keine Aussage.
+- Zusatzregel Retest (27.12.2026, `scripts/pbd-retest.mjs`, `tests/pbdRetest.test.ts`, nicht in der App), Summe in R, 50 Stufen, mit einem getrennten Python-Programm gleich nachgerechnet. Variante 1: 2023–2024 5 Trades, ohne Gebühr +0,37, mit −2,03; 2025–2026 6 Trades, −0,60 und −3,08, zu wenige für eine Aussage. Variante 2: 2023–2024 23 Trades, −6,11 und −19,77; 2025–2026 39 Trades, −21,86 und −43,13.
