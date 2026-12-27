@@ -147,16 +147,12 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Regeln nicht ändern, nicht optimieren und nicht die beste Variante aussuchen.
 - Auswahl im Tab „Chart“ (27.12.2026, ersetzt den Schalter „Linien von gestern“): Knopf mit Pfeil, immer zu sehen. Aus, Trendfolge (alle Zeiteinheiten seit 27.12.2026 auf Wunsch, alle drei Coins), Linien von gestern (nur Bitcoin, 15m). Immer nur eine, sie bleibt gespeichert.
   - „Linien von gestern“ stellt beim Antippen auf 15m. Passt der Coin nicht, ist der Eintrag grau mit Grund. Wer danach eine andere Zeiteinheit wählt, sieht den normalen Chart; zurück auf 15m ist sie wieder da. „Trendfolge“ lässt die Zeiteinheit, wie sie ist.
-- „Trendfolge“ im Chart: zeigt nur, was gerade zählt. Regeln, Rechnung und Tageskerzen sind dieselben wie im Test. Immer in Dollar, Indikatoren sind dabei aus.
-  - Auf jeder Zeiteinheit dieselben Marken aus den Tageskerzen. Auf 1T sind auch die Kerzen von Kraken Futures. Andere Futures-Kerzen gibt Kraken nicht für Browser frei, deshalb kommen sie dort vom Spotmarkt. Das steht auf der Karte, auch dass für Signale und die 10-Tage-Marke nur der Tagesschluss zählt.
-  - Marken außerhalb des Bildes stehen am Rand mit Preis und Pfeil. So bleiben die Kerzen auf kleinen Zeiteinheiten groß.
-  - Kein Trade offen: 20-Tage-Hoch, 20-Tage-Tief, EMA200 mit Preis. Die nicht erlaubte Seite ist blass.
-  - Trade offen: Einstieg, fester Not-Stop, 10-Tage-Marke als Treppe seit dem Einstieg, Stand in R zum letzten Tagesschluss vor Kosten. Kein Kursziel.
-  - Getrennt: „Trade nach den Regeln“ und „Dein Übungs-Trade“ (Stand nach Kosten). Für Solana gibt es keine Übungs-Trades.
-  - Marken nur aus abgeschlossenen Tagen, mit Tag und Uhrzeit (deutsch) des Tagesschlusses, für den sie gelten. Die laufende Kerze heißt „noch nicht geschlossen“. Vor dem Tagesschluss nie „Signal“. Nur der Not-Stop zählt sofort bei Berührung.
-  - Ein neues Signal gilt bis zum nächsten Tagesschluss, mit Knopf zum Übernehmen in „Lage“. Danach steht ohne eigene Übung „Einstieg verpasst, auf das nächste Signal warten“. Endet ein Trade und beginnt am selben Tag ein neuer, steht beides da.
-  - Fehlt nach dem Tagesschluss die neue Tageskerze: „keine aktuellen Daten“, ohne 10- und 20-Tage-Marken, EMA200 und Stand. Einstieg und Not-Stop bleiben. Fehlen zwei Tage oder mehr oder die ganze Datei, gibt es gar keine Marken.
-  - Gewünschter Satz klein unten auf der Karte: „Im Test im Plus, aber kein sicherer Beleg. Zur Übung.“
+- „Trendfolge“ im Chart (neu am 27.12.2026, Entscheidung des Nutzers): neutrale Anzeige. Nur 20-Tage-Hoch, 20-Tage-Tief und EMA200 aus den Tageskerzen. **Keine Einstiege, kein Long oder Short, keine Signale, keine Übungs-Trades.** Immer in Dollar, Indikatoren sind dabei aus.
+  - Auf jeder Zeiteinheit dieselben Marken. Jeder Tag zeigt den Wert, der beim Tagesbeginn feststand, auch beim Zurückschieben. Auf 1T sind auch die Kerzen von Kraken Futures, sonst kommen sie vom Spotmarkt. Das steht auf der Karte.
+  - Nahe Marken kommen mit ins Bild, ferne stehen am Rand mit Preis und Pfeil. So bleiben die Kerzen groß.
+  - Eigene waagerechte Linien heißen dort „Deine Linie“ mit Preis, damit man sie nicht mit den Marken verwechselt.
+  - Karte: letzter Tagesschluss, über oder unter der EMA200, die drei Marken mit Abstand. Dazu „Nur Werte aus vergangenen Kursen, keine Empfehlung.“
+  - Fehlt die neueste Tageskerze: „keine aktuellen Daten“, dann gar keine Marken.
 - „Linien von gestern“ (Tab „Chart“, nur Bitcoin und 15 Minuten, über die Auswahl):
   - POC orange, VAH und VAL lila, jeweils mit Preis. Dieselbe Rechnung wie im Backtest: 50 Stufen, 70 %, Tag ab 0 Uhr UTC. Dazu die Form (P, b, D oder unklar) mit kurzer Begründung.
   - Kerzen und Linien kommen beide von Kraken Futures (PF_XBTUSD), in Dollar. Startansicht: gestern und heute. Zoomen und Schieben ändern die Linien nie.
