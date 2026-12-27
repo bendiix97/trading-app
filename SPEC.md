@@ -186,3 +186,4 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Zeiträume nach Einstiegstag. 97,5 %-Bereich: 10.000 Ziehungen ganzer Kalenderwochen, auch solcher ohne Trade, Grenzen bei 1,25 % und 98,75 %. Rückgang der Summe in R vom letzten Höchststand.
   - Bestanden nur, wenn alles zutrifft: mindestens 100 Trades, nach Kosten in 2023–2024 und 2025–2026 im Plus, Bereich ganz über null, auch ohne die drei besten Trades im Plus, bei Test A klar besser als Zufall. Zu wenige Trades heißt nicht bestanden.
   - Nur zur Information: Zahl der Wochenformen, Trades ohne Filter je Wochenform und Richtung, Test A mit Einstieg ab 17 Uhr und Schluss um 23 Uhr deutscher Zeit.
+  - Ergebnis: A und B nicht bestanden. Zahlen in CLAUDE.md.
