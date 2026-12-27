@@ -18,11 +18,17 @@ const modeOf = (s: Record<string, string>): Mode => (s.mode === 'margin' || s.mo
 const OPEN_KEY: Record<Coin, string> = { btc: 'feeOpen', eth: 'feeOpenEth', sol: 'feeOpenSol' };
 const ACCOUNT_KEY: Record<Currency, string> = { eur: 'account', usd: 'accountUsd' }; // 1.000 € sind nicht 1.000 $
 const openDefault = (c: Coin) => dec(COINS[c].openFee, 2);
-/** Die im Rechner gespeicherten Gebühren und die Art zu handeln, damit das Chart-Werkzeug genauso rechnet. */
-export function savedSettings(coin: Coin, only?: Mode): { fees: Fees; mode: Mode; spot: boolean } {
-  const s = readLocal<Record<string, string>>(KEY, {});
-  const mode = only ?? modeOf(s), n = (id: string) => parseNumber(s[feeKey(mode, id)] || defaultsOf(mode)[id]!);
-  return { fees: { entry: n(s.entryOrder === 'limit' ? 'feeMaker' : 'feeTaker'), stop: n('feeTaker'), target: n('feeMaker'), open: mode === 'futures' ? 0 : parseNumber(s[OPEN_KEY[coin]] || openDefault(coin)) }, mode, spot: mode === 'spot' };
+/** Art zu handeln und Gebühren für Long und Short im Chart, wie im Rechner gespeichert. K-Perps gibt es nur in Dollar, Short nie ohne Hebel. futures: Die Kerzen kommen von Kraken Futures. */
+export function chartTrade(coin: Coin, cur: Currency, side: Side, futures: boolean): { mode: Mode; fees: Fees } {
+  const s = readLocal<Record<string, string>>(KEY, {}), own = futures ? 'futures' : modeOf(s), base = own === 'futures' && cur === 'eur' ? 'spot' : own, mode = base === 'spot' && side === 'short' ? 'margin' : base;
+  const n = (id: string) => parseNumber(s[feeKey(mode, id)] || defaultsOf(mode)[id]!);
+  const fees: Fees = { entry: n(s.entryOrder === 'limit' ? 'feeMaker' : 'feeTaker'), stop: n('feeTaker'), target: n('feeMaker'), open: parseNumber(s[OPEN_KEY[coin]] || openDefault(coin)) };
+  return { mode, fees: effectiveFees({ fees, mode } as TradeInput) };
+}
+/** Kontostand, Risiko und Krakens Mindestmenge für eine Übung aus dem Chart */
+export function savedAccount(coin: Coin, cur: Currency, mode: Mode): { account: number | null; riskPct: number | null; minVolume: number | null } {
+  const s = readLocal<Record<string, string>>(KEY, {}), limits = get('limits');
+  return { account: parseNumber(s[ACCOUNT_KEY[cur]] ?? ''), riskPct: parseNumber(s.riskPct || '1'), minVolume: mode === 'futures' ? 10 ** -COINS[coin].perpLot : limits.status === 'fresh' ? limits.data![coin][cur].minVolume : null };
 }
 const FEES = ['feeMaker', 'feeTaker'] as const; // nur auf dem Gerät
 /** Was der Rechner nicht selbst prüfen kann. 1 % Risiko und 1:2 nach Gebühren sperrt er von allein. */
@@ -36,7 +42,7 @@ const field = (id: string, label: string, unit: string, help = '') =>
   `<label class="field"><span>${label}</span><div class="input"><input id="${id}" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-describedby="${id}-echo"><i>${unit}</i></div><em id="${id}-echo"></em>${help ? `<small>${help}</small>` : ''}</label>`;
 
 export interface Idea { coin: Coin; side: Side; entry: number; stop: number; target: number }
-export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void): { update: () => void; setCoin: (c: Coin) => void; take: (t: Idea) => void; trend: (c: TrendCoin) => void } {
+export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void): { update: () => void; setCoin: (c: Coin) => void; take: (t: Idea) => void; trend: (c: TrendCoin) => void; setAccount: (c: Currency, text: string) => void } {
   root.innerHTML = `
   <div class="switch" role="group" aria-label="Art der Prüfung"><button type="button" id="plan-trend">Trendfolge (Übung)</button><button type="button" id="plan-own">Eigener Trade</button></div>
   <div class="switch three coins" role="group" aria-label="Coin wählen">${Object.entries(COINS).map(([id, c]) => `<button type="button" id="coin-${id}">${c.name}</button>`).join('')}</div>
@@ -340,7 +346,9 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
     save();
   };
   const trend = (c: TrendCoin) => { setPlan(true); ownCoin = null; setCoin(c); };
-  return { update, setCoin, take, trend };
+  /** Kontostand aus dem Chart, damit er überall derselbe ist */
+  const setAccount = (c: Currency, text: string) => { accounts[c] = text; if (cur === c) $('account').value = text; save(); };
+  return { update, setCoin, take, trend, setAccount };
 }
 
 const row = (name: string, value: string, help: string) => `<div class="row"><div><b>${name}</b><small>${help}</small></div><strong>${value}</strong></div>`;

@@ -1,0 +1,35 @@
+// Übung direkt vom Long- oder Short-Werkzeug im Chart. Checkliste und Begründung gibt es nur im Rechner (Entscheidung des Nutzers), alle anderen Regeln gelten. Kein Zugriff auf Anzeige, Speicher oder Netz.
+import { computeTrade, MAX_LEVERAGE, MIN_CRV, pct, perCoin, type Fees, type Mode, type Side } from './calc';
+import { COINS, type Coin, type Currency } from './coins';
+import { berlinDay, journalLocks, type Trade } from './journal';
+
+export interface Plan { coin: Coin; currency: Currency; mode: Mode; side: Side; entry: number; stop: number; target: number; fees: Fees; account: number | null; riskPct: number | null; minVolume: number | null }
+/** needsAccount: Ohne Kontostand gibt es keine Menge. problem: Grund, warum es gar nicht geht. known: steht schon als offene Übung im Journal.
+ *  breaks: weitere Gründe für einen Regelbruch neben 1 : 2 (crvBad). */
+export interface Practice { trade: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'> | null; needsAccount: boolean; problem: string; known: boolean; crvBad: boolean; breaks: string[] }
+
+export function practice(p: Plan, trades: readonly Trade[], now: number): Practice {
+  const { coin, currency, mode, side, entry, stop, target, fees: f } = p, info = COINS[coin], perp = mode === 'futures';
+  const known = trades.some((t) => t.kind === 'uebung' && !t.trend && !t.exit && (t.coin ?? 'btc') === coin && (t.currency ?? 'eur') === currency && t.side === side && t.entry === entry && t.stop === stop && t.target === target);
+  // Hängt nicht vom Kontostand ab und steht deshalb schon da, bevor er eingetragen ist.
+  const costs = Object.values(f).every((v) => v !== null) ? perCoin(entry, stop, f) : null;
+  const crvBad = !!costs && (Math.abs(target - entry) - costs.openFee - target * pct(f.target)) / costs.loss < MIN_CRV - 1e-6;
+  const locks = journalLocks([...trades], 'uebung', berlinDay(now)), none = { trade: null, needsAccount: false, problem: '', known, crvBad, breaks: locks };
+  if (perp && currency === 'eur') return { ...none, problem: 'K-Perps gibt es nur in $.' };
+  if (!p.account || !(p.account > 0)) return { ...none, needsAccount: true };
+  const input = { account: p.account, riskPct: p.riskPct, side, mode, entry, stop, target, fees: f, minVolume: p.minVolume, tick: perp ? info.perpDigits : info.tick, ...(perp ? { lot: info.perpLot } : {}) };
+  let check = computeTrade(input);
+  // Sehr enger Stop: Mit vollem Risiko bräuchte es mehr als 5x. Dann eine kleinere Position, das Risiko liegt so unter der Vorgabe.
+  if (!check.result && p.riskPct && costs) {
+    const most = ((MAX_LEVERAGE / 2) * costs.loss * 100) / entry;
+    if (mode !== 'spot' && most < p.riskPct) check = computeTrade({ ...input, riskPct: most * (1 - 1e-9) });
+  }
+  const r = check.result;
+  if (!r) return { ...none, problem: check.errors[0] ?? 'Das lässt sich nicht berechnen.' };
+  const others = crvBad ? check.errors.slice(0, -1) : check.errors; // die Meldung zum CRV kommt immer zuletzt
+  const breaks = [...others, ...locks];
+  return {
+    ...none, breaks,
+    trade: { coin, currency, kind: 'uebung', mode, side, date: berlinDay(now), entry, stop, target, volume: r.volume, leverage: r.leverage, fees: { entry: f.entry!, stop: f.stop!, target: f.target!, open: f.open! }, reason: '', ruleBreak: crvBad || breaks.length > 0, exit: null },
+  };
+}

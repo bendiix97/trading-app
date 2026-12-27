@@ -1,14 +1,15 @@
 // Der Chart-Tab. Wird erst beim Öffnen geladen, samt Chart-Baukasten.
 import { init, registerLocale, type Chart, type Overlay, type OverlayCreate, type Period, type YAxisOverride } from 'klinecharts';
-import { effectiveFees, parseNumber, targetForRule, type Side, type TradeInput } from './calc';
-import { savedSettings, type Idea } from './calculator';
+import { parseNumber, targetForRule, type Side } from './calc';
+import { chartTrade, savedAccount, type Idea } from './calculator';
+import { practice, type Practice } from './practice';
 import { openFeed, type FeedState } from './chartFeed';
 import { footprintHelp, openFootprint } from './footprintView';
 import { openFutures, type FuturesFeed } from './futuresFeed';
 import { formName, gaps, linesNow, type Gap, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
 import { context, type Dot, plus, register, roundTick, type Extra, type Level, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
 import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, magnet, MAX_BELOW, position, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
-import { COINS, type Coin } from './coins';
+import { COINS, type Coin, type Currency } from './coins';
 import { journal } from './journalStore';
 import { create as createTest, type Retest } from './retest';
 import { age, clock, DASH, dec, esc, moneyIn } from './format';
@@ -38,7 +39,9 @@ const round = (id: string, name: string, d: string, more = '') => `<button type=
 let shown: ((open: boolean) => void) | null = null;
 export const setOpen = (open: boolean) => shown?.(open);
 
-export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onTests: () => void): void {
+/** Wege aus dem Chart in die anderen Bereiche. account merkt den Kontostand im Rechner. */
+export interface Ways { check: (idea: Idea) => void; tests: () => void; journal: () => void; account: (c: Currency, text: string) => void }
+export function mountChart(root: HTMLElement, go: Ways): void {
   const settings = readSettings(readLocal<unknown>(SETTINGS, null));
   const store: Record<string, Drawing[]> = {};
   for (const [key, all] of Object.entries(readLocal<Record<string, unknown>>(DRAWINGS, {}))) if (Array.isArray(all)) store[key] = all.filter(isDrawing);
@@ -93,6 +96,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
   const trendDay = () => trendOn() && settings.frame === '1T';
   /** Kerzen von Kraken Futures. Andere Zeiteinheiten gibt Kraken nicht für Browser frei, dort sind es Kerzen vom Spotmarkt. */
   const futuresOn = () => !euro() && (linesOn() || trendDay());
+  const testOn = () => linesOn() && !euro(); // Retest-Tests werden mit Futures-Kerzen gemessen
   const linesFile = () => (euro() ? 'linienEur' : 'linien') as 'linien' | 'linienEur';
   /** Der Footprint kommt immer vom Spotmarkt, auch unter den Futures-Kerzen. Das steht dort dabei. */
   const footOn = () => settings.coin === 'btc' && settings.frame === '15m';
@@ -307,8 +311,9 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
     if (!o) { panel.innerHTML = ''; return; }
     chart.overrideOverlay({ id: o.id, lock: false });
     const tool = o.name as Tool, input = (id: string, name: string) => `<label>${name}<div class="input"><input id="p-${id}" inputmode="decimal" autocomplete="off"></div></label>`;
-    panel.innerHTML = `<h2>${TOOLS[tool].name}${round('p-bin', 'Löschen', SIGNS.bin)}${round('p-close', 'Schließen', SIGNS.close)}</h2>${isPosition(tool)
-      ? `<div class="three-in">${input('entry', 'Einstieg')}${input('stop', 'Stop')}${input('target', 'Ziel')}</div><p id="p-text" role="status"></p><div class="actions"><button type="button" id="p-rule"></button>${linesOn() && !euro() ? '<button type="button" id="p-test" class="button main">Als Test ins Journal</button>' : trendOn() ? '' : '<button type="button" id="p-check" class="button main">Im Rechner prüfen</button>'}</div>${linesOn() ? '<p id="p-saved" role="status"></p>' : ''}`
+    const also = !isPosition(tool) || trendOn() ? '' : testOn() ? '<button type="button" id="p-test" class="also">Als Test ins Journal</button>' : '<button type="button" id="p-check" class="also">Im Rechner prüfen</button>';
+    panel.innerHTML = `<h2>${TOOLS[tool].name}${also}${round('p-bin', 'Löschen', SIGNS.bin)}${round('p-close', 'Schließen', SIGNS.close)}</h2>${isPosition(tool)
+      ? `<div class="three-in">${input('entry', 'Einstieg')}${input('stop', 'Stop')}${input('target', 'Ziel')}</div><p id="p-text" role="status"></p><div class="actions"><button type="button" id="p-rule"></button><button type="button" id="p-log" class="button main"></button></div><div id="p-info" role="status"></div><p id="p-saved" role="status"></p>`
       : `${tool === 'note' ? '<div class="input"><input id="p-note" maxlength="60" placeholder="Text" aria-label="Text"></div>' : ''}${tool === 'measure' ? '' : `<div class="colors" role="group" aria-label="Farbe">${PALETTE.slice(0, COLORS).map((_, i) => `<button type="button" data-color="${i}" aria-label="Farbe ${i + 1}"></button>`).join('')}</div>`}`}`;
     const p = <T extends HTMLElement = HTMLElement>(id: string) => panel.querySelector<T>(`#p-${id}`)!;
     p('close').onclick = () => select(null);
@@ -322,17 +327,18 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
         };
       }
       p('rule').onclick = () => { const t = ruleTarget(o); if (t) move(o, [prices(o)[0], prices(o)[1], t]); };
-      if (linesOn() && !euro()) p('test').onclick = () => {
+      p('log').onclick = () => logPractice(o);
+      if (testOn()) p('test').onclick = () => {
         const now = Date.now(), [entry, stopAt, target] = prices(o), t = createTest({ side: tool, time: o.points[0]!.timestamp!, entry, stop: stopAt, target }, linesNow(get('linien', now).data, now), journal.tests, now, crypto.randomUUID());
         const bad = typeof t === 'string' ? t : journal.putTest(t) ? '' : journal.problem;
-        p('saved').innerHTML = bad ? `<b class="warnt">${esc(bad)}</b>` : `Im Journal gespeichert${(t as Retest).late ? ', als nachträglich markiert' : ''}. <button type="button" class="link">Ansehen</button>`;
+        p('saved').innerHTML = bad ? `<b class="warnt">${esc(bad)}</b>` : `Test im Journal gespeichert${(t as Retest).late ? ', als nachträglich markiert' : ''}. <button type="button" class="link">Ansehen</button>`;
         const see = p('saved').querySelector('button');
-        if (see) see.onclick = () => { document.body.classList.remove('full'); onTests(); };
+        if (see) see.onclick = () => { document.body.classList.remove('full'); go.tests(); };
       };
       else if (!trendOn()) p('check').onclick = () => { // der Rechner nimmt Kurse vom Spotmarkt
         const [entry, stopAt, target] = prices(o);
         document.body.classList.remove('full');
-        onCheck({ coin: settings.coin, side: tool, entry, stop: stopAt, target });
+        go.check({ coin: settings.coin, side: tool, entry, stop: stopAt, target });
       };
     } else {
       panel.querySelectorAll<HTMLElement>('[data-color]').forEach((b, i) => {
@@ -348,6 +354,40 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
     }
     paintPanel();
   }
+  // ---- Übung ins Journal ----
+  const TRADED = { spot: 'ohne Hebel', margin: 'mit Margin', futures: 'K-Perp' };
+  function practiceOf(o: Overlay<Extra>) {
+    const [entry, stopAt, target] = prices(o), side = o.name as Side, coin = settings.coin, t = chartTrade(coin, cur(), side, futuresOn());
+    return practice({ coin, currency: cur(), side, entry, stop: stopAt, target, ...t, ...savedAccount(coin, cur(), t.mode) }, journal.trades, Date.now());
+  }
+  const breakText = (p: Practice) => (p.crvBad || p.breaks.length ? `<p class="warnt">Zählt als Regelbruch. ${p.breaks.map(esc).join(' ')}</p>` : '');
+  function logPractice(o: Overlay<Extra>): void {
+    const info = panel.querySelector('#p-info')!, p = practiceOf(o), now = Date.now();
+    if (p.known) { document.body.classList.remove('full'); go.journal(); return; }
+    if (p.needsAccount) {
+      const c = cur();
+      info.innerHTML = `${breakText(p)}<label>Dein Kontostand in ${c === 'usd' ? '$' : '€'}, für die Größe der Übung. Er bleibt auf diesem Gerät.<div class="input"><input id="p-account" inputmode="decimal" autocomplete="off" placeholder="z. B. 1000"></div></label><button type="button" id="p-account-ok">Speichern und eintragen</button>`;
+      const field = info.querySelector<HTMLInputElement>('#p-account')!;
+      info.querySelector<HTMLElement>('#p-account-ok')!.onclick = () => {
+        const n = parseNumber(field.value);
+        if (!n || c !== cur()) { field.focus(); return; }
+        go.account(c, field.value.trim());
+        info.innerHTML = '';
+        logPractice(o);
+      };
+      field.focus();
+      return;
+    }
+    if (p.trade && !journal.put({ ...p.trade, id: crypto.randomUUID(), createdAt: now, updatedAt: now })) { info.innerHTML = `<p class="warnt">${esc(journal.problem)}</p>`; return; }
+    paintPanel();
+  }
+  function paintPractice(o: Overlay<Extra>): void {
+    const p = practiceOf(o), log = panel.querySelector<HTMLButtonElement>('#p-log')!, info = panel.querySelector('#p-info')!;
+    log.textContent = p.known ? 'Im Journal ansehen' : 'Als Übung ins Journal';
+    log.disabled = !p.known && !!p.problem;
+    if (info.querySelector('#p-account')) return; // gerade wird der Kontostand eingetippt
+    info.innerHTML = p.known ? '<p>Als Übung eingetragen. Die App prüft mit Kraken-Kursen, was zuerst kommt.</p>' : p.problem ? `<p class="warnt">${esc(p.problem)}</p>` : breakText(p);
+  }
   function move(o: Overlay<Extra>, v: [number, number, number]): void {
     chart.overrideOverlay({ id: o.id, points: o.points.map((p, i) => ({ timestamp: p.timestamp, value: roundTick(v[i]!) })) });
     saveDrawings();
@@ -362,14 +402,15 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
     if (!o) return;
     const tool = o.name as Tool;
     if (!isPosition(tool)) { press('[data-color]', (b) => Number(b.dataset.color) === o.extendData.color); return; }
-    const v = prices(o), money = moneyIn(cur()), q = position(tool, ...v, context.fees(tool)), t = ruleTarget(o);
+    const v = prices(o), money = moneyIn(cur()), { mode, fees } = chartTrade(settings.coin, cur(), tool, futuresOn()), q = position(tool, ...v, fees), t = ruleTarget(o);
     ['entry', 'stop', 'target'].forEach((id, i) => { const el = panel.querySelector<HTMLInputElement>(`#p-${id}`)!; if (el !== document.activeElement || !panel.contains(document.activeElement)) el.value = dec(v[i]!, context.tick); });
     panel.querySelector('#p-text')!.innerHTML = q
-      ? `Stop ${plus(q.stopPct)}, Ziel ${plus(q.targetPct)}. CRV ${ratio(q.crv)}, nach Gebühren <b class="${q.ok ? 'up' : 'down'}">${ratio(q.net)}</b>. ${q.ok ? 'Regel 1 : 2 erfüllt.' : 'Regel 1 : 2 nicht erfüllt.'}${tool === 'short' ? ' Short geht nur mit Margin.' : ''}`
+      ? `Stop ${plus(q.stopPct)}, Ziel ${plus(q.targetPct)}. CRV ${ratio(q.crv)}, nach Gebühren <b class="${q.ok ? 'up' : 'down'}">${ratio(q.net)}</b> (${TRADED[mode]}). ${q.ok ? 'Regel 1 : 2 erfüllt.' : 'Regel 1 : 2 nicht erfüllt.'}${mode === 'margin' && tool === 'short' ? ' Short geht nur mit Margin.' : ''}`
       : 'Die Gebühren im Rechner fehlen oder sind ungültig.';
     const rule = panel.querySelector<HTMLButtonElement>('#p-rule')!;
     rule.disabled = !t || t === v[2];
     rule.textContent = t ? `1 : 2 bei ${money(t, context.tick)}` : '1 : 2 nicht möglich';
+    paintPractice(o);
   }
 
   // ---- Anzeige rundherum ----
@@ -618,8 +659,8 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
   document.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('#view-menu,#lines-switch')) closeMenu(); });
 
   function readFees(): void {
-    const { fees, spot } = savedSettings(settings.coin, linesOn() && !euro() ? 'futures' : undefined);
-    context.fees = (side) => effectiveFees({ fees, mode: spot && side === 'long' ? 'spot' : 'margin' } as TradeInput);
+    const both = { long: chartTrade(settings.coin, cur(), 'long', futuresOn()).fees, short: chartTrade(settings.coin, cur(), 'short', futuresOn()).fees };
+    context.fees = (side) => both[side];
   }
 
   // ---- Blätter ----
