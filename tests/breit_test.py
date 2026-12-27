@@ -1,0 +1,43 @@
+# Tests zur Suche über viele Märkte: python3 tests/breit_test.py
+import datetime as dt, importlib.util, os, sys, tempfile, unittest
+from zoneinfo import ZoneInfo
+import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scripts')); sys.dont_write_bytecode = True
+def script(name): s = importlib.util.spec_from_file_location(name.replace('-', '_'), os.path.join(sys.path[0], name + '.py')); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+class Laden(unittest.TestCase):
+    def test_zeiten_sind_new_yorker_ortszeit(self):
+        H = script('breit-holen'); x = H.parse(['20150701 093000;1;3;0.5;2;0', '20150105 093000;1;2;1;1;0', '20150105 093000;9;9;9;9;0'])
+        self.assertEqual([dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime('%m-%d %H:%M') for t in x[:, 0]], ['01-05 14:30', '07-01 13:30']); self.assertEqual(x[1, 1:].tolist(), [1, 3, 0.5, 2]); self.assertEqual(x[0, 1], 1)
+    def test_gesperrte_jahre_werden_nie_angefragt(self):
+        H = script('breit-holen'); asked = []; H.part = lambda *a: asked.append(a) or []
+        with tempfile.TemporaryDirectory() as d:
+            self.assertRaises(SystemExit, H.main, [d, '2019', '2020', 'GRXEUR'])
+            for m in ('NSXUSD', 'SPXUSD'): self.assertRaises(SystemExit, H.main, [d, '2020', '2020', m, '--ende'])
+        self.assertEqual(asked, [])
+import breit_kern as K
+BER = ZoneInfo('Europe/Berlin')
+def walk(days=80, seed=1, M=510, step=0.0004, a=540, gap=0.0):
+    """Zufallskurse in Minuten, nur Börsenzeit"""
+    r = np.random.default_rng(seed); rows, p, d, n = [], 100.0, dt.date(2015, 1, 5), 0
+    while n < days:
+        if d.weekday() < 5:
+            t0 = dt.datetime(d.year, d.month, d.day, a // 60, a % 60, tzinfo=BER).timestamp(); c = p * np.exp(np.cumsum(r.normal(0, step, M))); o = np.concatenate([[p], c[:-1]])
+            rows.append(np.column_stack([t0 + 60 * np.arange(M), o, np.maximum(o, c) * (1 + step / 4), np.minimum(o, c) * (1 - step / 4), c])); p = c[-1] * np.exp(r.normal(0, gap)); n += 1
+        d += dt.timedelta(1)
+    return np.vstack(rows)
+class Gitter(unittest.TestCase):
+    def test_boersenzeit_mit_sommerzeit_und_luecken(self):
+        x = walk(120); keep = np.ones(len(x), bool); keep[510 * 3 + 100:510 * 3 + 130] = False; keep[510 * 5:510 * 5 + 300] = False; g = K.grid(x[keep], 'Europe/Berlin', 540, 510)
+        self.assertEqual(g['x'].shape, (119, 510, 4)); self.assertEqual(g['short'], 1); self.assertTrue((g['x'][3, 100:130] == x[510 * 3 + 99, 4]).all()); self.assertEqual(g['x'][-1, 0, 0], x[-510, 1]); self.assertEqual(g['when'][0], dt.date(2015, 1, 5))
+    def test_vortag_atr_und_uebliche_bewegung_kennen_nur_die_vergangenheit(self):
+        x = walk(60, gap=0.004); g = K.grid(x, 'Europe/Berlin', 540, 510); p = K.prepare(g['x']); y = x.copy(); y[510 * 40:, 1:] *= 1.5; q = K.prepare(K.grid(y, 'Europe/Berlin', 540, 510)['x'])
+        for k in ('prev', 'atr', 'usual'): np.testing.assert_array_equal(p[k][:41], q[k][:41])
+        self.assertEqual(p['prev'][10], g['x'][9, -1, 3]); self.assertAlmostEqual(p['usual'][20, 99], np.mean([abs(g['x'][i, 99, 3] / g['x'][i, 0, 0] - 1) for i in range(6, 20)]), 12)
+class Mappe(unittest.TestCase):
+    def test_einheit_ist_die_tagesschwankung_und_maerkte_zaehlen_gleich(self):
+        t = [dict(m='A', day=dt.date(2015, 1, 5), side=1, entry=100.0, price=101.0, atr=2.0), dict(m='B', day=dt.date(2015, 1, 6), side=-1, entry=10.0, price=9.9, atr=0.4), dict(m='A', day=dt.date(2015, 1, 13), side=-1, entry=100.0, price=101.0, atr=2.0)]
+        f = K.facts(t, dt.date(2015, 1, 5), dt.date(2015, 1, 19), {'A': 0.0001, 'B': 0.0002}, 1); u = [(1 - 0.0001 * 2.01) / 2, (0.1 - 0.0002 * 19.9) / 0.4, (-1 - 0.0001 * 201) / 2]; u[0] = (1 - 0.0001 * 201) / 2
+        np.testing.assert_allclose(f['r'], u, atol=1e-12); np.testing.assert_allclose(f['s'], [u[0] + u[1], u[2]], atol=1e-12); self.assertEqual(list(f['years']), [2015]); self.assertAlmostEqual(f['years'][2015], sum(u), 12); self.assertEqual(f['n'], 3)
+    def test_korrektur_erkennt_echtes_und_verwirft_zufall(self):
+        r = np.random.default_rng(1); S = r.normal(0, 1, (30, 470)); p, t = K.reality(S, 3000); self.assertGreater(p.min(), 0.05); S[4] += 0.3; p, t = K.reality(S, 3000); self.assertLess(p[4], 0.01); self.assertGreater(np.delete(p, 4).min(), 0.05)
+if __name__ == '__main__': unittest.main()
