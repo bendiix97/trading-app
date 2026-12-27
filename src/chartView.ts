@@ -6,7 +6,7 @@ import { openFeed, type FeedState } from './chartFeed';
 import { openFutures, type FuturesFeed } from './futuresFeed';
 import { formName, gaps, linesNow, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
 import { context, plus, ratio, register, roundTick, type Extra, type Level } from './chartOverlays';
-import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, MAX_BELOW, position, readSettings, sidesOk, TOOLS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool } from './chartTools';
+import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, MAX_BELOW, position, readSettings, sidesOk, TOOLS, untilClose, type Candle, type Drawing, type Frame, type IndicatorId, type Tool } from './chartTools';
 import { COINS, type Coin } from './coins';
 import { age, clock, DASH, dec, esc, moneyIn } from './format';
 import { stoppedHtml } from './market';
@@ -56,6 +56,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
     locale: 'de-DE', timezone: 'Europe/Berlin', thousandsSeparator: { sign: '.', format: german }, decimalFold: { format: String }, hotkey: { enabled: false },
     formatter: {
       formatBigNumber: bigNumber,
+      formatExtendText: ({ type, data }) => (type === 'last_price' ? untilClose((data as Candle | undefined)?.timestamp, FRAMES[settings.frame], Date.now()) : ''),
       formatDate: ({ dateTimeFormat, timestamp, template }) => {
         const p = Object.fromEntries(dateTimeFormat.formatToParts(timestamp).map((x) => [x.type, x.value])) as Record<string, string>;
         return { 'YYYY': p.year!, 'YYYY-MM': `${p.month}.${p.year}`, 'MM-DD': `${p.day}.${p.month}.`, 'HH:mm': `${p.hour}:${p.minute}` }[template] ?? `${p.day}.${p.month}.${p.year}${template.includes('HH') ? ` ${p.hour}:${p.minute}` : ''}`;
@@ -90,7 +91,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
       grid: { horizontal: { color: line, style: 'solid' }, vertical: { show: false } },
       candle: {
         bar: { upColor: up, downColor: down, noChangeColor: dim, upBorderColor: up, downBorderColor: down, noChangeBorderColor: dim, upWickColor: up, downWickColor: down, noChangeWickColor: dim },
-        priceMark: { high: { show: false }, low: { show: false }, last: { upColor: up, downColor: down, noChangeColor: dim, text: { ...font, size: 12, color: back } } },
+        priceMark: { high: { show: false }, low: { show: false }, last: { upColor: up, downColor: down, noChangeColor: dim, text: { ...font, size: 12, color: back }, extendTexts: [{ ...font, show: true, size: 12, color: back, backgroundColor: null, position: 'below_price', updateInterval: 1000, style: 'fill', weight: 'normal', borderStyle: 'solid', borderDashedValue: [2, 2], borderSize: 0, borderColor: 'transparent', borderRadius: 2, paddingLeft: 4, paddingTop: 1, paddingRight: 4, paddingBottom: 4 }] } },
         tooltip: { showRule: 'follow_cross', title: { show: false }, legend: { ...legend, defaultValue: DASH } },
       },
       indicator: {

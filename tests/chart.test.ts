@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTrade, targetForRule, type Fees, type Side } from '../src/calc';
-import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, type Candle } from '../src/chartTools';
+import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle } from '../src/chartTools';
 import { atr, ema } from '../src/signals';
 
 // Zweite Rechnung zum Vergleich: Abstand des MACD (12/26) zu seiner Signallinie (9)
@@ -91,6 +91,12 @@ describe('Gespeichertes', () => {
     expect(isDrawing({ ...d, tool: 'brush', points: p(1, 2, 3, 4) })).toBe(true);
     for (const x of [null, 1, { ...d, points: p(1) }, { ...d, points: [{ t: T, v: null }, { t: T, v: 1 }] }, { ...d, tool: 'x' }, { ...d, color: 9 }, { ...d, text: 3 }]) expect(isDrawing(x)).toBe(false);
   });
+});
+
+describe('Zeit bis zum Kerzenschluss', () => {
+  const S = Date.UTC(2026, 11, 27, 10, 15), at = (min: number, sec: number) => untilClose(S, min, S + sec * 1000);
+  it('zählt herunter', () => expect([at(15, 0), at(15, 1), at(15, 899), at(1, 55), at(60, 0), at(60, 1), at(240, 60), at(1440, 1), at(10080, 3600)]).toEqual(['15:00', '14:59', '00:01', '00:05', '1:00:00', '59:59', '3:59:00', '23:59:59', '6 T 23 h']));
+  it('nichts ohne laufende Kerze', () => expect([at(15, 900), at(15, 5000), at(15, -1), untilClose(undefined, 15, S)]).toEqual(['', '', '', '']));
 });
 
 describe('Zahlen im Chart', () => {

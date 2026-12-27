@@ -127,6 +127,14 @@ export function atrLine(bars: Candle[], [n]: number[]): { atr?: number }[] {
   });
 }
 
+/** Zeit bis zum Schluss der laufenden Kerze. Leer, wenn die Kerze schon vorbei ist oder keine da ist. */
+export function untilClose(start: number | undefined, minutes: number, now: number): string {
+  const left = start === undefined || now < start ? 0 : Math.ceil((start + minutes * 60_000 - now) / 1000);
+  if (!(left > 0)) return '';
+  const two = (n: number) => String(n).padStart(2, '0'), h = Math.floor(left / 3600), m = Math.floor(left / 60) % 60;
+  return h >= 24 ? `${Math.floor(h / 24)} T ${h % 24} h` : h ? `${h}:${two(m)}:${two(left % 60)}` : `${two(m)}:${two(left % 60)}`;
+}
+
 /** Der Baukasten liefert Zahlen als Text mit Punkt als Dezimalzeichen und schickt auch das Ergebnis von bigNumber noch einmal hier durch. */
 export function german(v: string | number): string {
   const text = String(v);
