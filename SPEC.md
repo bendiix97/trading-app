@@ -156,7 +156,7 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - „Linien von gestern“ (Tab „Chart“, nur Bitcoin und 15 Minuten, über die Auswahl):
   - POC orange, VAH und VAL lila, jeweils mit Preis. Dieselbe Rechnung wie im Backtest: 50 Stufen, 70 %, Tag ab 0 Uhr UTC. Dazu die Form (P, b, D oder unklar) mit kurzer Begründung.
   - Kerzen und Linien kommen beide von Kraken Futures (PF_XBTUSD), in Dollar. Startansicht: gestern und heute. Zoomen und Schieben ändern die Linien nie.
-  - GitHub holt die Daten einmal je Stunde (Minute 7), kostenlos. Fällt ein Lauf nach Mitternacht aus, holt der nächste ihn nach. Die laufende Kerze kommt live.
+  - GitHub holt die Daten alle 30 Minuten (Minute 7 und 37), kostenlos. Fällt ein Lauf nach Mitternacht aus, holt der nächste ihn nach. Die laufende Kerze kommt live.
   - Linien nur, wenn sie wirklich von gestern sind und keine Minute fehlt. Sonst „keine aktuellen Daten“, auch bei offener App nach dem Tageswechsel.
   - Lücken in den Kerzen werden markiert und nie mit geschätzten Werten gefüllt.
   - Kein Hinweis auf Testergebnisse in der App. Die früheren Sätze zu Backtest und Zufallspreisen sind auf Wunsch entfernt (27.12.2026). Die Ergebnisse stehen nur in den Projektnotizen.

@@ -155,7 +155,7 @@ function signalSources<C extends Coin>(coin: C) {
     [`${coin}Futures`]: { name: 'Kraken Futures', url: `wss://futures.kraken.com/ws/v1#${COINS[coin].future}`, parse: parsers.futures(coin), every: 2 * MIN, maxAge: 15 * MIN },
   } as Record<`${C}${Span}` | `${C}${Span}Usd`, ReturnType<typeof bars>> & Record<`${C}Futures`, { name: string; url: string; parse: ReturnType<typeof parsers.futures>; every: number; maxAge: number }>;
 }
-/** Tageskerzen der Perps: eigene Datei, die GitHub jede Stunde baut (scripts/tageskerzen.mjs). */
+/** Tageskerzen der Perps: eigene Datei, die GitHub alle 30 Minuten baut (scripts/tageskerzen.mjs). */
 const TREND = 'trend';
 /** Kerzen für „Lage“ und Futures-Werte für den Rechner: nur bei Bedarf geladen. */
 export const isCandles = (id: string) => /^(btc|eth|sol)1[hd](Usd)?$/.test(id) || id === TREND;
@@ -176,10 +176,10 @@ export const SOURCES = {
   fearGreed: { name: 'CoinMarketCap', url: `${CMC}/v3/fear-and-greed/latest`, parse: parsers.fearGreed, every: 5 * MIN, maxAge: 60 * MIN },
   altSeason: { name: 'CoinMarketCap', url: `${CMC}/v1/altcoin-season-index/latest`, parse: parsers.altSeason, every: 5 * MIN, maxAge: 60 * MIN },
   limits: { name: 'Kraken', url: `${KRAKEN}/AssetPairs?pair=XBTEUR,ETHEUR,SOLEUR,XBTUSD,ETHUSD,SOLUSD`, parse: parsers.limits, every: 60 * MIN, maxAge: 24 * 60 * MIN },
-  // Eigene Datei, die GitHub jede Stunde aus amtlichen Seiten baut (scripts/termine.mjs)
+  // Eigene Datei, die GitHub alle 30 Minuten aus amtlichen Seiten baut (scripts/termine.mjs)
   calendar: { name: 'Kalender', url: './data/termine.json', parse: parseCalendar, every: 10 * MIN, maxAge: 72 * 60 * MIN },
   [TREND]: { name: 'Kraken Perps', url: './data/trend.json', parse: parseTrend, every: 10 * MIN, maxAge: 12 * 60 * MIN },
-  // Linien von gestern und 15-Minuten-Kerzen von Kraken Futures, jede Stunde von GitHub (scripts/pbd-linien.mjs)
+  // Linien von gestern und 15-Minuten-Kerzen von Kraken Futures, alle 30 Minuten von GitHub (scripts/pbd-linien.mjs)
   linien: { name: 'Kraken Futures', url: './data/pbd.json', parse: parseLines, every: 5 * MIN, maxAge: 6 * 60 * MIN },
 } as const;
 /** Kurse und Kerzen der jeweils anderen Währung. Die ganze App nutzt nur die gewählte. */

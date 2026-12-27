@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule: # Termine, Tageskerzen und Linien von gestern auffrischen. Nicht zur vollen oder halben Stunde, da ist GitHub oft überlastet
-    - cron: '7 * * * *'
+    - cron: '7,37 * * * *'
 permissions:
   contents: read
   pages: write
