@@ -6,7 +6,7 @@ import csv, datetime as dt, io, os, re, sys, time, urllib.error, urllib.parse, u
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 BASE = 'https://s3-ap-northeast-1.amazonaws.com/data.binance.vision'; SEALED = '2024-01'
-KNOWN = {}  # Coin: Tage, die es in keinem der beiden Archive gibt
+KNOWN = {'BNXUSDT': ['2023-02-22'], 'ICPUSDT': [f'2022-09-{d}' for d in range(22, 28)], 'TLMUSDT': ['2023-03-30']}  # Coin: Tage mit Lücken in beiden Archiven, nicht geschätzt
 def get(url):
     for k in range(8):
         try: return urllib.request.urlopen(url, timeout=40).read()

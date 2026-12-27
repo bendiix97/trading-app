@@ -197,6 +197,29 @@ Regeln in SPEC.md, vorher festgelegt (Commit 4b6559a), je Idee eine Version, nic
 - Phase 2 ist für Idee 5 verbraucht (`daten/daytrading-phase2.json` sperrt einen zweiten Lauf). Neue Belege kommen nur aus der Zukunft.
 - `readMinutes(Coin, letztes Jahr)` in `scripts/pbd-minuten.mjs` liest jetzt auch `eth` und `sol`.
 
+## Freie Daytrading-Suche mit Binance-Daten (27.12.2026)
+Regeln und Entscheidungen in SPEC.md, nichts in der App. `scripts/dt-holen.py`, `scripts/dt_kern.py`, `scripts/dt_runde2.py`, `scripts/dt-suche.py`, `tests/dt_test.py` (`python3 tests/dt_test.py`, braucht numpy und lightgbm). 259 Coins, auch gelöschte, Einstiege 2021 bis 2023, höchstens 24 Stunden, 222 Varianten mit 1,9 Millionen Trades. **Ergebnis: nichts belegt. Daten ab 2024 sind zu, nie geladen und bleiben zu.**
+
+**Korrigierte Begründung.** Zuerst stand hier das Ergebnis „keine Variante kommt weiter“, begründet mit dem Zufallsvergleich. Das war falsch:
+1. Der Zufallsvergleich war schief: Er verschob Trades auch vor das Signal und kaufte so vor dem Ausbruch. Auf reinen Zufallskursen „verdiente“ er 0,19 R.
+2. In den Monatsdateien fehlten Tage, die Auswahl der Coins war an 63 Tagen im Jahr 2022 zum Teil falsch.
+
+| Variante (Long, 24 Std.) | Trades | Schnitt nach Kosten, vorher → jetzt | 2022, vorher → jetzt | besser als Zufall, vorher → jetzt | t-Wert | p nach Korrektur |
+|---|---|---|---|---|---|---|
+| Stärkste brechen aus | 1.342 | +0,090 → +0,098 | −6,9 → +4,0 | nicht geprüft → 100 % | 2,13 | 0,81 |
+| Ausbruch gegen Funding | 378 | +0,192 → +0,215 | +5,1 → +15,8 | 32 % → nicht geprüft (nur eine je Familie) | 1,95 | 0,90 |
+| Funding >0,05 % dagegen | 2.708 | +0,063 → +0,064 | +23,1 → +27,6 | 80 % → 100 % | 1,87 | 0,93 |
+| Mitgehen 1h>3s | 6.118 | +0,042 → +0,049 | −28,7 → +16,1 | nicht geprüft → 99,8 % | 1,51 | 0,99 |
+
+Vorher bestanden zwei Varianten die ersten Bedingungen und keine den Zufallsvergleich, jetzt vier und alle drei geprüften. Drei kämen damit in die Endprüfung. **Sie gelten trotzdem als nicht belegt** und werden nicht verfeinert:
+- Der faire Vergleich ist eine niedrige Hürde: Zufällige Einstiege bringen etwa minus Kosten.
+- Ohne jeden Vorteil nach Kosten bestehen im Mittel 7,2 der 222 Varianten die ersten Bedingungen (Rechnung des Prüfers).
+- „Stärkste“ und „Mitgehen“ fallen auf +0,03 und +0,01 R, wenn der Einstieg zum mittleren Kurs der Stunde statt zum ersten gelingt. Bei „Funding“ sind +0,038 der +0,064 R Binances Funding-Zahlung. „Ausbruch gegen Funding“ macht 85 % der Summe in fünf Wochen.
+- „Nichts belegt“ heißt nicht „kein Vorteil“: Einen kleinen echten Vorteil hätte diese Suche leicht übersehen.
+
+Geprüft von einem unabhängigen zweiten Durchgang: acht Varianten mit eigenem Programm nachgerechnet, alle Trades gleich. Die Lernmodelle sind nicht getrennt nachgerechnet, alle acht sind im Minus.
+Lehre: Einen Zufallsvergleich nie vor das Signal verschieben und immer zuerst auf Zufallskursen prüfen. Archive vor dem Rechnen auf fehlende Tage prüfen.
+
 ## Nasdaq-Test (27.12.2026)
 Regeln in SPEC.md, vor dem Laden der Kurse festgelegt (Commit 593e87c), nichts in der App. `scripts/nq-holen.py`, `scripts/nq-test.py`, `tests/nq_test.py` (`python3 tests/nq_test.py`), getrennte Gegenprobe `scripts/nq-gegenprobe.py`: gleiche Zahl an Trades und gleiche Summen. Minutenkerzen NSXUSD von histdata.com, 2011 bis 2019. Die Dateien laufen in New Yorker Ortszeit mit Sommerzeit, anders als die Seite schreibt; März 2019 ist verschoben und fehlt. Endprüfung 2020 bis 11/2026 ist **zu und nie geladen**.
 
@@ -210,5 +233,13 @@ Prozent des Einstiegs, in Klammern t-Wert der Wochensummen:
 | 4 Erste Stunde | 1.917 | 45,2 % | −0,001 | −0,041 | −0,141 | −2,0 (−0,1) | −21,2 (−0,9) | −78,7 (−3,2) |
 | 5 Tagesrichtung | 523 | 48,8 % | +0,059 | +0,019 | −0,081 | +30,6 (2,2) | +25,4 (1,8) | +9,7 (0,7) |
 | 6 Lücke schließen | 443 | 42,4 % | −0,034 | −0,074 | −0,174 | −14,9 (−1,1) | −19,3 (−1,4) | −32,6 (−2,4) |
+
+Je Jahr bei 0,005 % je Seite (Summe in Prozent, nur diese drei wären damit weiter; die Kostenannahme kam erst nach dem Ergebnis dazu):
+
+| Regel | 2011 | 2012 | 2013 | 2014 | 2015 | 2016 | 2017 | 2018 | 2019 | ohne 5 beste Wochen | Stop im Mittel |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 Erste 5 Minuten | +2,2 | +2,0 | +5,9 | +6,9 | −8,2 | +13,4 | −1,8 | +17,4 | +4,5 | +22,0 | 0,19 % |
+| 2 Üblicher Bereich | +6,5 | +11,5 | −1,3 | +4,1 | +0,5 | −0,4 | +0,9 | +27,1 | −0,5 | +30,2 | keiner |
+| 5 Tagesrichtung | −2,4 | +4,2 | −0,2 | −3,8 | +1,0 | +0,1 | +3,5 | +22,3 | +0,6 | +8,9 | 0,65 % |
 
 **Keine Regel kam nach den festen Bedingungen weiter.** Regel 1 und 2 haben vor Kosten einen Vorteil, der ab etwa 0,015 % Kosten je Seite weg ist. Die Autoren dieser Regeln kannten einen Teil dieser Jahre, der Vorteil ist also eher zu schön. Kraken führt den Nasdaq als `PF_US100USD` erst seit 25.08.2026 und `PF_QQQXUSD` seit 17.12.2025.
