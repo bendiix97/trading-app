@@ -33,7 +33,7 @@ def prepare(x):
     return dict(prev=prev, atr=atr, usual=usual, last=a if n > 20 else np.nan)
 def clock(x):
     """Devisen: Eine Handelswoche läuft von Sonntag bis Freitag 17 Uhr New York. Weichen Anfang und Ende einer Woche um dieselbe volle Stunde ab, geht die Uhr der Quelle falsch und die Woche wird verschoben.
-    In den Wochen, in denen die USA und Europa die Uhr verschieden gestellt haben, reicht das Ende am Freitag (dort entsteht der Fehler, und am Sonntag fehlen manchmal Minuten).
+    In den Wochen, in denen die USA und Europa die Uhr verschieden gestellt haben, reicht eines der beiden Enden (dort entsteht der Fehler, und am Rand fehlen manchmal Stunden).
     Schaut nur auf Uhrzeiten, nie auf Kurse. Gibt Kurse, Zahl verschobener Wochen und Wochen mit uneinheitlichem Bild (unverändert)."""
     Z = ZoneInfo('America/New_York'); t = x[:, 0]; cut = np.flatnonzero(np.diff(t) > 30 * 3600) + 1; x = x.copy(); moved = odd = 0
     def off(s, days):
@@ -47,12 +47,25 @@ def clock(x):
         if a is None or b is None: continue
         h, j = round(a / 3600), round(b / 3600)
         mid = t[k - 1] - 2 * 86400; gap = dt.datetime.fromtimestamp(mid, ZoneInfo('Europe/Berlin')).utcoffset() - dt.datetime.fromtimestamp(mid, Z).utcoffset() != dt.timedelta(hours=6)
-        if abs(j) == 1 and abs(b - 3600 * j) <= 900 and (gap or h == j and abs(a - 3600 * h) <= 900): x[i:k, 0] -= 3600 * j; moved += 1
+        early = [abs(q + 3600) <= 900 for q in (a, b)]
+        if h == j and abs(j) == 1 and abs(b - 3600 * j) <= 900 and abs(a - 3600 * h) <= 900: x[i:k, 0] -= 3600 * j; moved += 1
+        elif gap and any(early): x[i:k, 0] += 3600; moved += 1
         elif h or j: odd += 1
     return x, moved, odd
-def market(m, raw):
+# Dreiecke für fehlende Minuten: Paar mit Yen, zweites Paar, 1 = mal, −1 = geteilt; in dieser Reihenfolge
+CROSS = dict(USDJPY=(('EURJPY', 'EURUSD', -1), ('GBPJPY', 'GBPUSD', -1), ('AUDJPY', 'AUDUSD', -1), ('CHFJPY', 'USDCHF', 1), ('CADJPY', 'USDCAD', 1)), EURJPY=(('USDJPY', 'EURUSD', 1), ('GBPJPY', 'EURGBP', 1), ('AUDJPY', 'EURAUD', 1), ('CHFJPY', 'EURCHF', 1), ('CADJPY', 'EURCAD', 1)))
+def fill(x, crosses, a, b):
+    """Ergänzt fehlende Minuten von a bis vor b aus zwei anderen Paaren, das erste vollständige Dreieck zählt. Hoch und Tief nur aus Eröffnung und Schluss. Gibt Kurse und Zahl der Minuten."""
+    n = 0
+    for p, q, sign in crosses:
+        t = np.setdiff1d(np.intersect1d(p[:, 0], q[:, 0]), x[:, 0]); t = t[(t >= a) & (t < b)]; u, v = p[np.searchsorted(p[:, 0], t)], q[np.searchsorted(q[:, 0], t)]; o, c = (u[:, k] * v[:, k] ** float(sign) for k in (1, 4)); n += len(t)
+        x = np.vstack([x, np.column_stack([t, o, np.maximum(o, c), np.minimum(o, c), c])]); x = x[np.argsort(x[:, 0], kind='stable')]
+    return x, n
+def market(m, raw, patch=None):
+    """patch: (Dreiecke, von, bis) für lückenhafte Monate, Uhr der Dreiecke schon geprüft"""
     moved = odd = 0
     if m in ('USDJPY', 'EURJPY'): raw, moved, odd = clock(raw)
+    if patch: raw, _ = fill(raw, *patch)
     name, tz, start, M, full, _ = MARKETS[m]; g = grid(raw, tz, start, M, full); return dict(m=m, M=M, raw=raw, short=g['short'], moved=moved, odd=odd, when=g['when'], x=g['x'], **prepare(g['x']))
 def at(D, tz, day, minute, tol=10):
     """Eröffnung der ersten Kerze ab dieser Ortszeit, höchstens tol Minuten später"""

@@ -94,6 +94,12 @@ class Nachbesserung(unittest.TestCase):
         late = np.delete(good, slice(int(np.searchsorted(good[:, 4], 105.0)), int(np.searchsorted(good[:, 4], 105.0)) + 60), 0); x, moved, odd = K.clock(late); self.assertEqual((moved, odd), (0, 1)); np.testing.assert_array_equal(x, late)
         # Woche ab 10.03.2019 (USA schon Sommerzeit, Europa nicht): Fehlt die erste Stunde, zählt das Ende am Freitag. In anderen Wochen nicht.
         for week, want in ((9, (1, 0)), (20, (0, 1))): bad = self.fx(wrong=(week,)); i = int(np.searchsorted(bad[:, 4], 100.0 + week)); bad = np.delete(bad, slice(i, i + 60), 0); x, moved, odd = K.clock(bad); self.assertEqual((moved, odd), want)
+    def test_in_umstellungswochen_reicht_eines_der_beiden_enden(self):
+        bad = self.fx(wrong=(9,)); k = int(np.searchsorted(bad[:, 4], 110.0)); x, moved, odd = K.clock(np.delete(bad, slice(k - 60, k), 0)); self.assertEqual((moved, odd), (1, 0))
+    def test_fehlende_minuten_aus_anderen_paaren(self):
+        t = np.arange(10.0) * 60; bars = lambda v, drop=(): np.array([[q, v, v * 1.01, v * 0.99, v] for i, q in enumerate(t) if i not in drop]); x = bars(100.0, (2, 3, 4, 8)); ej, eu, gj, gu = bars(121.0, (3, 4)), bars(1.1), bars(150.0, (4,)), bars(1.25)
+        y, n = K.fill(x, [(ej, eu, -1), (gj, gu, -1)], 0, 8 * 60); self.assertEqual(n, 2); self.assertEqual((y[:, 0] / 60).astype(int).tolist(), [0, 1, 2, 3, 5, 6, 7, 9]); self.assertAlmostEqual(y[2, 1], 110.0); self.assertAlmostEqual(y[3, 1], 120.0); self.assertEqual(y[1, 1], 100.0)
+        self.assertAlmostEqual(K.fill(x, [(bars(90.0), bars(1.2), 1)], 0, 180)[0][2, 4], 108.0)
     def test_zahltag_braucht_nur_kurse_bei_ein_und_ausstieg(self):
         x = full(60); D = market(x, 'USDJPY'); day = K.RULES[2](D)[0][3]['day']; T = ZoneInfo('Europe/London'); a = dt.datetime(day.year, day.month, day.day, 9, tzinfo=T).timestamp(); y = x[(x[:, 0] < a) | (x[:, 0] > a + 6 * 3600)]; E = market(y, 'USDJPY'); self.assertNotIn(day, E['when'])
         f = lambda q: [(t['entry'], t['price'], t['atr']) for t in K.RULES[2](q)[0] if t['day'] == day]; self.assertEqual(len(f(E)), 1); self.assertEqual(f(E), f(D))
@@ -111,7 +117,7 @@ class Endpruefung(unittest.TestCase):
     def test_nur_einmal(self):
         E = script('breit-ende')
         with tempfile.TemporaryDirectory() as d:
-            E.LOCK = d + '/sperre.json'; open(d + '/leer.json', 'w').write('{"weiter": []}'); open(d + '/gut.json', 'w').write('{"weiter": [2]}'); self.assertRaises(SystemExit, E.main, [d, d + '/leer.json']); self.assertFalse(os.path.exists(E.LOCK))
-            self.assertRaises(Exception, E.main, [d + '/fehlt', d + '/gut.json']); self.assertTrue(os.path.exists(E.LOCK))  # Die Sperre steht schon vor der Rechnung, auch nach einem Abbruch
-            self.assertRaises(SystemExit, E.main, [d, d + '/gut.json'])
+            E.LOCK = d + '/sperre.json'; open(d + '/leer.json', 'w').write('{"weiter": []}'); open(d + '/gut.json', 'w').write('{"weiter": [2]}'); self.assertRaises(SystemExit, E.main, [d, d, d + '/leer.json']); self.assertFalse(os.path.exists(E.LOCK))
+            self.assertRaises(Exception, E.main, [d + '/fehlt', d, d + '/gut.json']); self.assertTrue(os.path.exists(E.LOCK))  # Die Sperre steht schon vor der Rechnung, auch nach einem Abbruch
+            self.assertRaises(SystemExit, E.main, [d, d, d + '/gut.json'])
 if __name__ == '__main__': unittest.main()
