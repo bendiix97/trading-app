@@ -121,19 +121,26 @@ export const marksAt = (d: TrendDrawing, to: number): (TrendMark & { price: numb
 custom.push({
   name: 'trend', totalStep: 1, needDefaultYAxisFigure: false,
   createPointFigures: ({ chart, overlay, bounding, yAxis }) => {
-    const drawing = overlay.extendData as TrendDrawing, { step, digits, running } = drawing, edge = seen(chart, step).to, past = edge !== Infinity, marks = marksAt(drawing, edge), space = chart.getBarSpace().bar, bars = chart.getDataList(), out: OverlayFigure[] = [], width = bounding.width;
+    const drawing = overlay.extendData as TrendDrawing, { step, digits, running } = drawing, { from, to: edge } = seen(chart, step), past = edge !== Infinity, marks = marksAt(drawing, edge), space = chart.getBarSpace().bar, bars = chart.getDataList(), out: OverlayFigure[] = [], width = bounding.width;
     if (!bars.length) return out;
+    // Beim Schieben läuft das hier für jedes Bild: eine Umrechnung für alle Tage, und unsichtbare Tage gar nicht
+    const first = Math.max(0, chart.getVisibleRange().from), left = (chart.convertToPixel({ dataIndex: first }, { paneId: 'candle_pane' }) as { x: number }).x;
     /** Genaue Stelle eines Zeitpunkts, auch mitten in einer Kerze. So passt ein Tageswechsel auf jeder Zeiteinheit. */
     const x = (t: number) => {
       let a = 0, b = bars.length - 1;
       while (a < b) { const m = (a + b + 1) >> 1; if (bars[m]!.timestamp <= t) a = m; else b = m - 1; }
       const part = (t - bars[a]!.timestamp) / step, inside = a < bars.length - 1 ? Math.min(part, 1) : part;
-      return Math.max(-10, Math.min(width + 10, (chart.convertToPixel({ dataIndex: a }, { paneId: 'candle_pane' }) as { x: number }).x + (inside - 0.5) * space));
+      return Math.max(-10, Math.min(width + 10, left + (a - first + inside - 0.5) * space));
     };
     const y = (v: number) => yAxis!.convertToPixel(v), see = visible(yAxis!);
     const line = (coordinates: { x: number; y: number }[], color: string, more = {}): OverlayFigure => ({ type: 'line', ignoreEvent: true, attrs: { coordinates }, styles: { color, size: 2, ...more } });
     const stairs = (list: Steps, color: string) => {
-      const points = list.flatMap(([t, v], i) => { const a = x(t), b = i === list.length - 1 ? width : x(list[i + 1]![0]); return b < 0 || a > width ? [] : [{ x: a, y: y(v) }, { x: b, y: y(v) }]; });
+      const points = list.flatMap(([t, v], i) => {
+        const next = list[i + 1]?.[0];
+        if (t > edge + step || (next !== undefined && next < from - step)) return [];
+        const a = x(t), b = next === undefined ? width : x(next);
+        return b < 0 || a > width ? [] : [{ x: a, y: y(v) }, { x: b, y: y(v) }];
+      });
       if (points.length) out.push(line(points, color));
     };
     for (const m of drawing.marks) stairs(m.steps, m.color);

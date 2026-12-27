@@ -14,6 +14,7 @@ import { create as createTest, type Retest } from './retest';
 import { age, clock, DASH, dec, esc, moneyIn } from './format';
 import { stoppedHtml } from './market';
 import { currency, get, needTrend, onChange, readLocal, refresh, writeLocal } from './store';
+import { openTouch } from './touch';
 import { dayOf, trendCard, trendShort } from './trendCard';
 import { dayCandles, trendView, widen } from './trendChart';
 
@@ -48,7 +49,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
     <div class="chart-row"><div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div>
     <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${svg('M6 9l6 6 6-6')}</button><div id="view-menu" role="menu" aria-label="Anzeige im Chart" hidden></div><span id="lines-short" role="status"></span><button type="button" id="foot-jump">Footprint ↓</button></div>
     <p class="chart-info"><b id="chart-price"></b><span id="chart-pair"></span><span id="chart-state"></span></p>
-    <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div><div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}</div>
+    <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div><div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}<button type="button" id="chart-auto" aria-label="Höhe wieder automatisch anpassen" hidden><span>Auto</span></button></div>
     <div class="chart-row"><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}<button type="button" id="chart-tools" class="round" aria-label="Alle Werkzeuge">${svg('M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3')}</button></div>
     <section class="card" id="foot-card" hidden><h2>Footprint<small><span class="down">links verkauft</span><br><span class="up">rechts gekauft</span></small><button type="button" class="round" id="foot-help" aria-label="So liest du den Footprint">?</button></h2><div id="foot-body"></div></section>
     <section class="card" id="lines-card" hidden></section>
@@ -73,6 +74,9 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
   let bars: Candle[] = [], push: ((c: Candle) => void) | null = null;
   chart.setDataLoader({ getBars: ({ type, callback }) => callback(type === 'init' ? [...bars] : [], false), subscribeBar: ({ callback }) => { push = callback; }, unsubscribeBar: () => { push = null; } });
   chart.setOffsetRightDistance(48);
+  const touch = openTouch(chart, canvas);
+  /** „Auto“ steht nur da, solange die Preisachse von Hand gedehnt ist. */
+  const paintAuto = () => { $('#chart-auto').hidden = !touch.manual(); };
 
   let stopFoot: (() => void) | null = null, footStep = 50;
   let open = false, stop: (() => void) | null = null, key = '', state: FeedState = { live: false, failed: false, time: null };
@@ -353,6 +357,8 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
     press('[data-frame]', (b) => b.dataset.frame === settings.frame);
     chart.setSymbol({ ticker: on ? coin.future : coin.symbol, pricePrecision: on ? coin.perpDigits : coin.tick, volumePrecision: 2 });
     chart.setPeriod(PERIODS[settings.frame]);
+    touch.reset();
+    touch.auto();
     paintChoice();
     $('#lines-card').hidden = !view;
     const foot = footOn();
@@ -366,6 +372,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
       chart.setOffsetRightDistance(48);
     }
     if (mode !== wasMode) { applyIndicators(); wasMode = mode; }
+    paintAuto();
     fitted = false;
     chart.removeOverlay({ groupId: 'levels' });
     chart.removeOverlay({ groupId: 'gaps' });
@@ -502,7 +509,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
       if (!chart.overrideOverlay({ id: 'trend', extendData: drawing }) && last) chart.createOverlay({ name: 'trend', id: 'trend', groupId: 'trend', lock: true, points: [{ timestamp: bars[0]!.timestamp, value: bars[0]!.close }], extendData: drawing });
       chart.removeOverlay({ groupId: 'gaps' });
       if (gap && live) chart.createOverlay({ name: 'gap', groupId: 'gaps', lock: true, points: [{ timestamp: day, value: live.low }], extendData: { count: gap, row: 1 } });
-      chart.overrideYAxis(axis); // Preisachse neu, die Marken können sich geändert haben
+      if (!touch.manual()) chart.overrideYAxis(axis); // Preisachse neu, die Marken können sich geändert haben. Von Hand gedehnt bleibt sie so.
     }
     const loading = !data && !src.failed, short = trendShort(v, loading), html = trendCard(v, coin, loading, src.time, now, own ? null : `${COINS[coin].symbol}/USD`), card = $('#lines-card');
     $('#lines-short').textContent = short.text;
@@ -631,6 +638,8 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
   $('#chart-eye').onclick = () => { settings.hidden = !settings.hidden; keep(); applyIndicators(); };
   $('#chart-full').onclick = () => { press('#chart-full', () => document.body.classList.toggle('full')); };
   $('#chart-now').onclick = () => chart.scrollToRealTime(200);
+  $('#chart-auto').onclick = () => { touch.auto(); paintAuto(); };
+  document.addEventListener('pointerup', () => { if (open) setTimeout(paintAuto); }); // nach touchend, dort fällt die Entscheidung
   $('#chart-undo').onclick = () => {
     const last = undo[key]?.pop();
     if (last === undefined) return;
@@ -648,7 +657,15 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
   chart.subscribeAction('onVisibleRangeChange', () => { $('#chart-now').hidden = !bars.length || chart.getVisibleRange().to >= bars.length; });
 
   // Fast ohne Breite (kurz beim Umbauen der Seite) verliert der Chart seine rechte Kante, deshalb dann nichts tun.
-  new ResizeObserver(() => { if (!canvas.clientHeight || canvas.clientWidth < 100) return; chart.resize(); fitPanes(); }).observe(canvas);
+  new ResizeObserver(() => {
+    if (!canvas.clientHeight || canvas.clientWidth < 100) return;
+    chart.resize();
+    fitPanes();
+    // Neben den Kerzen bleibt höchstens gut die Hälfte leer, auch nach kräftigem Wischen
+    const empty = Math.round(canvas.clientWidth * 0.5);
+    chart.setMaxOffsetLeftDistance(empty);
+    chart.setMaxOffsetRightDistance(empty);
+  }).observe(canvas);
   new MutationObserver(() => { paintTheme(); applyIndicators(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   onChange(() => { if (open && key !== spotKey()) load(); else if (open) { updateLines(); updateTrend(); } });
   needTrend(() => open && trendOn());
