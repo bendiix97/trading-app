@@ -105,43 +105,63 @@ custom.push({
   },
 });
 
-/** Marken der Trendfolge. from: ab dieser Kerze (ms), sonst ganze Breite. curve: nur Schild, die Linie zeichnet die EMA selbst. */
+/** Marken der Trendfolge. from: ab diesem Zeitpunkt (ms), sonst ganze Breite. curve: nur Schild, die Linie zeichnet die EMA selbst. */
 export interface TrendMark { name: string; price: number; color: string; from: number; pale?: boolean; dashed?: boolean; curve?: boolean; below?: boolean }
-export interface TrendDrawing { marks: TrendMark[]; steps: [number, number][]; running: { t: number; text: string } | null; last: number | null }
+export interface TrendDrawing { marks: TrendMark[]; steps: [number, number][]; ema: [number, number][]; step: number; digits: number; running: { t: number; text: string } | null; last: number | null }
 const ORANGE = '#ff9500';
 const visible = (axis: YAxis) => { const { realFrom: a, realTo: b } = axis.getRange(); return (v: number) => v >= Math.min(a, b) && v <= Math.max(a, b); };
 custom.push({
   name: 'trend', totalStep: 1, needDefaultYAxisFigure: false,
   createPointFigures: ({ chart, overlay, bounding, yAxis }) => {
-    const { marks, steps, running } = overlay.extendData as TrendDrawing, half = chart.getBarSpace().bar / 2, out: OverlayFigure[] = [];
-    const x = (timestamp: number) => (chart.convertToPixel({ timestamp }, { paneId: 'candle_pane' }) as { x: number }).x, y = (v: number) => yAxis!.convertToPixel(v);
+    const { marks, steps, ema, step, digits, running } = overlay.extendData as TrendDrawing, space = chart.getBarSpace().bar, bars = chart.getDataList(), out: OverlayFigure[] = [], width = bounding.width;
+    if (!bars.length) return out;
+    /** Genaue Stelle eines Zeitpunkts, auch mitten in einer Kerze. So passt ein Tageswechsel auf jeder Zeiteinheit. */
+    const x = (t: number) => {
+      let a = 0, b = bars.length - 1;
+      while (a < b) { const m = (a + b + 1) >> 1; if (bars[m]!.timestamp <= t) a = m; else b = m - 1; }
+      const part = (t - bars[a]!.timestamp) / step, inside = a < bars.length - 1 ? Math.min(part, 1) : part;
+      return Math.max(-10, Math.min(width + 10, (chart.convertToPixel({ dataIndex: a }, { paneId: 'candle_pane' }) as { x: number }).x + (inside - 0.5) * space));
+    };
+    const y = (v: number) => yAxis!.convertToPixel(v), see = visible(yAxis!);
     const line = (coordinates: { x: number; y: number }[], color: string, more = {}): OverlayFigure => ({ type: 'line', ignoreEvent: true, attrs: { coordinates }, styles: { color, size: 2, ...more } });
-    if (steps.length) out.push(line(steps.flatMap(([t, v], i) => { const a = x(t); return [{ x: a - half, y: y(v) }, { x: i === steps.length - 1 ? bounding.width : a + half, y: y(v) }]; }), ORANGE));
-    const texts: { x: number; y: number; m: TrendMark }[] = [];
-    for (const m of marks) {
-      const at = y(m.price), color = m.color + (m.pale ? '66' : '');
-      if (!m.curve && m.color !== ORANGE) out.push(line([{ x: Math.max(0, x(m.from)), y: at }, { x: bounding.width, y: at }], color, m.dashed ? { style: 'dashed', dashedValue: [5, 4], size: 1.5 } : {}));
-      const low = bounding.height - (running ? 32 : 11);
-      let to = at + (m.below && at + 12 <= low ? 12 : -12); // Schilder nie übereinander, nie außerhalb und nie auf dem Text unten
-      for (const t of texts) if (Math.abs(t.y - to) < 19) to = m.below ? t.y + 20 : t.y - 20;
-      texts.push({ x: bounding.width - 5, y: Math.min(Math.max(to, 11), low), m });
+    const stairs = (list: [number, number][], color: string) => {
+      const points = list.flatMap(([t, v], i) => { const a = x(t), b = i === list.length - 1 ? width : x(list[i + 1]![0]); return b < 0 || a > width ? [] : [{ x: a, y: y(v) }, { x: b, y: y(v) }]; });
+      if (points.length) out.push(line(points, color));
+    };
+    stairs(ema, '#a26bff');
+    stairs(steps, ORANGE);
+    const low = bounding.height - (running ? 32 : 11), taken: number[] = [];
+    // Schilder nie übereinander, nie außerhalb und nie auf dem Text unten
+    const place = (m: TrendMark, wish: number[], text: string) => {
+      const free = (v: number) => v >= 11 && v <= low && taken.every((t) => Math.abs(t - v) >= 20);
+      const at = wish.find(free) ?? Array.from({ length: 30 }, (_, i) => wish[0]! + (i % 2 ? -10 : 10) * (i >> 1)).find(free);
+      if (at === undefined) return;
+      taken.push(at);
+      out.push({ type: 'text', ignoreEvent: true, attrs: { x: width - 5, y: at, text, align: 'right', baseline: 'middle' }, styles: { style: 'fill', color: m.color + (m.pale ? '99' : ''), backgroundColor: `${context.back}cc`, size: 12, weight: 600, borderSize: 0, borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 } });
+    };
+    // Außerhalb des Bildes: am Rand mit Preis und Pfeil, die Kerzen bleiben dadurch groß
+    const middle = yAxis!.convertFromPixel(bounding.height / 2), far = marks.filter((m) => !see(m.price)), up = far.filter((m) => m.price > middle).sort((a, b) => b.price - a.price), down = far.filter((m) => m.price <= middle).sort((a, b) => a.price - b.price);
+    up.forEach((m, i) => place(m, [12 + i * 20], `${m.name} ${dec(m.price, digits)} ↑`));
+    down.forEach((m, i) => place(m, [low - 1 - i * 20], `${m.name} ${dec(m.price, digits)} ↓`));
+    for (const m of marks.filter((n) => see(n.price))) {
+      const at = y(m.price);
+      if (!m.curve && m.color !== ORANGE && m.name !== 'EMA200') out.push(line([{ x: Math.max(0, x(m.from)), y: at }, { x: width, y: at }], m.color + (m.pale ? '66' : ''), m.dashed ? { style: 'dashed', dashedValue: [5, 4], size: 1.5 } : {}));
+      place(m, m.below ? [at + 12, at - 12] : [at - 12, at + 12], m.name);
     }
-    const see = visible(yAxis!);
-    for (const t of texts) if (see(t.m.price)) out.push({ type: 'text', ignoreEvent: true, attrs: { x: t.x, y: t.y, text: t.m.name, align: 'right', baseline: 'middle' }, styles: { style: 'fill', color: t.m.color + (t.m.pale ? '99' : ''), backgroundColor: `${context.back}cc`, size: 12, weight: 600, borderSize: 0, borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 } });
     if (running) {
-      const a = x(running.t);
+      const a = x(running.t) + space / 2;
       if (a > 0 && a < bounding.width) out.push(line([{ x: a, y: 0 }, { x: a, y: bounding.height - 20 }], `${context.text}77`, { style: 'dashed', dashedValue: [1, 4], size: 1 }), label(Math.min(a + 30, bounding.width - 5), bounding.height - 11, running.text, context.text, { align: 'right' }));
     }
     return out;
   },
   createYAxisFigures: ({ overlay, bounding, yAxis }) => {
-    const { marks, last } = overlay.extendData as TrendDrawing, taken: [number, number][] = []; // belegte Höhen: Kurs mit Countdown, dann eine Marke nach der anderen
+    const { marks, last, digits } = overlay.extendData as TrendDrawing, taken: [number, number][] = []; // belegte Höhen: Kurs mit Countdown, dann eine Marke nach der anderen
     if (last !== null) { const y = yAxis!.convertToPixel(last); taken.push([y - 10, y + 26]); }
     return marks.filter((m) => visible(yAxis!)(m.price)).map((m) => {
       const at = yAxis!.convertToPixel(m.price), free = (y: number) => taken.every(([a, b]) => y + 10 <= a || y - 10 >= b) && y >= 10 && y <= bounding.height - 10;
       const spots = [at, ...taken.flatMap(([a, b]) => [a - 10, b + 10])].filter(free).sort((a, b) => Math.abs(a - at) - Math.abs(b - at)), y = spots[0] ?? at;
       taken.push([y - 10, y + 10]);
-      return label(0, y, dec(m.price, context.tick), m.color + (m.pale ? '66' : ''), {});
+      return label(0, y, dec(m.price, digits), m.color + (m.pale ? '66' : ''), {});
     });
   },
 });

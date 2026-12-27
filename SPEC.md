@@ -145,9 +145,11 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - 1 R ist der Weg zum Stop, Gebühren (0,05 % je Seite) kommen dazu, ein Stop kostet also mehr als 1 R. Funding fehlt.
   - Falls die Übung kommt: Form vor dem Chart wählen, bis 17 Uhr alles sichtbar, danach Kerze für Kerze. Knopf „Heute kein Trade mehr“, danach zeigen, ob die festen Regeln noch einen Trade hatten.
   - Regeln nicht ändern, nicht optimieren und nicht die beste Variante aussuchen.
-- Auswahl im Tab „Chart“ (27.12.2026, ersetzt den Schalter „Linien von gestern“): Knopf mit Pfeil, immer zu sehen. Aus, Trendfolge (1T, alle drei Coins), Linien von gestern (nur Bitcoin, 15m). Immer nur eine, sie bleibt gespeichert.
-  - Antippen stellt die passende Zeiteinheit ein. Passt der Coin nicht, ist der Eintrag grau mit Grund. Wer danach selbst eine andere Zeiteinheit wählt, sieht den normalen Chart; zurück auf der passenden ist die Auswahl wieder da.
-- „Trendfolge“ im Chart: zeigt nur, was gerade zählt. Regeln, Rechnung und Tageskerzen sind dieselben wie im Test. Kurse von Kraken Futures in Dollar, Indikatoren sind dabei aus.
+- Auswahl im Tab „Chart“ (27.12.2026, ersetzt den Schalter „Linien von gestern“): Knopf mit Pfeil, immer zu sehen. Aus, Trendfolge (alle Zeiteinheiten seit 27.12.2026 auf Wunsch, alle drei Coins), Linien von gestern (nur Bitcoin, 15m). Immer nur eine, sie bleibt gespeichert.
+  - „Linien von gestern“ stellt beim Antippen auf 15m. Passt der Coin nicht, ist der Eintrag grau mit Grund. Wer danach eine andere Zeiteinheit wählt, sieht den normalen Chart; zurück auf 15m ist sie wieder da. „Trendfolge“ lässt die Zeiteinheit, wie sie ist.
+- „Trendfolge“ im Chart: zeigt nur, was gerade zählt. Regeln, Rechnung und Tageskerzen sind dieselben wie im Test. Immer in Dollar, Indikatoren sind dabei aus.
+  - Auf jeder Zeiteinheit dieselben Marken aus den Tageskerzen. Auf 1T sind auch die Kerzen von Kraken Futures. Andere Futures-Kerzen gibt Kraken nicht für Browser frei, deshalb kommen sie dort vom Spotmarkt. Das steht auf der Karte, auch dass für Signale und die 10-Tage-Marke nur der Tagesschluss zählt.
+  - Marken außerhalb des Bildes stehen am Rand mit Preis und Pfeil. So bleiben die Kerzen auf kleinen Zeiteinheiten groß.
   - Kein Trade offen: 20-Tage-Hoch, 20-Tage-Tief, EMA200 mit Preis. Die nicht erlaubte Seite ist blass.
   - Trade offen: Einstieg, fester Not-Stop, 10-Tage-Marke als Treppe seit dem Einstieg, Stand in R zum letzten Tagesschluss vor Kosten. Kein Kursziel.
   - Getrennt: „Trade nach den Regeln“ und „Dein Übungs-Trade“ (Stand nach Kosten). Für Solana gibt es keine Übungs-Trades.

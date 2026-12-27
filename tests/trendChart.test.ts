@@ -120,6 +120,13 @@ describe('Karte', () => {
     expect(card(Date.UTC(2026, 11, 20) / 1000, [], null, 25, 'eth')).not.toMatch(/20-Tage|EMA200/);
     expect(trendCard(null, 'btc', [], false, null, 0)).toContain('Keine aktuellen Daten');
   });
+  it('andere Zeiteinheiten: dieselbe Karte, dazu nur der Hinweis auf Tagesschluss und Spotmarkt', () => {
+    const v = trendView(until('btc', T), 'btc', after(T), null), day = trendCard(v, 'btc', [], false, null, after(T)), hour = trendCard(v, 'btc', [], false, null, after(T), undefined, { pair: 'BTC/USD', frame: '1h' });
+    const note = /<p class="fine">Für Signale und die 10-Tage-Marke zählt nur der Tagesschluss, nicht der Schluss einer 1h-Kerze\.[^<]*Spotmarkt \(BTC\/USD\)[^<]*<\/p>/;
+    expect(day).not.toMatch(note);
+    expect(hour).toMatch(note);
+    expect(hour.replace(note, '')).toBe(day);
+  });
   it('nie ein Ziel, SOL ohne Übung, Satz unten', () => {
     const list = [card(T), card(T + DAY), card(Date.UTC(2026, 11, 20) / 1000, [], null, 1, 'eth'), card(T, [], null, 1, 'sol')];
     for (const html of list) { expect(html).not.toMatch(/Ziel|TP\b/); expect(html).toContain('Im Test im Plus, aber kein sicherer Beleg. Zur Übung.'); }

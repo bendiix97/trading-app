@@ -36,7 +36,7 @@ export type Tool = keyof typeof TOOLS;
 export const isPosition = (t: string): t is Side => t === 'long' || t === 'short';
 
 /** Auswahl über dem Chart, immer nur eine. */
-export const VIEWS = { aus: { name: 'Aus', frame: null, small: 'Nur der Chart' }, trend: { name: 'Trendfolge', frame: '1T', small: 'Tageschart (1T)' }, linien: { name: 'Linien von gestern', frame: '15m', small: 'Nur für Bitcoin, 15 Minuten' } } as const;
+export const VIEWS = { aus: { name: 'Aus', frame: null, small: 'Nur der Chart' }, trend: { name: 'Trendfolge', frame: null, small: 'Auf allen Zeiteinheiten' }, linien: { name: 'Linien von gestern', frame: '15m', small: 'Nur für Bitcoin, 15 Minuten' } } as const;
 export type View = keyof typeof VIEWS;
 export const viewFits = (v: View, coin: Coin) => v !== 'linien' || coin === 'btc';
 

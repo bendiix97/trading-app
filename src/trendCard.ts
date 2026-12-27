@@ -23,8 +23,8 @@ export function trendShort(v: TrendView | null, loading: boolean): { text: strin
   return { text: v.touched ? 'Not-Stop berührt' : v.isNew ? `Neues Signal: ${SIDE[v.position!.side]}` : v.position ? `${SIDE[v.position.side]} offen` : 'Kein Trade offen', bad: false };
 }
 
-export function trendCard(v: TrendView | null, coin: Coin, trades: Trade[], loading: boolean, fetched: number | null, now: number, stand: typeof trendStanding = () => null): string {
-  const info = COINS[coin], m = (n: number) => usd(n, info.perpDigits), p = v?.position ?? null, foot = `<p class="fine">Im Test im Plus, aber kein sicherer Beleg. Zur Übung.${fetched ? `<br>Quelle: Kraken Futures (${info.future}), abgerufen ${clock(fetched, now)}` : ''}</p>`;
+export function trendCard(v: TrendView | null, coin: Coin, trades: Trade[], loading: boolean, fetched: number | null, now: number, stand: typeof trendStanding = () => null, other: { pair: string; frame: string } | null = null): string {
+  const info = COINS[coin], m = (n: number) => usd(n, info.perpDigits), p = v?.position ?? null, foot = `${other ? `<p class="fine">Für Signale und die 10-Tage-Marke zählt nur der Tagesschluss, nicht der Schluss einer ${other.frame}-Kerze. Kerzen im Chart: Kraken Spotmarkt (${other.pair}). Marken: Kraken Futures. Die Preise können etwas abweichen.</p>` : ''}<p class="fine">Im Test im Plus, aber kein sicherer Beleg. Zur Übung.${fetched ? `<br>Quelle: Kraken Futures (${info.future}), abgerufen ${clock(fetched, now)}` : ''}</p>`;
   const head = (r: number | null) => `<h2>Trendfolge${r === null ? '' : `<span class="spacer"></span><strong class="${tone(r)}">${inR(r)}</strong>`}</h2>`;
   if (!v) return loading ? `${head(null)}<p>Wird geladen …</p>` : `${head(null)}<p><b>Keine aktuellen Daten.</b> Die Tageskerzen sind gerade nicht erreichbar. Die App versucht es weiter.</p>${foot}`;
 
