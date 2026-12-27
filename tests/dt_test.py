@@ -2,7 +2,7 @@
 import os, sys, unittest
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts'))
-import dt_kern as K
+import dt_kern as K, dt_runde2 as R
 
 def market(T=24 * 60, C=3, seed=1):
     r = np.random.default_rng(seed); step = r.normal(0, 0.01, (T, C)); c = 100 * np.exp(np.cumsum(step, 0)); o = np.vstack([np.full((1, C), 100.0), c[:-1]])
@@ -59,4 +59,21 @@ class Kern(unittest.TestCase):
     def test_wochen_und_korrektur(self):
         r = np.random.default_rng(3); w = r.normal(0, 1, (150, 100)); p = K.reality(w, 2000)
         self.assertGreater(p.min(), 0.01); w[:, 7] += 0.6; p = K.reality(w, 2000); self.assertLess(p[7], 0.01); self.assertGreater(np.delete(p, 7).min(), 0.01)
+class Runde2(unittest.TestCase):
+    def pair(self, days, cut, C=3):
+        d = market(24 * days, C); r = np.random.default_rng(5); d['F'][::8] = r.normal(0, 0.0006, d['F'][::8].shape); d['Q'] = d['Q'] * r.lognormal(0, 1, d['Q'].shape); e = {k: (v.copy() if isinstance(v, np.ndarray) else v) for k, v in d.items()}
+        for k in 'OHLCQB': e[k][cut:] *= r.uniform(0.5, 2, e[k][cut:].shape)
+        e['F'][cut:] = 0.01; return d, e
+    def test_kombinationen_ohne_zukunft(self):
+        cut = 24 * 150 + 7; d, e = self.pair(170, cut); a, b = R.combos(d, 3), R.combos(e, 3); self.assertEqual(len(a), 8)
+        for x, y in zip(a, b): self.assertTrue((x['S'][:cut] != 0).any(), x['name']); np.testing.assert_array_equal(x['S'][:cut], y['S'][:cut], x['name'])
+    def test_modelle_ohne_zukunft(self):
+        cut = 24 * 230 + 7; d, e = self.pair(300, cut); a, b = R.models(d, (1970, 4), (1970, 10)), R.models(e, (1970, 4), (1970, 10)); self.assertEqual(len(a), 8)
+        self.assertGreater(sum(int((x['S'][:cut] != 0).any()) for x in a), 3)
+        for x, y in zip(a, b): np.testing.assert_array_equal(x['S'][:cut], y['S'][:cut], x['name']); self.assertFalse(x['S'][:24 * 90 - 1].any()); self.assertLessEqual(int((x['S'] != 0).sum(1).max()), 5)
+    def test_modell_findet_einen_eingebauten_vorteil(self):
+        N = 30; d = market(24 * 300, 3, 8); r = np.random.default_rng(6); d.update({k: np.repeat(d[k][:, :1], N, 1) for k in 'QBF'}, coins=['BTCUSDT', 'ETHUSDT'] + [f'A{i}USDT' for i in range(N - 2)]); lr = r.normal(0, 0.01, (24 * 300, N)); day = np.arange(len(lr)) // 24; s = np.where(r.random((301, N)) > 0.5, 1, -1); lr += 0.0015 * np.where(day[:, None] > 0, s[day // 2], 0)  # Richtung hält zwei Tage
+        c = 100 * np.exp(np.cumsum(lr, 0)); o = np.vstack([np.full((1, N), 100.0), c[:-1]]); d.update(O=o, C=c, H=np.maximum(o, c) * 1.001, L=np.minimum(o, c) * 0.999); sd = K.daily_sd(d)
+        for v in R.models(d, (1970, 7), (1970, 10)):
+            if '24h' in v['name'] and '1x' in v['name']: t, c_ = np.nonzero(v['S']); q = K.play(d, sd, t, c_, v['S'][t, c_], 24); self.assertGreater(len(q['net']), 40); self.assertGreater(q['net'].mean(), 0.05, v['name'])
 if __name__ == '__main__': unittest.main()
