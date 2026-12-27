@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTrade, targetForRule, type Fees, type Side } from '../src/calc';
-import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle } from '../src/chartTools';
+import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle, magnet } from '../src/chartTools';
 import { atr, ema } from '../src/signals';
 
 // Zweite Rechnung zum Vergleich: Abstand des MACD (12/26) zu seiner Signallinie (9)
@@ -102,4 +102,18 @@ describe('Zeit bis zum Kerzenschluss', () => {
 describe('Zahlen im Chart', () => {
   it.each([['46164.6', '46.164,6'], ['-195.14', '-195,14'], ['1234567', '1.234.567'], ['56.25', '56,25'], ['100', '100'], ['–', '–']])('%s', (a, b) => expect(german(a)).toBe(b));
   it.each([['180000', '180 Tsd.'], ['64203.9', '64,2 Tsd.'], ['1400', '1.400'], ['253.52', '253,5'], ['-2500000', '-2,5 Mio.'], ['0', '0']])('groß %s', (a, b) => expect(german(bigNumber(a))).toBe(b));
+});
+
+describe('Magnet beim Zeichnen', () => {
+  const c = { open: 100, high: 120, low: 90, close: 110 }, y = (v: number) => 200 - v; // 1 Bildpunkt je 1 $
+  it('nimmt den nächsten Preis der Kerze, wenn er nah genug ist', () => {
+    expect(magnet(y(121), c, y, 8)).toBe(120);
+    expect(magnet(y(85), c, y, 8)).toBe(90);
+    expect(magnet(y(106), c, y, 8)).toBe(110);
+    expect(magnet(y(104), c, y, 8)).toBe(100);
+  });
+  it('lässt sonst los', () => {
+    expect(magnet(y(129), c, y, 8)).toBeNull();
+    expect(magnet(y(100), undefined, y, 8)).toBeNull(); // rechts neben der letzten Kerze
+  });
 });

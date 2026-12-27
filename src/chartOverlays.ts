@@ -6,7 +6,7 @@ import { dec } from './format';
 import { valueAt, type Steps } from './trendChart';
 
 /** Vom Chart gesetzt: Nachkommastellen, Geldzeichen und Gebühren des gewählten Coins. */
-export const context = { tick: 1, sign: '€', fees: (_: Side): Fees => ({ entry: null, stop: null, target: null, open: null }), up: '#3fe3a4', down: '#ff9498', text: '#fff', back: '#000' };
+export const context = { tick: 1, sign: '€', fees: (_: Side): Fees => ({ entry: null, stop: null, target: null, open: null }), up: '#3fe3a4', down: '#ff9498', text: '#fff', back: '#000', accent: '#8fd8ff' };
 export const ratio = (n: number) => (n > 0 ? `1 : ${dec(Math.floor(n * 100 + 1e-9) / 100)}` : 'kein Gewinn');
 export const roundTick = (v: number) => Number(v.toFixed(context.tick));
 export const plus = (n: number) => `${n < 0 ? '−' : '+'}${dec(Math.abs(n))} %`;
@@ -79,6 +79,18 @@ const custom: OverlayTemplate[] = [
     createPointFigures: ({ coordinates: [a], overlay }) => (a ? { type: 'text', attrs: { x: a.x + 8, y: a.y, text: (overlay.extendData as Extra).text || 'Text', baseline: 'middle' }, styles: { color: context.back, backgroundColor: overlay.styles?.line?.color, borderSize: 0, borderRadius: 5, size: 14, paddingLeft: 6, paddingRight: 6, paddingTop: 4, paddingBottom: 4 } } : []),
   },
 ];
+
+/** Punkte beim Zeichnen: gesetzte Punkte voll, das Ziel als Ring. Eingerastet an einer Kerze ist der Ring gefüllt. */
+export type Dot = 'set' | 'aim' | 'hit';
+custom.push({
+  name: 'dot', totalStep: 2,
+  createPointFigures: ({ coordinates: [p], overlay }) => {
+    if (!p) return [];
+    const kind = overlay.extendData as Dot, circle = (r: number, styles: object): OverlayFigure => ({ type: 'circle', ignoreEvent: true, attrs: { x: p.x, y: p.y, r }, styles });
+    const full = circle(kind === 'set' ? 6 : 4, { style: 'fill', color: context.accent });
+    return kind === 'set' ? [full] : [circle(10, { style: 'stroke', borderColor: context.accent, borderSize: 2 }), ...(kind === 'hit' ? [full] : [])];
+  },
+});
 
 /** Feste Linie mit Preis über die ganze Breite. Nicht antippbar, damit Zeichnen und Wischen wie gewohnt gehen. */
 export interface Level { name: string; price: number; color: string; place: 'above' | 'on' | 'below' }

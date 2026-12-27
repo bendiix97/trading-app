@@ -6,15 +6,15 @@ import { openFeed, type FeedState } from './chartFeed';
 import { footprintHelp, openFootprint } from './footprintView';
 import { openFutures, type FuturesFeed } from './futuresFeed';
 import { formName, gaps, linesNow, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
-import { context, plus, ratio, register, roundTick, type Extra, type Level, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
-import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, MAX_BELOW, position, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
+import { context, type Dot, plus, ratio, register, roundTick, type Extra, type Level, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
+import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, magnet, MAX_BELOW, position, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
 import { COINS, type Coin } from './coins';
 import { journal } from './journalStore';
 import { create as createTest, type Retest } from './retest';
 import { age, clock, DASH, dec, esc, moneyIn } from './format';
 import { stoppedHtml } from './market';
 import { currency, get, needTrend, onChange, readLocal, refresh, writeLocal } from './store';
-import { openTouch } from './touch';
+import { openTouch, type Spot } from './touch';
 import { dayOf, trendCard, trendShort } from './trendCard';
 import { dayCandles, trendView, widen } from './trendChart';
 
@@ -31,7 +31,7 @@ const ICONS: Record<Tool, string> = {
   brush: 'M4 20c3 0 3-4 6-6L19 5l-3-1-7 8c-3 2-4 4-5 8z', note: 'M5 6V4h14v2M12 4v16M9 20h6',
 };
 const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6';
-type Spot = { x: number; y: number }; // Bildpunkte im Kerzenfeld
+type Point = { timestamp: number; value: number };
 const SIGNS = { list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18' };
 const round = (id: string, name: string, d: string, more = '') => `<button type="button" class="round" id="${id}" aria-label="${name}" ${more}>${svg(d)}</button>`;
 
@@ -74,13 +74,14 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
   let bars: Candle[] = [], push: ((c: Candle) => void) | null = null;
   chart.setDataLoader({ getBars: ({ type, callback }) => callback(type === 'init' ? [...bars] : [], false), subscribeBar: ({ callback }) => { push = callback; }, unsubscribeBar: () => { push = null; } });
   chart.setOffsetRightDistance(48);
-  const touch = openTouch(chart, canvas);
+  const touch = openTouch(chart, canvas, { mask: $('#chart-mask'), grab: (at) => grab(at), snap: (at) => snap(at).spot });
   /** „Auto“ steht nur da, solange die Preisachse von Hand gedehnt ist. */
   const paintAuto = () => { $('#chart-auto').hidden = !touch.manual(); };
 
   let stopFoot: (() => void) | null = null, footStep = 50;
   let open = false, stop: (() => void) | null = null, key = '', state: FeedState = { live: false, failed: false, time: null };
-  let drawing: { tool: Tool; points: Spot[] } | null = null, selected: Overlay<Extra> | null = null;
+  let drawing: { tool: Tool; points: Point[]; aim: boolean } | null = null, // aim: mit dem Finger über das Kreuz
+     selected: Overlay<Extra> | null = null;
   const keep = () => writeLocal(SETTINGS, settings);
   const press = (q: string, on: (b: HTMLElement) => boolean) => root.querySelectorAll<HTMLElement>(q).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
   /** „Linien von gestern“: Kerzen und Linien kommen dann beide von Kraken Futures, immer in Dollar. */
@@ -99,8 +100,8 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
   // ---- Farben ----
   function paintTheme(): void {
     const css = getComputedStyle(document.documentElement), c = (n: string) => css.getPropertyValue(`--${n}`).trim();
-    const [text, dim, up, down, back] = ['text', 'dim', 'up', 'down', 'bg'].map(c) as [string, string, string, string, string];
-    Object.assign(context, { up, down, text, back });
+    const [text, dim, up, down, back, accent] = ['text', 'dim', 'up', 'down', 'bg', 'accent'].map(c) as [string, string, string, string, string, string];
+    Object.assign(context, { up, down, text, back, accent });
     const line = `${dim}2b`, font = { family: '-apple-system, system-ui, sans-serif', color: dim, size: 11 };
     const legend = { ...font, marginLeft: 6, marginTop: 3, marginRight: 4, marginBottom: 0 };
     const axis = { axisLine: { color: line }, tickLine: { show: false }, tickText: font };
@@ -172,21 +173,44 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
     // Gesperrt, bis man sie antippt: So verschiebt man beim Wischen den Chart und nicht aus Versehen eine Zeichnung.
     for (const d of store[key] ?? []) chart.createOverlay({ ...events, name: d.tool, id: d.id, groupId: 'mine', lock: true, points: d.points.map((p) => ({ timestamp: p.t, value: p.v })), extendData: { color: d.color, text: d.text }, styles: styleOf(d.color) } as OverlayCreate);
   }
-  /* Beim Zeichnen liegt eine eigene Fläche über den Kerzen. So landet jeder Tipp bei der neuen Zeichnung
-     und nicht bei einer vorhandenen. Man kann Punkte einzeln antippen oder die Linie in einem Zug ziehen. */
+  /* Beim Zeichnen liegt eine eigene Fläche über den Kerzen, damit kein Tipp bei einer vorhandenen Zeichnung landet.
+     Finger: Ein Kreuz lässt sich von überall aus schieben, ein Tipp setzt den Punkt dort. Der Finger verdeckt ihn also nie.
+     Maus: Punkte einzeln anklicken oder die Linie in einem Zug ziehen. Der Stift folgt immer direkt. */
   const PANE = { paneId: 'candle_pane' };
   const create = (id: string, tool: Tool, points: object[], more = {}) => chart.createOverlay({ ...events, name: tool, id, groupId: 'mine', lock: true, points, extendData: { color: 0, text: '' }, styles: styleOf(0), ...more } as OverlayCreate);
-  function toPoint({ x, y }: Spot, exact: boolean): { timestamp: number; value: number } {
-    const p = chart.convertFromPixel([{ x, y }], PANE) as [{ timestamp: number; value: number }];
-    const { timestamp, value } = p[0], at = chart.convertToPixel({ timestamp, value }, PANE) as Spot;
-    return { timestamp: exact ? Math.round(timestamp + ((x - at.x) / chart.getBarSpace().bar) * FRAMES[settings.frame] * 60_000) : timestamp, value };
+  const toSpot = ({ timestamp, value }: Point) => chart.convertToPixel({ timestamp, value }, PANE) as Spot;
+  function toPoint({ x, y }: Spot, exact = false): Point {
+    const [{ timestamp, value }] = chart.convertFromPixel([{ x, y }], PANE) as [Point];
+    return { timestamp: exact ? Math.round(timestamp + ((x - toSpot({ timestamp, value }).x) / chart.getBarSpace().bar) * FRAMES[settings.frame] * 60_000) : timestamp, value };
   }
-  function preview(points: Spot[]): void {
-    chart.removeOverlay({ id: 'draft' });
-    if (drawing && points.length > 1) create('draft', drawing.tool, points.map((p) => toPoint(p, drawing!.tool === 'brush')), { groupId: 'draft' });
+  /** Rastet an Eröffnung, Hoch, Tief oder Schluss der Kerze unter dem Kreuz ein, wenn es nah genug ist. */
+  function snap({ x, y }: Spot): { spot: Spot; point: Point; hit: boolean } {
+    const [{ dataIndex, timestamp, value }] = chart.convertFromPixel([{ x, y }], PANE) as [Point & { dataIndex: number }];
+    const { from, to } = chart.getYAxes(PANE)[0]!.getRange(), { height } = chart.getSize('candle_pane', 'main')!, toY = (v: number) => (1 - (v - from) / (to - from)) * height; // ohne Runden, sonst stimmt der Preis nicht genau
+    const price = magnet(y, bars[dataIndex], toY);
+    return { spot: { x, y: price === null ? y : toY(price) }, point: { timestamp, value: price ?? value }, hit: price !== null };
+  }
+  /** Greift den nächsten Ziehpunkt der ausgewählten Zeichnung, auch wenn der Finger etwas daneben liegt. */
+  function grab(at: Spot): Spot | null {
+    if (!selected || selected.name === 'brush') return null;
+    const near = selected.points.map((p) => toSpot(p as Point)).map((p) => ({ p, d: Math.hypot(p.x - at.x, p.y - at.y) })).sort((a, b) => a.d - b.d)[0];
+    return near && near.d <= 30 ? near.p : null;
+  }
+  /** Zeigt die Zeichnung schon vor dem Setzen. aim: wo das Kreuz gerade steht. */
+  function preview(points: Point[], aim?: { point: Point; hit: boolean }): void {
+    chart.removeOverlay({ groupId: 'draft' });
+    if (!drawing) return;
+    const { tool } = drawing, all = aim ? [...points, aim.point] : points, group = { groupId: 'draft' };
+    if (isPosition(tool)) { if (all[0]) create('draft', tool, place(all[0], tool), group); }
+    else if (all.length > 1 || (all.length && TOOLS[tool].points === 1)) create('draft', tool, all, group);
+    if (tool === 'brush') return;
+    const dot = ({ timestamp, value }: Point, kind: Dot) => chart.createOverlay({ name: 'dot', ...group, lock: true, points: [{ timestamp, value }], extendData: kind });
+    points.forEach((p) => dot(p, 'set'));
+    if (aim) dot(aim.point, aim.hit ? 'hit' : 'aim');
   }
   function cancel(): void {
     drawing = null;
+    touch.aim(null);
     preview([]);
     paintBar();
   }
@@ -195,13 +219,32 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
     select(null);
     cancel();
     if (!bars.length) return;
-    drawing = { tool, points: [] };
+    drawing = { tool, points: [], aim: tool !== 'brush' && matchMedia('(pointer: coarse)').matches };
     paintBar();
+    if (drawing.aim) aim(tool);
+  }
+  /** Kreuz für den Finger. Es beginnt in der Mitte, bei Long und Short am aktuellen Kurs. */
+  function aim(tool: Tool): void {
+    const main = chart.getSize('candle_pane', 'main')!, now = toSpot({ timestamp: bars.at(-1)!.timestamp, value: bars.at(-1)!.close }), middle = { x: main.width / 2, y: main.height / 2 };
+    const seen = now.x > 0 && now.x < main.width && now.y > 0 && now.y < main.height;
+    let at = snap(middle);
+    touch.aim({
+      start: isPosition(tool) && seen ? now : middle,
+      move: (raw) => { at = snap(raw); preview(drawing!.points, at); return at.spot; },
+      set: () => {
+        const last = drawing!.points.at(-1);
+        if (last && !far(toSpot(last), at.spot)) return; // noch nicht weitergeschoben
+        drawing!.points.push(at.point);
+        if (drawing!.points.length >= TOOLS[tool].points) { finish(); return; }
+        preview(drawing!.points, at);
+        paintBar();
+      },
+    });
   }
   function finish(): void {
     const { tool, points } = drawing!, id = crypto.randomUUID();
     cancel();
-    create(id, tool, isPosition(tool) ? place(points[0]!, tool) : points.map((p) => toPoint(p, tool === 'brush')));
+    create(id, tool, isPosition(tool) ? place(points[0]!, tool) : points);
     saveDrawings();
     select(mine().find((o) => o.id === id) ?? null);
   }
@@ -209,35 +252,37 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
   let down: Spot | null = null;
   const spot = (e: PointerEvent): Spot => { const b = mask.getBoundingClientRect(); return { x: Math.min(Math.max(e.clientX - b.left, 0), b.width), y: Math.min(Math.max(e.clientY - b.top, 0), b.height) }; };
   const far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y) > 12;
+  const skip = (e: PointerEvent) => !drawing || !e.isPrimary || (drawing.aim && e.pointerType === 'touch');
+  const point = (p: Spot) => (drawing!.tool === 'brush' ? toPoint(p, true) : snap(p).point);
   mask.onpointerdown = (e) => {
-    if (!drawing || !e.isPrimary) return;
+    if (skip(e)) return;
     e.preventDefault();
     mask.setPointerCapture(e.pointerId);
     down = spot(e);
-    drawing.points.push(down);
-    preview(drawing.points);
+    drawing!.points.push(point(down));
+    preview(drawing!.points);
     paintBar();
   };
   mask.onpointermove = (e) => {
-    if (!drawing || !e.isPrimary || (!down && e.pointerType === 'touch')) return;
-    const p = spot(e), { points, tool } = drawing;
-    if (tool === 'brush') { if (down && Math.hypot(p.x - points.at(-1)!.x, p.y - points.at(-1)!.y) > 3) { points.push(p); preview(points); } return; }
-    if (points.length && points.length < TOOLS[tool].points && (!down || far(down, p))) preview([...points, p]);
+    if (skip(e) || (!down && e.pointerType === 'touch')) return;
+    const p = spot(e), { points, tool } = drawing!;
+    if (tool === 'brush') { if (down && Math.hypot(p.x - down.x, p.y - down.y) > 3) { down = p; points.push(point(p)); preview(points); } return; }
+    if (points.length && points.length < TOOLS[tool].points && (!down || far(down, p))) preview([...points, point(p)]);
   };
   mask.onpointerup = (e) => {
-    if (!drawing || !down || !e.isPrimary) return;
-    const p = spot(e), { points, tool } = drawing, moved = far(down, p), need = TOOLS[tool].points;
+    if (skip(e) || !down) return;
+    const p = spot(e), { points, tool } = drawing!, moved = far(down, p), need = TOOLS[tool].points;
     down = null;
     if (tool === 'brush') { if (points.length > 1) finish(); else cancel(); return; }
-    if (moved) { if (need === 1) points[0] = p; else if (points.length < need) points.push(p); }
+    if (moved) { if (need === 1) points[0] = point(p); else if (points.length < need) points.push(point(p)); }
     if (points.length >= need) finish(); else paintBar();
   };
-  mask.onpointercancel = () => { down = null; cancel(); };
-  /** Long/Short: ein Tipp auf den Einstieg, Stop und Ziel stehen erst einmal sichtbar im Verhältnis 1 : 2 daneben. */
-  function place(at: Spot, side: Side): object[] {
-    const main = chart.getSize('candle_pane', 'main')!, dir = side === 'long' ? 1 : -1;
-    const left = Math.max(0, Math.min(at.x, main.width - 172)), a = toPoint({ x: left, y: at.y }, false), b = toPoint({ x: left + 165, y: at.y + dir * main.height / 9 }, false);
-    const entry = roundTick(a.value), gap = Math.max(roundTick(Math.abs(b.value - entry)), 10 ** -context.tick);
+  mask.onpointercancel = (e) => { if (skip(e)) return; down = null; cancel(); };
+  /** Long/Short: ein Punkt für den Einstieg, Stop und Ziel stehen erst einmal sichtbar im Verhältnis 1 : 2 daneben. */
+  function place(from: Point, side: Side): Point[] {
+    const main = chart.getSize('candle_pane', 'main')!, dir = side === 'long' ? 1 : -1, at = toSpot(from);
+    const left = Math.max(0, Math.min(at.x, main.width - 172)), a = toPoint({ x: left, y: at.y }), b = toPoint({ x: left + 165, y: at.y + dir * main.height / 9 });
+    const entry = roundTick(from.value), gap = Math.max(roundTick(Math.abs(b.value - entry)), 10 ** -context.tick);
     return [{ timestamp: a.timestamp, value: entry }, { timestamp: b.timestamp, value: roundTick(entry - dir * gap) }, { timestamp: b.timestamp, value: roundTick(entry + dir * 2 * gap) }];
   }
 
@@ -330,9 +375,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
     if (!drawing) return;
     const main = chart.getSize('candle_pane', 'main')!, need = TOOLS[drawing.tool].points, n = drawing.points.length;
     Object.assign(mask.style, { left: `${main.left}px`, top: `${main.top}px`, width: `${main.width}px`, height: `${main.height}px` });
-    mask.innerHTML = '<i></i>'.repeat(n);
-    [...mask.children].forEach((d, i) => Object.assign((d as HTMLElement).style, { left: `${drawing!.points[i]!.x}px`, top: `${drawing!.points[i]!.y}px` }));
-    hint.querySelector('span')!.textContent = isPosition(drawing.tool) ? 'Einstieg antippen' : need === 0 ? 'Mit dem Finger zeichnen' : need === 1 ? 'Stelle antippen' : `Punkt ${n + 1} von ${need} antippen`;
+    hint.querySelector('span')!.textContent = drawing.aim ? need > 1 ? `Punkt ${n + 1}/${need}: schieben, tippen` : 'Kreuz schieben, tippen' : isPosition(drawing.tool) ? 'Einstieg antippen' : need === 0 ? 'Mit dem Finger zeichnen' : need === 1 ? 'Stelle antippen' : `Punkt ${n + 1} von ${need} antippen`;
   }
   function paintInfo(): void {
     const last = bars.at(-1), now = Date.now(), el = $('#chart-state');

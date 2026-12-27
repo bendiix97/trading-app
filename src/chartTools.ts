@@ -33,6 +33,12 @@ export const TOOLS = {
   brush: { name: 'Stift', points: 0 }, note: { name: 'Text', points: 1 },
 } as const;
 export type Tool = keyof typeof TOOLS;
+/** Magnet: Eröffnung, Hoch, Tief oder Schluss der Kerze, wenn einer davon höchstens so nah ist wie reach. y rechnet Preis in Bildpunkte um. */
+export function magnet(at: number, c: Pick<Candle, 'open' | 'high' | 'low' | 'close'> | undefined, y: (price: number) => number, reach = 8): number | null {
+  if (!c) return null;
+  const near = [c.high, c.low, c.close, c.open].map((v) => ({ v, d: Math.abs(y(v) - at) })).sort((a, b) => a.d - b.d)[0]!;
+  return near.d <= reach ? near.v : null;
+}
 export const isPosition = (t: string): t is Side => t === 'long' || t === 'short';
 
 /** Auswahl über dem Chart, immer nur eine. */
