@@ -1,12 +1,12 @@
 // Der Chart-Tab. Wird erst beim Öffnen geladen, samt Chart-Baukasten.
-import { init, registerLocale, type Chart, type Overlay, type OverlayCreate, type Period } from 'klinecharts';
+import { init, registerLocale, type Chart, type Overlay, type OverlayCreate, type Period, type YAxisOverride } from 'klinecharts';
 import { effectiveFees, parseNumber, targetForRule, type Side, type TradeInput } from './calc';
 import { savedSettings, type Idea } from './calculator';
 import { openFeed, type FeedState } from './chartFeed';
 import { footprintHelp, openFootprint } from './footprintView';
 import { openFutures, type FuturesFeed } from './futuresFeed';
 import { formName, gaps, linesNow, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
-import { context, plus, ratio, register, roundTick, type Extra, type Level, type TrendDrawing, type TrendMark } from './chartOverlays';
+import { context, plus, ratio, register, roundTick, type Extra, type Level, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
 import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, MAX_BELOW, position, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
 import { COINS, type Coin } from './coins';
 import { journal } from './journalStore';
@@ -15,8 +15,7 @@ import { age, clock, DASH, dec, esc, moneyIn } from './format';
 import { stoppedHtml } from './market';
 import { currency, get, needTrend, onChange, readLocal, refresh, writeLocal } from './store';
 import { dayOf, trendCard, trendShort } from './trendCard';
-import { trendStanding } from './trendJournal';
-import { dayCandles, played, trendView, type TrendView } from './trendChart';
+import { dayCandles, trendView, widen } from './trendChart';
 
 const SETTINGS = 'chart-v1', DRAWINGS = 'zeichnungen-v1';
 const PALETTE = ['#2f8fff', '#f2a900', '#12b886', '#f0525f', '#a26bff'];
@@ -38,7 +37,7 @@ const round = (id: string, name: string, d: string, more = '') => `<button type=
 let shown: ((open: boolean) => void) | null = null;
 export const setOpen = (open: boolean) => shown?.(open);
 
-export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onTests: () => void, onLage: (coin: Coin) => void): void {
+export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onTests: () => void): void {
   const settings = readSettings(readLocal<unknown>(SETTINGS, null));
   const store: Record<string, Drawing[]> = {};
   for (const [key, all] of Object.entries(readLocal<Record<string, unknown>>(DRAWINGS, {}))) if (Array.isArray(all)) store[key] = all.filter(isDrawing);
@@ -123,7 +122,6 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
   function applyIndicators(): void {
     chart.removeIndicator();
     press('#chart-eye', () => !settings.hidden);
-    if (trendDay()) trendIndicator();
     if (settings.hidden || viewOn()) return; // Mit Linien nur 190 Kerzen und mögliche Lücken: Durchschnitte wären falsch
     const lines = (list: number[]) => ({ lines: list.map((n) => ({ style: 'solid' as const, smooth: false, size: 1.5, dashedValue: [2, 2], color: LINES[n]! })) });
     for (const [name, chosen] of [['EMA', settings.ema], ['MA', settings.sma]] as const) {
@@ -367,14 +365,13 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
       if (on) space = chart.getBarSpace().bar; else chart.setBarSpace(space);
       chart.setOffsetRightDistance(48);
     }
-    trendNow = null;
-    if (trendOn() || mode !== wasMode) { applyIndicators(); wasMode = mode; }
+    if (mode !== wasMode) { applyIndicators(); wasMode = mode; }
     fitted = false;
     chart.removeOverlay({ groupId: 'levels' });
     chart.removeOverlay({ groupId: 'gaps' });
     chart.removeOverlay({ groupId: 'trend' });
     drawnLevels = drawnGaps = drawnTrend = '';
-    drawnFrom = '';
+    onAxis = null;
     showDrawings();
     listen();
   }
@@ -471,49 +468,48 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
   }
 
   // ---- Trendfolge ----
-  let trendNow: TrendView | null = null, wasMode = '', drawnTrend = '', drawnFrom = '';
-  function trendIndicator(): void {
-    chart.removeIndicator({ name: 'TREND' });
-    const data = get('trend').data, v = trendNow;
-    if (!data || !v) return;
-    const { all } = played(data, settings.coin), p = v.position, from = v.marks ? v.last.t - 19 * 86400 : p ? p.t : Infinity;
-    const marks = v.marks ? [v.marks.high20, v.marks.low20, v.marks.ema200] : p ? [p.entry, p.stop, ...v.steps.slice(-1).map((s) => s[1])] : [];
-    const none = { style: 'solid' as const, smooth: false, size: 0, dashedValue: [2, 2], color: 'transparent' };
-    chart.createIndicator({ name: 'TREND', paneId: 'candle_pane', extendData: { ema: Object.fromEntries(v.marks ? all.flatMap((f) => (f ? [[f.t * 1000, f.ema200]] : [])) : []), marks, from: from * 1000 }, styles: { lines: [{ ...none, size: 2, color: '#a26bff' }, none, none], tooltip: { showRule: 'none' } } } as never, true);
-  }
+  let onAxis: TrendDrawing | null = null;
+  /** Nahe Marken der Trendfolge kommen mit ins Bild, ferne stehen mit Pfeil am Rand. */
+  const axis: YAxisOverride = { paneId: 'candle_pane', createRange: ({ defaultRange: d }) => {
+    if (!onAxis || !trendOn() || !bars.length) return d;
+    const { from, to } = seen(chart, onAxis.step);
+    const groups = onAxis.marks.flatMap((m): [number, number][] => {
+      const v = m.steps.filter(([t], i, all) => t < to && (all[i + 1]?.[0] ?? Infinity) > from).map((x) => x[1]);
+      return v.length ? [[Math.min(...v), Math.max(...v)]] : [];
+    });
+    const [a, b] = widen(d.from, d.to, groups), range = b - a;
+    return { from: a, to: b, range, realFrom: a, realTo: b, realRange: range, displayFrom: a, displayTo: b, displayRange: range };
+  } };
+  let wasMode = '', drawnTrend = '';
   /** Alles neu aus Tageskerzen und laufender Kerze. Die Marken hängen nur an abgeschlossenen Tagen, nie am Zoom. */
   function updateTrend(): void {
     if (!futures || !trendOn()) return;
     const now = Date.now(), src = get('trend', now), coin = settings.coin, data = src.data, day = Math.floor(now / 86_400_000) * 86_400_000, live = futures.bars().find((c) => c.timestamp === day) ?? null;
-    const v = data ? trendView(data, coin, now, live) : null, p = v?.position ?? null;
-    trendNow = v;
+    const v = data ? trendView(data, coin, now) : null, x = v?.levels;
     const own = trendDay();
-    if (own) show(data ? dayCandles(data.coins[coin], futures.bars(), now) : [], () => fit(Math.max(58, p ? (day / 1000 - p.t) / 86400 + 14 : 0)));
+    if (own) show(data ? dayCandles(data.coins[coin], futures.bars(), now) : [], () => fit(58));
     const last = bars.at(-1), on = futures.live() && !!live;
     if (own) state = { live: on, failed: !on && (!!futures.time() || src.failed || !!data), time: last ? (live ? futures.time() : last.timestamp + 86_400_000) : null };
     paintInfo();
 
-    const TEXT = context.text, marks: TrendMark[] = v?.marks
-      ? [{ name: 'EMA200', price: v.marks.ema200, color: '#a26bff', from: 0, curve: own }, { name: '20-Tage-Hoch', price: v.marks.high20, color: '#2f8fff', from: (v.last.t - 19 * 86400) * 1000, pale: v.marks.side !== 'long' }, { name: '20-Tage-Tief', price: v.marks.low20, color: '#2f8fff', from: (v.last.t - 19 * 86400) * 1000, pale: v.marks.side !== 'short', below: true }]
-      : p ? [{ name: 'Not-Stop', price: p.stop, color: '#f0525f', from: (p.t + 86400) * 1000, below: p.side === 'long' }, ...(v!.steps.length ? [{ name: '10-Tage-Marke', price: v!.steps.at(-1)![1], color: '#ff9500', from: 0, below: p.side === 'long' }] : []), { name: 'Einstieg', price: p.entry, color: TEXT, from: (p.t + 86400) * 1000, dashed: true, below: p.side === 'short' }] : [];
-    const drawing: TrendDrawing = { marks, steps: (v?.steps ?? []).map(([t, x]) => [t * 1000, x]), step: FRAMES[settings.frame] * 60_000, digits: COINS[coin].perpDigits, ema: !own && v?.marks ? played(data!, coin).all.flatMap((f): [number, number][] => (f ? [[(f.t + 86400) * 1000, f.ema200]] : [])) : [], running: own && live ? { t: day, text: `${dayOf(day / 1000)} noch nicht geschlossen` } : null, last: last?.close ?? null };
+    const marks: TrendMark[] = x ? [{ name: 'EMA200', color: '#a26bff', steps: x.ema200 }, { name: '20-Tage-Hoch', color: '#2f8fff', steps: x.high20 }, { name: '20-Tage-Tief', color: '#2f8fff', steps: x.low20, below: true }] : [];
+    const drawing: TrendDrawing = { marks, step: FRAMES[settings.frame] * 60_000, digits: COINS[coin].perpDigits, running: own && live ? { t: day, text: `${dayOf(day / 1000)} noch nicht geschlossen` } : null, last: last?.close ?? null };
     const missing = own && v && live ? Math.max(0, bars.findIndex((c) => c.timestamp === day) - 1) : 0, gap = missing ? (day - bars[missing]!.timestamp) / 86_400_000 - 1 : 0;
-    const nextKey = JSON.stringify([{ ...drawing, ema: drawing.ema.at(-1) }, gap, bars[0]?.timestamp]), from = v ? `${src.time} ${v.fresh}` : '';
-    if (own && from !== drawnFrom) { drawnFrom = from; trendIndicator(); }
+    const nextKey = JSON.stringify([{ ...drawing, marks: marks.map((m) => m.steps.at(-1)) }, gap, bars[0]?.timestamp]);
     if (nextKey !== drawnTrend) {
       drawnTrend = nextKey;
+      onAxis = drawing;
       if (!chart.overrideOverlay({ id: 'trend', extendData: drawing }) && last) chart.createOverlay({ name: 'trend', id: 'trend', groupId: 'trend', lock: true, points: [{ timestamp: bars[0]!.timestamp, value: bars[0]!.close }], extendData: drawing });
       chart.removeOverlay({ groupId: 'gaps' });
       if (gap && live) chart.createOverlay({ name: 'gap', groupId: 'gaps', lock: true, points: [{ timestamp: day, value: live.low }], extendData: { count: gap, row: 1 } });
+      chart.overrideYAxis(axis); // Preisachse neu, die Marken können sich geändert haben
     }
-    const loading = !data && !src.failed, short = trendShort(v, loading), html = trendCard(v, coin, [...journal.trades], loading, src.time, now, trendStanding, own ? null : { pair: `${COINS[coin].symbol}/USD`, frame: settings.frame }), card = $('#lines-card');
+    const loading = !data && !src.failed, short = trendShort(v, loading), html = trendCard(v, coin, loading, src.time, now, own ? null : `${COINS[coin].symbol}/USD`), card = $('#lines-card');
     $('#lines-short').textContent = short.text;
     $('#lines-short').className = short.bad ? 'bad' : '';
     if (card.dataset.html === html) return;
     card.innerHTML = html;
     card.dataset.html = html;
-    const take = card.querySelector<HTMLButtonElement>('#trend-take');
-    if (take) take.onclick = () => { document.body.classList.remove('full'); onLage(settings.coin); };
   }
 
   // ---- Auswahl ----

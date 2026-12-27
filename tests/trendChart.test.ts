@@ -7,7 +7,7 @@ import type { Trade } from '../src/journal';
 import { readFuture } from '../src/linien';
 import type { Bar } from '../src/signals';
 import { DAY, facts, type Trend } from '../src/trend';
-import { dayCandles, freshness, mine, trendView } from '../src/trendChart';
+import { dayCandles, freshness, mine, trendView, valueAt, widen } from '../src/trendChart';
 import { closeAt, trendCard, trendShort } from '../src/trendCard';
 // @ts-expect-error: Skript ohne Typen
 import { archive } from '../scripts/tageskerzen.mjs';
@@ -141,4 +141,25 @@ it('laufende Tageskerze: nur vom richtigen Kontrakt, nie über eine fertige', ()
   expect([readFuture(m), readFuture(m, 'PF_XBTUSD', '1d'), readFuture({ ...m, candle: { ...m.candle, time: 1798329600000 + 9e5 } }, 'PF_ETHUSD', '1d')]).toEqual([null, null, null]);
   const b = bars.eth.at(-1)!, live = (d: number) => today(b.t, { timestamp: (b.t + d * DAY) * 1000 });
   expect(dayCandles(bars.eth, [live(2), live(0)], (b.t + 3 * DAY) * 1000).slice(-2).map((c) => c.timestamp / 1000)).toEqual([b.t, b.t + 2 * DAY]);
+});
+
+describe('Marken im Bild', () => {
+  it('nahe Marken kommen ins Bild, ferne nicht, die Kerzen bleiben groß', () => {
+    expect(widen(46_000, 52_000, [[76_003, 76_003], [71_379, 71_379], [54_800, 54_800]])).toEqual([46_000, 54_800]);
+    expect(widen(49_200, 50_400, [[54_800, 54_800]])).toEqual([49_200, 50_400]);
+    expect(widen(100, 110, [[95, 95], [120, 121]])).toEqual([95, 110]);
+    expect(widen(100, 110, [[95, 95], [112, 112]])).toEqual([95, 112]);
+    expect(widen(100, 110, [[130, 130]])).toEqual([100, 130]);
+    expect(widen(100, 110, [])).toEqual([100, 110]);
+  });
+  it('beim Zurückschieben gilt der Wert von damals', () => {
+    const list: [number, number][] = [[10, 5], [20, 4], [30, 3]];
+    expect([10, 11, 20, 25, 99].map((t) => valueAt(list, t))).toEqual([null, 5, 5, 4, 3]);
+  });
+  it('ein laufender Trade ist kein neues Signal', () => {
+    const t = Date.UTC(2026, 10, 20) / 1000, v = at('btc', t), first = at('btc', Date.UTC(2026, 10, 12) / 1000);
+    expect(trendShort(v, false)).toEqual({ text: 'Short seit 12.11.', more: 'kein neues Signal', bad: false });
+    expect(trendCard(v, 'btc', [], false, null, after(t))).toContain('kein neues Signal zum Einsteigen');
+    expect(trendShort(first, false)).toEqual({ text: 'Neues Signal: Short', bad: false });
+  });
 });
