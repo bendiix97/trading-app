@@ -446,7 +446,6 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void, onT
       : loading ? '<p>Wird geladen …</p>' : `<p><b>Keine aktuellen Daten.</b> ${why}</p>`}
       ${stopped ? stoppedHtml(stopped, now) : ''}
       ${missing.length ? `<p class="warnt">Es fehlen Kerzen: ${missing.map((g) => span(g.from, g.to)).join('; ')}. Sie kommen mit einer der nächsten Aktualisierungen.</p>` : ''}
-      <p><b>Im Backtest nach Gebühren negativ, nur zur Übung. Im Test drehte der Kurs hier nicht öfter als an Zufallspreisen.</b></p>
       <p class="fine">Das Volumenprofil ist eine Näherung aus 1-Minuten-Kerzen. Ein Tag geht von 0 bis 24 Uhr UTC. Indikatoren sind in dieser Ansicht aus.${file ? `<br>Quelle: Kraken Futures (${PRODUCT}), ${clock(file.checked, now)}, ${age(file.checked, now)}` : ''}</p>`;
     const card = $('#lines-card');
     if (card.dataset.html !== html) { card.innerHTML = html; card.dataset.html = html; }
