@@ -252,8 +252,22 @@ dialog h3{font-size:16px;margin:16px 0 2px}
 .star{flex:none;width:50px;padding:0;background:none;font-size:25px;color:var(--dim)}
 .star[aria-pressed=true]{color:var(--warn)}
 #foot-jump{flex:none;margin-left:auto;min-height:44px;padding:4px 16px;border-radius:22px;font-size:14px}
-#lines-switch{flex:none;min-height:44px;padding:4px 16px;border-radius:22px;font-size:14px}
-#lines-switch[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
+#lines-row{position:relative}
+#lines-switch{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 12px 4px 16px;border-radius:22px;font-size:14px}
+#lines-switch.on{color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
+#lines-switch svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+#lines-switch[aria-expanded=true] svg{transform:rotate(180deg)}
+#view-menu{position:absolute;z-index:3;top:calc(100% + 6px);left:0;width:min(290px,100%);overflow:hidden;border-radius:20px;border:1px solid var(--line);background:linear-gradient(var(--glass2),var(--glass2)),var(--bg);box-shadow:0 14px 40px var(--shadow)}
+#view-menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:9px 16px;border-radius:0;background:none;text-align:left;font-weight:600}
+#view-menu button+button{border-top:1px solid var(--line)}
+#view-menu button:focus-visible{outline-offset:-3px}
+#view-menu small{display:block;font-weight:400}
+#view-menu i{flex:none;width:8px;height:14px;margin:-4px 4px 0;border:solid transparent;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+#view-menu [aria-checked=true] i{border-color:var(--accent)}
+#lines-card h3{margin:16px 0 4px;font-size:16px}
+#lines-card h2+h3{margin-top:4px}
+#lines-card .pale{opacity:.55}
+#lines-card .button{width:100%;margin:6px 0}
 #lines-short:not([hidden])+#foot-jump{margin-left:0;padding:4px 13px}
 #lines-short{flex:1;min-width:0;text-align:right;font-size:14px;line-height:1.3;color:var(--dim);margin-right:4px}
 #lines-short>span{display:inline-block;white-space:nowrap}
@@ -314,3 +328,5 @@ body.full .with-lines .chart-box{height:max(260px,calc(100dvh - 260px - env(safe
 .link{min-height:0;padding:0;border:0;background:none;box-shadow:none;color:var(--accent);font-weight:700;text-decoration:underline}
 #p-saved:empty{display:none}
 #p-saved{margin:8px 0 0}
+/* Sehr kleine Handys: Chart nicht unter 230 px, dann lässt sich die Seite etwas schieben. */
+@media (max-height:600px){body:not(.full) #v-chart{height:auto}body:not(.full) #v-chart:not(.with-lines,.with-foot) .chart-box{flex:none;height:230px}}

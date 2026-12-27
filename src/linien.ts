@@ -48,12 +48,12 @@ export function gaps(bars: Candle[], now: number): Gap[] {
 }
 
 /** Eine Meldung des Futures-WebSockets. Fremdes oder Unmögliches: null. */
-export function readFuture(x: unknown): Candle | null {
+export function readFuture(x: unknown, product = PRODUCT, frame: '15m' | '1d' = '15m'): Candle | null {
   const m = x as { feed?: unknown; product_id?: unknown; candle?: Record<string, unknown> } | null, c = m?.candle;
-  if (!m || (m.feed !== 'candles_trade_15m' && m.feed !== 'candles_trade_15m_snapshot') || m.product_id !== PRODUCT || !c || typeof c !== 'object') return null;
+  if (!m || (m.feed !== `candles_trade_${frame}` && m.feed !== `candles_trade_${frame}_snapshot`) || m.product_id !== product || !c || typeof c !== 'object') return null;
   const n = (k: string) => (typeof c[k] === 'string' && c[k] !== '' ? Number(c[k]) : NaN);
   const out: Candle = { timestamp: typeof c.time === 'number' ? c.time : NaN, open: n('open'), high: n('high'), low: n('low'), close: n('close'), volume: n('volume') };
-  return isCandle(out) ? out : null;
+  return isCandle(out) && (frame === '15m' || out.timestamp % DAY_MS === 0) ? out : null;
 }
 
 const NAME = { oben: 'oberen', mitte: 'mittleren', unten: 'unteren' };

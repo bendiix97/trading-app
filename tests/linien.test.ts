@@ -101,6 +101,6 @@ describe('Linien von gestern: Anzeige', () => {
   });
   it('Namen der Formen und Einstellung', () => {
     expect((['P', 'b', 'D', 'unklar'] as Form[]).map(formName)).toEqual(['Form P', 'Form b', 'Form D', 'Form unklar']);
-    expect([readSettings(null).lines, readSettings({ lines: 'ja' }).lines, readSettings({ lines: true }).lines]).toEqual([false, false, true]);
+    expect([null, { lines: 'ja' }, { lines: true }, { lines: true, view: 'aus' }, { view: 'trend' }, { view: 'x' }].map((s) => readSettings(s).view)).toEqual(['aus', 'aus', 'linien', 'aus', 'trend', 'aus']);
   });
 });

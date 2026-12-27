@@ -5,7 +5,7 @@ import { openPrices } from './livePrices';
 import { priceCard, renderMarket } from './market';
 import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
-import type { Currency } from './coins';
+import type { Coin, Currency } from './coins';
 import { forgetOld, showSchool } from './schoolView';
 import { renderLage } from './lageView';
 import { currency, needTrend, onChange, putPrices, refresh, showCalculator, showLage } from './store';
@@ -92,6 +92,16 @@ function route(): void {
   if (id === 'rechner') updateCalculator();
   scrollTo(0, 0);
 }
+/** Vom neuen Signal im Chart direkt zum Übernehmen im Tab „Lage“ */
+function toTake(coin: Coin): void {
+  addEventListener('hashchange', () => {
+    const box = view('v-lage').querySelector<HTMLDetailsElement>(`[data-k="trend-${coin}"]`);
+    if (!box) return;
+    box.open = true;
+    (box.querySelector('[data-take]') ?? box).scrollIntoView({ block: 'center' });
+  }, { once: true });
+  location.hash = 'lage';
+}
 // Der Chart ist groß und wird erst geladen, wenn man ihn öffnet.
 let chart: Promise<typeof import('./chartView')> | null = null;
 async function showChart(open: boolean): Promise<void> {
@@ -99,7 +109,7 @@ async function showChart(open: boolean): Promise<void> {
   if (!open && !chart) return;
   if (!chart) root.innerHTML = '<p>Chart wird geladen …</p>';
   try {
-    const m = await (chart ??= import('./chartView').then((c) => { c.mountChart(root, (idea) => { take(idea); location.hash = 'rechner'; }, () => { addEventListener('hashchange', toTests, { once: true }); location.hash = 'journal'; }); return c; }));
+    const m = await (chart ??= import('./chartView').then((c) => { c.mountChart(root, (idea) => { take(idea); location.hash = 'rechner'; }, () => { addEventListener('hashchange', toTests, { once: true }); location.hash = 'journal'; }, toTake); return c; }));
     m.setOpen(!root.hidden && document.visibilityState === 'visible');
   } catch (e) {
     console.warn('Chart', e);

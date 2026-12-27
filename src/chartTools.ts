@@ -35,7 +35,12 @@ export const TOOLS = {
 export type Tool = keyof typeof TOOLS;
 export const isPosition = (t: string): t is Side => t === 'long' || t === 'short';
 
-export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[]; lines: boolean }
+/** Auswahl über dem Chart, immer nur eine. */
+export const VIEWS = { aus: { name: 'Aus', frame: null, small: 'Nur der Chart' }, trend: { name: 'Trendfolge', frame: '1T', small: 'Tageschart (1T)' }, linien: { name: 'Linien von gestern', frame: '15m', small: 'Nur für Bitcoin, 15 Minuten' } } as const;
+export type View = keyof typeof VIEWS;
+export const viewFits = (v: View, coin: Coin) => v !== 'linien' || coin === 'btc';
+
+export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[]; view: View }
 const known = <T extends string>(set: object, v: unknown): v is T => typeof v === 'string' && Object.hasOwn(set, v);
 const list = <T>(v: unknown, ok: (x: unknown) => boolean, fallback: T[]): T[] => (Array.isArray(v) ? [...new Set(v.filter(ok))] as T[] : fallback);
 export function readSettings(raw: unknown): Settings {
@@ -45,7 +50,8 @@ export function readSettings(raw: unknown): Settings {
     coin: known<Coin>(COINS, r.coin) ? r.coin : 'btc', frame: known<Frame>(FRAMES, r.frame) ? r.frame : '1h',
     ema: list(r.ema, (n) => AVERAGES.includes(n as number), [20, 50, 200]), sma: list(r.sma, (n) => AVERAGES.includes(n as number), []),
     indicators: list<IndicatorId>(r.indicators, (i) => known(INDICATORS, i), ['VOL']).filter((i) => !INDICATORS[i].below || ++below <= MAX_BELOW),
-    hidden: r.hidden === true, lines: r.lines === true, favorites: list<Tool>(r.favorites, (t) => known(TOOLS, t), ['long', 'short', 'segment', 'horizontalStraightLine', 'fib']),
+    hidden: r.hidden === true, view: known<View>(VIEWS, r.view) ? r.view : r.lines === true ? 'linien' : 'aus', // lines: so hieß es vor der Auswahl
+    favorites: list<Tool>(r.favorites, (t) => known(TOOLS, t), ['long', 'short', 'segment', 'horizontalStraightLine', 'fib']),
   };
 }
 
