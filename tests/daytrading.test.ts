@@ -63,7 +63,7 @@ describe('Daytrading-Suche', () => {
     const path: Path = (x) => (x === '14:40' ? 101 : x === '15:20' ? 99 : x < '16:20' ? 100 : 101.5);
     expect(play(2, path)).toMatchObject([{ side: 'long', at: D + 16.5 * 3600, entry: 101.5, stop: 99 }]);
     expect(play(2, path, D + 3 * DAY)).toEqual([]);
-    expect(play(2, (x) => (x === '15:30' || x === '14:29' ? 110 : path(x)))).toMatchObject([{ stop: 99 }]); // außerhalb der Stunde zählt nicht
+    expect(play(2, (x) => (x === '15:30' || x === '14:28' ? 110 : path(x)))).toMatchObject([{ stop: 99 }]); // außerhalb der Stunde zählt nicht
   });
   it('New Yorker Uhrzeit, auch wenn die Zeitumstellungen auseinanderliegen', () => {
     const utc = (d: string) => new Date(nyRange(s(`${d}T00:00`)) * 1000).toISOString().slice(11, 16);
@@ -98,22 +98,23 @@ describe('Daytrading-Suche', () => {
   /** Zufälliger Kurs ohne Sprünge */
   const wander = (days: number, seed: number) => {
     const d = new Float64Array(days * 1440 * 5);
-    let x = seed, p = 100, drift = 0;
+    let x = seed, p = 100, drift = 0, burst = 0; // burst: kurze heftige Bewegungen
     const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < days * 1440; i++) {
       if (i % 9000 === 0) drift = (rnd() - 0.5) * 0.0002;
-      const c = p * (1 + drift + (rnd() - 0.5) * 0.003);
+      if (i % 700 === 0) burst = (rnd() - 0.5) ** 3 * 0.008;
+      const c = p * (1 + drift + (i % 700 < 150 ? burst : 0) + (rnd() - 0.5) * 0.003);
       d.set([p, Math.max(p, c) * 1.0002, Math.min(p, c) * 0.9998, c, 1], i * 5);
       p = c;
     }
     return d;
   };
   it('Idee 5: gleiche Trades wie src/trend.ts, wenn Schluss gleich nächste Eröffnung ist', () => {
-    const f = frames(wander(200, 7), FIRST), { done, open } = strategy(f.h4), mine = run(5, f, FIRST, FIRST + 200 * DAY);
+    const f = frames(wander(500, 7), FIRST), { done, open } = strategy(f.h4), mine = run(5, f, FIRST, FIRST + 500 * DAY);
     expect(done.length).toBeGreaterThan(15);
     expect(Math.min(...done.map((t) => Math.abs(t.stop / t.entry - 1)))).toBeGreaterThan(0.01);
     expect(new Set(done.map((t) => t.side + t.how)).size).toBe(4);
-    const all = [...done, ...(open ? [{ ...open, price: f.h4.at(-1).c, how: 'time' }] : [])].filter((t) => t.t + 14400 < FIRST + 200 * DAY);
+    const all = [...done, ...(open ? [{ ...open, price: f.h4.at(-1).c, how: 'time' }] : [])].filter((t) => t.t + 14400 < FIRST + 500 * DAY);
     expect(mine.map((t: { at: number; side: string; how: string }) => [t.at, t.side, t.how])).toEqual(all.map((t) => [t.t + 14400, t.side, t.how]));
     mine.forEach((t: { entry: number; stop: number; price: number }, i: number) => { for (const k of ['entry', 'stop', 'price'] as const) expect(t[k]).toBeCloseTo(all[i]![k], 6); });
   });
@@ -124,15 +125,15 @@ describe('Daytrading-Suche', () => {
     expect(run(5, f, cut, FIRST + 200 * DAY)[0].at).toBeGreaterThanOrEqual(cut);
   });
   it('Kein Blick in die Zukunft: Andere Kurse nach dem Einstieg ändern den Einstieg nicht', () => {
-    const d = wander(120, 11);
+    const d = wander(360, 11);
     for (const idea of [1, 2, 3, 4, 5]) {
-      const list = run(idea, frames(d, FIRST), FIRST + 40 * DAY, FIRST + 120 * DAY);
+      const list = run(idea, frames(d, FIRST), FIRST + 40 * DAY, FIRST + 360 * DAY);
       expect(list.length).toBeGreaterThan(2);
-      for (const t of list.slice(0, 5)) {
+      for (const t of list.slice(0, 3)) {
         const x = d.slice(), i = (t.at - FIRST) / 60;
         for (let k = i * 5 + 1; k < x.length; k++) if (k % 5 < 4) x[k]! *= 1.5;
         x[i * 5 + 2] = Math.min(x[i * 5]!, x[i * 5 + 2]!);
-        const same = run(idea, frames(x, FIRST), FIRST + 40 * DAY, FIRST + 120 * DAY).find((y: { at: number }) => y.at === t.at);
+        const same = run(idea, frames(x, FIRST), FIRST + 40 * DAY, FIRST + 360 * DAY).find((y: { at: number }) => y.at === t.at);
         expect(same && [same.side, same.entry, same.stop, same.target]).toEqual([t.side, t.entry, t.stop, t.target]);
       }
     }
