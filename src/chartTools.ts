@@ -35,7 +35,7 @@ export const TOOLS = {
 export type Tool = keyof typeof TOOLS;
 export const isPosition = (t: string): t is Side => t === 'long' || t === 'short';
 
-export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[] }
+export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[]; lines: boolean }
 const known = <T extends string>(set: object, v: unknown): v is T => typeof v === 'string' && Object.hasOwn(set, v);
 const list = <T>(v: unknown, ok: (x: unknown) => boolean, fallback: T[]): T[] => (Array.isArray(v) ? [...new Set(v.filter(ok))] as T[] : fallback);
 export function readSettings(raw: unknown): Settings {
@@ -45,7 +45,7 @@ export function readSettings(raw: unknown): Settings {
     coin: known<Coin>(COINS, r.coin) ? r.coin : 'btc', frame: known<Frame>(FRAMES, r.frame) ? r.frame : '1h',
     ema: list(r.ema, (n) => AVERAGES.includes(n as number), [20, 50, 200]), sma: list(r.sma, (n) => AVERAGES.includes(n as number), []),
     indicators: list<IndicatorId>(r.indicators, (i) => known(INDICATORS, i), ['VOL']).filter((i) => !INDICATORS[i].below || ++below <= MAX_BELOW),
-    hidden: r.hidden === true, favorites: list<Tool>(r.favorites, (t) => known(TOOLS, t), ['long', 'short', 'segment', 'horizontalStraightLine', 'fib']),
+    hidden: r.hidden === true, lines: r.lines === true, favorites: list<Tool>(r.favorites, (t) => known(TOOLS, t), ['long', 'short', 'segment', 'horizontalStraightLine', 'fib']),
   };
 }
 

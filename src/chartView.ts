@@ -3,11 +3,14 @@ import { init, registerLocale, type Chart, type Overlay, type OverlayCreate, typ
 import { effectiveFees, parseNumber, targetForRule, type Side, type TradeInput } from './calc';
 import { savedSettings, type Idea } from './calculator';
 import { openFeed, type FeedState } from './chartFeed';
-import { context, plus, ratio, register, roundTick, type Extra } from './chartOverlays';
+import { openFutures, type FuturesFeed } from './futuresFeed';
+import { formName, gaps, linesNow, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
+import { context, plus, ratio, register, roundTick, type Extra, type Level } from './chartOverlays';
 import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, MAX_BELOW, position, readSettings, sidesOk, TOOLS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool } from './chartTools';
 import { COINS, type Coin } from './coins';
 import { age, clock, DASH, dec, esc, moneyIn } from './format';
-import { currency, onChange, readLocal, writeLocal } from './store';
+import { stoppedHtml } from './market';
+import { currency, get, onChange, readLocal, writeLocal } from './store';
 
 const SETTINGS = 'chart-v1', DRAWINGS = 'zeichnungen-v1';
 const PALETTE = ['#2f8fff', '#f2a900', '#12b886', '#f0525f', '#a26bff'];
@@ -38,9 +41,11 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   root.innerHTML = `<div class="chart-row"><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.name}">${c.symbol}</button>`).join('')}</div>
       ${round('chart-indicators', 'Indikatoren wählen', SIGNS.list)}${round('chart-eye', 'Indikatoren zeigen', EYE)}${round('chart-full', 'Großansicht', SIGNS.full)}</div>
     <div class="chart-row"><div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div>
+    <div class="chart-row" id="lines-row" hidden><button type="button" id="lines-switch">Linien von gestern</button><span id="lines-short" role="status"></span></div>
     <p class="chart-info"><b id="chart-price"></b><span id="chart-pair"></span><span id="chart-state"></span></p>
     <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div><div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}</div>
     <div class="chart-row"><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}<button type="button" id="chart-tools" class="round" aria-label="Alle Werkzeuge">${svg('M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3')}</button></div>
+    <section class="card" id="lines-card" hidden></section>
     <div id="selected" hidden></div><dialog id="sheet"></dialog>`;
   const $ = <T extends HTMLElement = HTMLElement>(q: string) => root.querySelector<T>(q)!;
   const canvas = $('#chart-canvas'), panel = $('#selected'), sheet = $<HTMLDialogElement>('#sheet'), hint = $('#chart-hint');
@@ -66,7 +71,10 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   let drawing: { tool: Tool; points: Spot[] } | null = null, selected: Overlay<Extra> | null = null;
   const keep = () => writeLocal(SETTINGS, settings);
   const press = (q: string, on: (b: HTMLElement) => boolean) => root.querySelectorAll<HTMLElement>(q).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
-  const spotKey = () => `${settings.coin}-${currency.value}`;
+  /** „Linien von gestern“: Kerzen und Linien kommen dann beide von Kraken Futures, immer in Dollar. */
+  const linesOn = () => settings.lines && settings.coin === 'btc' && settings.frame === '15m';
+  const cur = () => (linesOn() ? 'usd' : currency.value);
+  const spotKey = () => (linesOn() ? 'btc-futures' : `${settings.coin}-${currency.value}`);
 
   // ---- Farben ----
   function paintTheme(): void {
@@ -98,7 +106,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   function applyIndicators(): void {
     chart.removeIndicator();
     press('#chart-eye', () => !settings.hidden);
-    if (settings.hidden) return;
+    if (settings.hidden || linesOn()) return; // Mit Linien nur 190 Kerzen und mögliche Lücken: Durchschnitte wären falsch
     const lines = (list: number[]) => ({ lines: list.map((n) => ({ style: 'solid' as const, smooth: false, size: 1.5, dashedValue: [2, 2], color: LINES[n]! })) });
     for (const [name, chosen] of [['EMA', settings.ema], ['MA', settings.sma]] as const) {
       const list = AVERAGES.filter((n) => chosen.includes(n)), styles = lines(list);
@@ -114,7 +122,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   }
   /** Die Kerzen behalten immer mehr als die halbe Höhe. */
   function fitPanes(): void {
-    const below = settings.hidden ? [] : settings.indicators.filter((i) => INDICATORS[i].below);
+    const below = settings.hidden || linesOn() ? [] : settings.indicators.filter((i) => INDICATORS[i].below);
     for (const id of below) chart.setPaneOptions({ id: `pane-${id}`, minHeight: 30, height: Math.round(Math.min(90, (canvas.clientHeight * 0.45) / below.length)) });
   }
 
@@ -230,7 +238,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
     chart.overrideOverlay({ id: o.id, lock: false });
     const tool = o.name as Tool, input = (id: string, name: string) => `<label>${name}<div class="input"><input id="p-${id}" inputmode="decimal" autocomplete="off"></div></label>`;
     panel.innerHTML = `<h2>${TOOLS[tool].name}${round('p-bin', 'Löschen', SIGNS.bin)}${round('p-close', 'Schließen', SIGNS.close)}</h2>${isPosition(tool)
-      ? `<div class="three-in">${input('entry', 'Einstieg')}${input('stop', 'Stop')}${input('target', 'Ziel')}</div><p id="p-text" role="status"></p><div class="actions"><button type="button" id="p-rule"></button><button type="button" id="p-check" class="button main">Im Rechner prüfen</button></div>`
+      ? `<div class="three-in">${input('entry', 'Einstieg')}${input('stop', 'Stop')}${input('target', 'Ziel')}</div><p id="p-text" role="status"></p><div class="actions"><button type="button" id="p-rule"></button>${linesOn() ? '' : '<button type="button" id="p-check" class="button main">Im Rechner prüfen</button>'}</div>`
       : `${tool === 'note' ? '<div class="input"><input id="p-note" maxlength="60" placeholder="Text" aria-label="Text"></div>' : ''}${tool === 'measure' ? '' : `<div class="colors" role="group" aria-label="Farbe">${PALETTE.slice(0, COLORS).map((_, i) => `<button type="button" data-color="${i}" aria-label="Farbe ${i + 1}"></button>`).join('')}</div>`}`}`;
     const p = <T extends HTMLElement = HTMLElement>(id: string) => panel.querySelector<T>(`#p-${id}`)!;
     p('close').onclick = () => select(null);
@@ -244,7 +252,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
         };
       }
       p('rule').onclick = () => { const t = ruleTarget(o); if (t) move(o, [prices(o)[0], prices(o)[1], t]); };
-      p('check').onclick = () => {
+      if (!linesOn()) p('check').onclick = () => { // der Rechner nimmt Kurse vom Spotmarkt
         const [entry, stopAt, target] = prices(o);
         document.body.classList.remove('full');
         onCheck({ coin: settings.coin, side: tool, entry, stop: stopAt, target });
@@ -277,7 +285,7 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
     if (!o) return;
     const tool = o.name as Tool;
     if (!isPosition(tool)) { press('[data-color]', (b) => Number(b.dataset.color) === o.extendData.color); return; }
-    const v = prices(o), money = moneyIn(currency.value), q = position(tool, ...v, context.fees(tool)), t = ruleTarget(o);
+    const v = prices(o), money = moneyIn(cur()), q = position(tool, ...v, context.fees(tool)), t = ruleTarget(o);
     ['entry', 'stop', 'target'].forEach((id, i) => { const el = panel.querySelector<HTMLInputElement>(`#p-${id}`)!; if (el !== document.activeElement || !panel.contains(document.activeElement)) el.value = dec(v[i]!, context.tick); });
     panel.querySelector('#p-text')!.innerHTML = q
       ? `Stop ${plus(q.stopPct)}, Ziel ${plus(q.targetPct)}. CRV ${ratio(q.crv)}, nach Gebühren <b class="${q.ok ? 'up' : 'down'}">${ratio(q.net)}</b>. ${q.ok ? 'Regel 1 : 2 erfüllt.' : 'Regel 1 : 2 nicht erfüllt.'}${tool === 'short' ? ' Short geht nur mit Margin.' : ''}`
@@ -301,33 +309,52 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
   }
   function paintInfo(): void {
     const last = bars.at(-1), now = Date.now(), el = $('#chart-state');
-    $('#chart-price').textContent = last ? moneyIn(currency.value)(last.close, context.tick) : DASH;
-    $('#chart-pair').textContent = `${COINS[settings.coin].symbol}/${currency.value.toUpperCase()}`;
+    $('#chart-price').textContent = last ? moneyIn(cur())(last.close, context.tick) : DASH;
+    $('#chart-pair').textContent = linesOn() ? PRODUCT : `${COINS[settings.coin].symbol}/${currency.value.toUpperCase()}`;
     const bad = state.failed && !state.live;
     el.className = state.live ? 'live' : bad ? 'bad' : '';
-    el.textContent = state.live ? 'Live, Kraken' : bad ? (state.time ? `Veraltet, Stand ${clock(state.time, now)}` : 'Kraken nicht erreichbar') : state.time ? `Kraken, ${age(state.time, now)}` : 'Lädt …';
+    const from = linesOn() ? 'Kraken Futures' : 'Kraken';
+    el.textContent = state.live ? `Live, ${from}` : bad ? (state.time ? `Veraltet, Stand ${clock(state.time, now)}` : `${from} nicht erreichbar`) : state.time ? `${from}, ${age(state.time, now)}` : 'Lädt …';
   }
 
   // ---- Laden ----
   function load(): void {
     stop?.();
-    const coin = COINS[settings.coin];
+    const coin = COINS[settings.coin], was = key === 'btc-futures', on = linesOn();
     key = spotKey();
     bars = [];
     state = { live: false, failed: false, time: null };
-    Object.assign(context, { tick: coin.tick, sign: currency.value === 'usd' ? '$' : '€' });
+    Object.assign(context, { tick: on ? coin.perpDigits : coin.tick, sign: cur() === 'usd' ? '$' : '€' });
     press('[data-chart-coin]', (b) => b.dataset.chartCoin === settings.coin);
     press('[data-frame]', (b) => b.dataset.frame === settings.frame);
-    chart.setSymbol({ ticker: coin.symbol, pricePrecision: coin.tick, volumePrecision: 2 });
+    chart.setSymbol({ ticker: on ? PRODUCT : coin.symbol, pricePrecision: on ? coin.perpDigits : coin.tick, volumePrecision: 2 });
     chart.setPeriod(PERIODS[settings.frame]);
+    $('#lines-row').hidden = settings.coin !== 'btc' || settings.frame !== '15m';
+    press('#lines-switch', () => on);
+    $('#lines-card').hidden = !on;
+    root.classList.toggle('with-lines', on);
+    showCurrency();
+    for (const id of ['#chart-indicators', '#chart-eye']) $<HTMLButtonElement>(id).disabled = on;
+    if (on !== was) {
+      if (on) space = chart.getBarSpace().bar; else chart.setBarSpace(space);
+      chart.setOffsetRightDistance(48);
+      applyIndicators();
+    }
+    fitted = false;
+    chart.removeOverlay({ groupId: 'levels' });
+    chart.removeOverlay({ groupId: 'gaps' });
+    drawnLevels = drawnGaps = '';
     showDrawings();
     listen();
   }
+  /** Kraken Futures gibt es nur in Dollar, deshalb ist die Wahl € / $ dann weg. */
+  const showCurrency = () => { if (!root.hidden) document.getElementById('currency')!.hidden = linesOn(); };
   /** Holt fehlende Kerzen und hört dann live zu. Die Ansicht bleibt, wie sie ist. */
   function listen(): void {
     stop?.();
     readFees();
     paintInfo();
+    if (linesOn()) { futures = openFutures(updateLines); stop = () => { futures?.close(); futures = null; }; updateLines(); return; }
     stop = openFeed({
       coin: settings.coin, currency: currency.value, minutes: FRAMES[settings.frame], last: () => bars.at(-1)?.timestamp,
       onAll: (list) => { bars = list; chart.resetData(); chart.scrollToRealTime(); },
@@ -335,8 +362,78 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
       onState: (s) => { state = s; paintInfo(); },
     });
   }
+
+  // ---- Linien von gestern ----
+  let futures: FuturesFeed | null = null, space = 10, fitted = false, drawnLevels = '', drawnGaps = '';
+  const berlin = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const span = (a: number, b: number) => { const [x, y] = [berlin.format(a), berlin.format(b)]; return `${x} bis ${x.split(', ')[0] === y.split(', ')[0] ? y.split(', ')[1] : y} Uhr`; };
+  const utcDay = (t: number) => new Date(t).toISOString().slice(0, 10).split('-').reverse().join('.');
+  /** Alles neu aus Datei und Live-Kerzen. Zoomen und Schieben kommt hier nicht vor, die Preise sind fest. */
+  function updateLines(): void {
+    if (!futures || !linesOn()) return;
+    const now = Date.now(), v = get('linien', now), file = v.data, next = file ? merge(file.bars, futures.bars(), now) : [];
+    const old = bars, same = (a: Candle, b?: Candle) => !!b && a.timestamp === b.timestamp && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
+    bars = next;
+    // Nur hinten etwas Neues: anhängen. Sonst (Lücke gefüllt, neuer Tag) alles neu, die Ansicht bleibt stehen.
+    if (old.length && next.length >= old.length && old.slice(0, -1).every((c, i) => same(c, next[i])) && old.at(-1)!.timestamp === next[old.length - 1]!.timestamp) {
+      next.slice(old.length - 1).forEach((c, i) => { if (i || !same(c, old.at(-1))) push?.(c); });
+    } else if (old.length || next.length) {
+      const { realTo } = chart.getVisibleRange(), edge = realTo < old.length ? old[realTo - 1]?.timestamp : undefined; // letzte sichtbare Kerze
+      chart.resetData();
+      if (fitted && edge) chart.scrollToDataIndex(Math.max(0, next.findIndex((c) => c.timestamp >= edge)));
+    }
+    if (!fitted && next.length) fitted = fit();
+    const last = next.at(-1), live = futures.live() && last?.timestamp === Math.floor(now / 900_000) * 900_000;
+    state = { live, failed: !live && (!!futures.time() || v.failed || !!file), time: last ? Math.min(last.timestamp + 900_000, futures.time() !== null && last.timestamp + 900_000 > now ? futures.time()! : Infinity) : null };
+    paintInfo();
+
+    const l = linesNow(file, now), all = file ? gaps(next, now) : [];
+    const levels: Level[] = l ? [{ name: 'VAH', price: l.vah, color: '#a26bff', place: 'above' }, { name: 'VAL', price: l.val, color: '#a26bff', place: 'below' }, { name: 'POC', price: l.poc, color: '#ff9500', place: 'on' }] : [];
+    const first = next[0]?.timestamp ?? 0, levelKey = JSON.stringify([levels, first]), gapKey = JSON.stringify([all, next.length]);
+    if (levelKey !== drawnLevels) {
+      drawnLevels = levelKey;
+      chart.removeOverlay({ groupId: 'levels' });
+      if (first) for (const x of levels) chart.createOverlay({ name: 'level', groupId: 'levels', lock: true, points: [{ timestamp: first, value: x.price }], extendData: x });
+    }
+    if (gapKey !== drawnGaps) {
+      drawnGaps = gapKey;
+      chart.removeOverlay({ groupId: 'gaps' });
+      for (const [i, g] of all.entries()) if (!g.end) chart.createOverlay({ name: 'gap', groupId: 'gaps', lock: true, points: [{ timestamp: g.to, value: next.find((c) => c.timestamp === g.to)!.low }], extendData: { count: g.count, row: i % 3 } });
+    }
+    paintLines();
+  }
+  /** Startansicht: gestern und heute ganz im Bild. */
+  function fit(): boolean {
+    const width = chart.getSize('candle_pane', 'main')?.width ?? 0;
+    if (width < 60) return false;
+    chart.setBarSpace(Math.max(1, Math.min(10, (width - 24) / bars.length)));
+    chart.setOffsetRightDistance(12);
+    chart.scrollToRealTime();
+    return true;
+  }
+  function paintLines(): void {
+    const now = Date.now(), v = get('linien', now), file = v.data, l = linesNow(file, now), day = utcDay(yesterday(now)), stopped = stoppedSince(file, now), money = moneyIn('usd');
+    const loading = !file && !v.failed;
+    $('#lines-short').textContent = l ? `${day.slice(0, 6)} · ${formName(l.form)}` : loading ? 'lädt …' : 'keine aktuellen Daten';
+    $('#lines-short').className = l || loading ? '' : 'bad';
+    const why = !file ? 'Die Datei ist gerade nicht erreichbar. Die App versucht es weiter.' : file.day === yesterday(now) && file.missing ? `Für den ${day} fehlen bei Kraken ${file.missing} Minuten. Ohne vollständigen Tag gibt es keine Linien.`
+      : `Die Linien vom ${day} sind noch nicht berechnet. Das passiert automatisch nach 0 Uhr UTC, oft mit Verspätung.`;
+    const missing = file ? gaps(bars, now) : [];
+    const html = `<h2>Linien vom ${day}</h2>${l
+      ? `<div class="row"><span><i class="line poc"></i>POC</span><b>${money(l.poc, 0)}</b></div><div class="row"><span><i class="line"></i>VAH</span><b>${money(l.vah, 0)}</b></div><div class="row"><span><i class="line"></i>VAL</span><b>${money(l.val, 0)}</b></div>
+        <p><b>${formName(l.form)}.</b> ${reason(l)}</p>`
+      : loading ? '<p>Wird geladen …</p>' : `<p><b>Keine aktuellen Daten.</b> ${why}</p>`}
+      ${stopped ? stoppedHtml(stopped, now) : ''}
+      ${missing.length ? `<p class="warnt">Es fehlen Kerzen: ${missing.map((g) => span(g.from, g.to)).join('; ')}. Sie kommen mit einer der nächsten Aktualisierungen.</p>` : ''}
+      <p><b>Im Backtest nach Gebühren negativ, nur zur Übung.</b></p>
+      <p class="fine">Das Volumenprofil ist eine Näherung aus 1-Minuten-Kerzen. Ein Tag geht von 0 bis 24 Uhr UTC. Indikatoren sind in dieser Ansicht aus.${file ? `<br>Quelle: Kraken Futures (${PRODUCT}), ${clock(file.checked, now)}, ${age(file.checked, now)}` : ''}</p>`;
+    const card = $('#lines-card');
+    if (card.dataset.html !== html) { card.innerHTML = html; card.dataset.html = html; }
+  }
+  $('#lines-switch').onclick = () => { settings.lines = !settings.lines; keep(); load(); };
+
   function readFees(): void {
-    const { fees, spot } = savedSettings(settings.coin);
+    const { fees, spot } = savedSettings(settings.coin, linesOn() ? 'futures' : undefined);
     context.fees = (side) => effectiveFees({ fees, mode: spot && side === 'long' ? 'spot' : 'margin' } as TradeInput);
   }
 
@@ -424,14 +521,14 @@ export function mountChart(root: HTMLElement, onCheck: (idea: Idea) => void): vo
 
   new ResizeObserver(() => { if (!canvas.clientHeight) return; chart.resize(); fitPanes(); }).observe(canvas);
   new MutationObserver(() => { paintTheme(); applyIndicators(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  onChange(() => { if (open && key !== spotKey()) load(); });
+  onChange(() => { if (open && key !== spotKey()) load(); else if (open) updateLines(); });
   paintTheme();
   applyIndicators();
 
   shown = (next) => {
     if (next === open) return;
     open = next;
-    if (open) { if (key === spotKey() && bars.length) listen(); else load(); return; }
+    if (open) { showCurrency(); if (key === spotKey() && bars.length) listen(); else load(); return; }
     stop?.();
     stop = null;
     if (root.hidden) { sheet.close(); select(null); cancel(); document.body.classList.remove('full'); press('#chart-full', () => false); }

@@ -19,9 +19,9 @@ const OPEN_KEY: Record<Coin, string> = { btc: 'feeOpen', eth: 'feeOpenEth', sol:
 const ACCOUNT_KEY: Record<Currency, string> = { eur: 'account', usd: 'accountUsd' }; // 1.000 € sind nicht 1.000 $
 const openDefault = (c: Coin) => dec(COINS[c].openFee, 2);
 /** Die im Rechner gespeicherten Gebühren und die Art zu handeln, damit das Chart-Werkzeug genauso rechnet. */
-export function savedSettings(coin: Coin): { fees: Fees; mode: Mode; spot: boolean } {
+export function savedSettings(coin: Coin, only?: Mode): { fees: Fees; mode: Mode; spot: boolean } {
   const s = readLocal<Record<string, string>>(KEY, {});
-  const mode = modeOf(s), n = (id: string) => parseNumber(s[feeKey(mode, id)] || defaultsOf(mode)[id]!);
+  const mode = only ?? modeOf(s), n = (id: string) => parseNumber(s[feeKey(mode, id)] || defaultsOf(mode)[id]!);
   return { fees: { entry: n(s.entryOrder === 'limit' ? 'feeMaker' : 'feeTaker'), stop: n('feeTaker'), target: n('feeMaker'), open: mode === 'futures' ? 0 : parseNumber(s[OPEN_KEY[coin]] || openDefault(coin)) }, mode, spot: mode === 'spot' };
 }
 const FEES = ['feeMaker', 'feeTaker'] as const; // nur auf dem Gerät

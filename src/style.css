@@ -251,6 +251,17 @@ dialog h3{font-size:16px;margin:16px 0 2px}
 .tool>button:first-child{flex:1;display:flex;align-items:center;gap:14px;padding:6px 2px;background:none;text-align:left}
 .star{flex:none;width:50px;padding:0;background:none;font-size:25px;color:var(--dim)}
 .star[aria-pressed=true]{color:var(--warn)}
+#lines-switch{flex:none;min-height:44px;padding:4px 16px;border-radius:22px;font-size:14px}
+#lines-switch[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
+#lines-short{flex:1;min-width:0;text-align:right;font-size:14px;color:var(--dim);margin-right:4px}
+#lines-short.bad{color:var(--warn);font-weight:600}
+#v-chart.with-lines,body.full #v-chart.with-lines{height:auto}
+.with-lines .chart-box{flex:none;height:max(260px,calc(100dvh - 430px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+body.full .with-lines .chart-box{height:max(260px,calc(100dvh - 260px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+.round:disabled{opacity:.4}
+#lines-card{margin:6px 0 0}
+#lines-card .line{display:inline-block;width:18px;height:3px;margin-right:10px;border-radius:2px;vertical-align:middle;background:#a26bff}
+#lines-card .poc{background:#ff9500}
 @media(max-width:350px){#selected .actions button,#selected p{font-size:13px}.chart-row .switch button{font-size:13px}#v-chart{gap:4px}}
 
 /* Chart-Schule */

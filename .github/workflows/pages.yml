@@ -3,8 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  schedule: # Termine, Meldungen und Tageskerzen auffrischen
-    - cron: '17 */2 * * *'
+  schedule: # Termine, Tageskerzen und Linien von gestern auffrischen. Nicht zur vollen oder halben Stunde, da ist GitHub oft überlastet
+    - cron: '7,37 * * * *'
 permissions:
   contents: read
   pages: write
@@ -27,6 +27,7 @@ jobs:
       - run: npm test
       - run: node scripts/termine.mjs
       - run: node scripts/tageskerzen.mjs
+      - run: node scripts/pbd-linien.mjs
       - run: npm run build
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

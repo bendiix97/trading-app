@@ -79,6 +79,32 @@ const custom: OverlayTemplate[] = [
   },
 ];
 
+/** Feste Linie mit Preis über die ganze Breite. Nicht antippbar, damit Zeichnen und Wischen wie gewohnt gehen. */
+export interface Level { name: string; price: number; color: string; place: 'above' | 'on' | 'below' }
+custom.push({
+  name: 'level', totalStep: 1,
+  createPointFigures: ({ coordinates: [a], overlay, bounding }) => {
+    if (!a) return [];
+    const l = overlay.extendData as Level, dy = l.place === 'above' ? -11 : l.place === 'below' ? 11 : 0;
+    return [
+      { type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x: 0, y: a.y }, { x: bounding.width, y: a.y }] }, styles: { color: l.color, size: 2 } },
+      { ...label(l.place === 'on' ? 104 : 4, a.y + dy, `${l.name} ${dec(l.price, 0)}`, l.color) },
+    ];
+  },
+}, {
+  // Lücke: Die Kerzen davor und danach stehen nebeneinander, die Linie dazwischen sagt, was fehlt.
+  name: 'gap', totalStep: 1,
+  createPointFigures: ({ chart, coordinates: [a], overlay, bounding }) => {
+    if (!a) return [];
+    const x = a.x - chart.getBarSpace().bar / 2, { count: n, row } = overlay.extendData as { count: number; row: number };
+    if (x < 0 || x > bounding.width) return [];
+    return [
+      { type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x, y: 0 }, { x, y: bounding.height }] }, styles: { style: 'dashed', color: context.text, size: 1, dashedValue: [4, 4] } },
+      label(Math.min(Math.max(x, 52), bounding.width - 52), bounding.height - 12 - 22 * row, n === 1 ? '1 Kerze fehlt' : `${n} Kerzen fehlen`, context.text, { align: 'center' }),
+    ];
+  },
+});
+
 let done = false;
 export function register(): void {
   if (done) return;

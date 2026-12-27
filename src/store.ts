@@ -65,7 +65,7 @@ export function get<K extends SourceId>(id: K, now = Date.now()): View<K> {
 let kept = 0;
 function keep(): void {
   kept = Date.now();
-  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !onDemand(i)).map((i) => [i, state[i].entry])));
+  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !onDemand(i) && i !== 'linien').map((i) => [i, state[i].entry])));
 }
 let liveAt = 0;
 /** Kurse aus der Live-Verbindung (livePrices.ts). Solange sie kommen, ruht der normale Abruf. */

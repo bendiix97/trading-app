@@ -134,7 +134,7 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
 - Grund für den Schritt: „Seitwärts“ war oft falsch, z. B. bei Bitcoin am 26.07.2024 um 18 Uhr. Die Einstufung verglich die EMAs nur mit dem Stand 10 Kerzen davor. Sie ist ganz aus der App entfernt. „Lage“, Rechner und Regelwerk haben sie nicht benutzt.
 - Regelwerk neu: Regeln der Trendfolge (Strategie 4) und die Grundregeln: höchstens 1 % Risiko, isolierte Margin, Hebel höchstens 5x, Liquidation mindestens 3 × Stop-Abstand, Stop nie weiter wegschieben, kein Trade aus FOMO, jedes Signal der Strategie nehmen, in der Übungsphase keine Trades außerhalb der Strategie, Regeln nicht ändern. Alle anderen Abschnitte sind entfernt. Die Sperren beim eigenen Trade im Rechner bleiben (1:2 nach Gebühren, ein Trade gleichzeitig, Schluss nach 2 Verlusten am Tag, halbes Konto).
 - Rechner: startet immer mit „Trendfolge (Übung)“. „Eigener Trade“ mit Ohne Hebel, Mit Margin und K-Perps bleibt samt 1:2-Sperre. Die Trendfolge rechnet immer in Dollar, dort fehlt der Schalter €/$. Coin, Art zu handeln und Währung des eigenen Trades bleiben dabei unverändert.
-- PbD-Strategie (Volumenprofil-Formen P, b, D): zuerst nur Daten, Regeln, Tests und Backtest. In der App gibt es dazu noch nichts, über die Übung wird erst nach dem Backtest entschieden.
+- PbD-Strategie (Volumenprofil-Formen P, b, D): zuerst nur Daten, Regeln, Tests und Backtest. In der App gibt es dazu nur „Linien von gestern“ (siehe unten).
   - Daten: Kraken Futures PF_XBTUSD ab 01.01.2023, Tag 0 bis 24 Uhr UTC. Profil aus Minutenkerzen, Volumen gleichmäßig über Hoch bis Tief verteilt (Näherung). 50 Preisstufen je Tag, fest; 30 und 100 nur zum Vergleich.
   - Linien nur vom Vortag. POC ist die Mitte der Stufe mit dem meisten Volumen, Value Area 70 %: vom POC aus immer den größeren Nachbarn dazu. VAH und VAL sind deren Ränder.
   - Form: P = Eröffnung im unteren und POC im oberen Drittel, b = umgekehrt, D = POC im mittleren Drittel, sonst unklar und kein Trade.
@@ -145,3 +145,12 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - 1 R ist der Weg zum Stop, Gebühren (0,05 % je Seite) kommen dazu, ein Stop kostet also mehr als 1 R. Funding fehlt.
   - Falls die Übung kommt: Form vor dem Chart wählen, bis 17 Uhr alles sichtbar, danach Kerze für Kerze. Knopf „Heute kein Trade mehr“, danach zeigen, ob die festen Regeln noch einen Trade hatten.
   - Regeln nicht ändern, nicht optimieren und nicht die beste Variante aussuchen.
+- „Linien von gestern“ (Tab „Chart“, nur Bitcoin und 15 Minuten, eigener Schalter):
+  - POC orange, VAH und VAL lila, jeweils mit Preis. Dieselbe Rechnung wie im Backtest: 50 Stufen, 70 %, Tag ab 0 Uhr UTC. Dazu die Form (P, b, D oder unklar) mit kurzer Begründung.
+  - Kerzen und Linien kommen beide von Kraken Futures (PF_XBTUSD), in Dollar. Startansicht: gestern und heute. Zoomen und Schieben ändern die Linien nie.
+  - GitHub holt die Daten alle 30 Minuten (Minute 7 und 37), kostenlos. Fällt ein Lauf nach Mitternacht aus, holt der nächste ihn nach. Die laufende Kerze kommt live.
+  - Linien nur, wenn sie wirklich von gestern sind und keine Minute fehlt. Sonst „keine aktuellen Daten“, auch bei offener App nach dem Tageswechsel.
+  - Lücken in den Kerzen werden markiert und nie mit geschätzten Werten gefüllt.
+  - Hinweis in der App: „Im Backtest nach Gebühren negativ, nur zur Übung.“ Das ist die einzige Ausnahme von der Regel, keine Testergebnisse in der App zu zeigen.
+  - Keine Signale, keine Handelsempfehlung, keine weiteren PbD-Funktionen.
+  - GitHub schaltet Zeitpläne öffentlicher Projekte nach 60 Tagen ohne Aktivität ab. Läuft 6 Stunden nichts, sagt die App das auf „Markt“ und bei den Linien und zeigt den Weg zum Einschalten.
