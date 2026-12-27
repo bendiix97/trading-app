@@ -1,5 +1,5 @@
-// Bilanz eines offenen Übungs-Trades beim aktuellen Kurs: Rechnung und Text. Kein Zugriff auf Netz oder Speicher.
-import { pairOf } from './coins';
+// Bilanz eines offenen Trades beim aktuellen Kurs: Rechnung und Text. Kein Zugriff auf Netz oder Speicher.
+import { COINS, pairOf } from './coins';
 import { age, dec, moneyIn } from './format';
 import { coinOf, resultAt, type Trade } from './journal';
 import { startNow, type Start } from './practice';
@@ -11,6 +11,11 @@ export const cls = (n: number) => (n > 0.004 ? 'up' : n < -0.004 ? 'down' : '');
 export const moneyOf = (t: Trade) => moneyIn(t.currency ?? 'eur');
 export const labelOf = (t: Trade) => pairOf(t.coin ?? 'btc', t.currency ?? 'eur').label;
 export const pairName = (t: Trade) => `Kraken ${labelOf(t)}${t.mode === 'futures' ? ' (der K-Perp-Kurs weicht leicht ab)' : ''}`;
+
+/** Echte K-Perps bekommen ihren eigenen Kurs. Übungen nicht, weil die App sie mit Kerzen vom Spotmarkt prüft. */
+export const perpOf = (t: Trade): string | null => (t.kind === 'echt' && t.mode === 'futures' && t.currency === 'usd' ? COINS[t.coin ?? 'btc'].future : null);
+/** Handelspaar oder Kontrakt, unter dem der Live-Kurs steht */
+export const priceKey = (t: Trade) => perpOf(t) ?? labelOf(t);
 
 export interface Balance { r: number; money: number; atStop: number; atTarget: number; move: number; place: number; start: number } // move: Kurs seit dem Einstieg in Prozent · place, start: Kurs und Einstieg auf dem Weg vom Stop (0) zum Ziel (1)
 export function balance(t: Trade, price: number): Balance {
@@ -62,8 +67,22 @@ export function openHtml(t: Trade, look: Look, live: Live | undefined, now: numb
     return `<div class="balance"><small>Kurs jetzt</small><div class="big">${money(price, digits)}</div></div>
       <p>Wartet auf den Einstieg.${gap ? ` Dafür muss der Kurs noch ${money(Math.abs(gap), digits)} (${dec((Math.abs(gap) / price) * 100)}\u00a0%) ${gap > 0 ? 'steigen' : 'fallen'}.` : ''} Die Bilanz beginnt mit dem Einstieg.</p>${startText(start)}<small>${source}</small>`;
   }
-  const b = balance(t, price), color = cls(b.r), cash = (n: number) => `${sign(n)}${money(Math.abs(n))}`;
+  return balanceHtml(t, price, source);
+}
+function balanceHtml(t: Trade, price: number, source: string): string {
+  const b = balance(t, price), color = cls(b.r), money = moneyOf(t), digits = coinOf(t).digits, cash = (n: number) => `${sign(n)}${money(Math.abs(n))}`;
   return `<div class="balance"><small>Bilanz jetzt</small><div class="big ${color}">${inR(b.r)} <span>${cash(b.money)}</span></div>${wayHtml(b, color)}<div class="ends"><span>Stop ${cash(b.atStop)}</span><span>Ziel ${cash(b.atTarget)}</span></div></div>
     <p>Kurs ${money(price, digits)}, ${sign(b.move)}${dec(Math.abs(b.move))}\u00a0% seit dem Einstieg.</p>
     <small>Wenn der Trade jetzt endet: ${COSTS[t.mode]}. ${source}</small>`;
+}
+
+/** Stand eines offenen echten Trades. Die App prüft und beendet ihn nie, sie rechnet nur ab dem Einstieg im Journal. waited: Die Live-Verbindung liefert seit einer Weile nichts. */
+export function realHtml(t: Trade, live: Live | undefined, now: number, online: boolean, waited: boolean): string {
+  const down = !online || waited, old = !!live && now - live.time > 60_000;
+  if (!live || (old && !down)) return down ? '<p class="down">Kraken-Kurse sind gerade nicht abrufbar.</p>' : '<p>Kurs wird geladen …</p>';
+  const name = perpOf(t) ? `Kraken ${coinOf(t).symbol} K-Perp` : pairName(t), long = t.side === 'long', { price, time } = live;
+  const at = (long ? price <= t.stop : price >= t.stop) ? 'Stop' : (long ? price >= t.target! : price <= t.target!) ? 'Ziel' : '';
+  return `${balanceHtml(t, price, isFresh(live, now) ? `Live, ${name}` : `${name}, Stand ${age(time, now)}${old ? ' <span class="badge">veraltet</span>' : ''}`)}
+    ${at ? `<p class="warnt">Der Kurs hat ${at === 'Stop' ? 'deinen Stop' : 'dein Ziel'} erreicht. Ist der Trade beendet, trag das Ergebnis unter „Abschließen“ ein.</p>` : ''}
+    <div><small>Gerechnet ab dem Einstieg oben. Ob der Trade bei Kraken läuft, sieht die App nicht.</small></div>`;
 }

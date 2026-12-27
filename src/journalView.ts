@@ -1,9 +1,9 @@
 import { parseNumber } from './calc';
-import { cls, inR, isFresh, labelOf, moneyOf, openHtml, pairName, reached, sign, startOffer, type Live } from './balance';
+import { cls, inR, isFresh, moneyOf, openHtml, pairName, perpOf, priceKey, reached, realHtml, sign, startOffer, type Live } from './balance';
 import { age, clock as when, DASH, dec, esc, usd } from './format';
 import { berlinDay, coinOf, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
-import { openTickers } from './livePrices';
+import { openTickers, PERPS, SPOT } from './livePrices';
 import { keepOpen, retestsHtml, watchRetests } from './retestView';
 import { get } from './store';
 import { DAY, isLate, type How } from './trend';
@@ -46,10 +46,12 @@ function trendHtml(t: Trade): string {
   const old = v.status === 'stale' || isLate(s.last, now), source = `<small>Kraken Perps, Tageskerze bis ${when((s.last + DAY) * 1000, now)}, abgerufen ${when(v.time!, now)}${old ? ' <span class="badge">veraltet</span>' : ''}</small>`;
   return `<p>${s.first ? 'Noch kein Tagesschluss seit dem Einstieg.' : `Läuft. Beim Tagesschluss ${m(s.close)} wären es <b class="${cls(s.r)}">${inR(s.r)}</b> nach Gebühren und Funding.${hoursText(s.missing)}`}</p><p>Ausstieg: Tagesschluss ${t.side === 'long' ? 'unter' : 'über'} ${m(s.exit)} oder Stop.</p>${source}`;
 }
-const live = new Map<string, Live>(); // letzter Live-Kurs je Handelspaar
-/** Stand eines offenen Übungs-Trades. */
-const offerOf = (t: Trade) => startOffer(t, lookAt(t.id), live.get(labelOf(t)), journal.trades, Date.now());
-const liveHtml = (t: Trade) => (t.trend ? trendHtml(t) : openHtml(t, lookAt(t.id), live.get(labelOf(t)), Date.now(), navigator.onLine, offerOf(t)));
+const live = new Map<string, Live>(); // letzter Live-Kurs je Handelspaar oder Kontrakt
+const lines = new Map<typeof SPOT, { key: string; since: number; stop: () => void }>(); // offene Live-Verbindungen
+/** Stand eines offenen Trades. */
+const offerOf = (t: Trade) => startOffer(t, lookAt(t.id), live.get(priceKey(t)), journal.trades, Date.now());
+const waited = (t: Trade) => { const l = lines.get(perpOf(t) ? PERPS : SPOT); return !!l && Date.now() - l.since > 10_000; };
+const liveHtml = (t: Trade) => (t.trend ? trendHtml(t) : t.kind === 'echt' ? realHtml(t, live.get(priceKey(t)), Date.now(), navigator.onLine, waited(t)) : openHtml(t, lookAt(t.id), live.get(priceKey(t)), Date.now(), navigator.onLine, offerOf(t)));
 
 export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; toTests: () => void; watch: () => void; changed: () => void } {
   const pressed = (on: boolean) => `aria-pressed="${on}"`;
@@ -91,7 +93,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
         ${t.exit!.rulesKept === null && !t.ruleBreak ? (editing ? '' : '<div class="field"><span>Alle Regeln eingehalten?</span><div class="switch"><button type="button" data-answer="1">Ja</button><button type="button" data-answer="0">Nein</button></div></div>')
           : `<p class="${keptRules(t) ? 'up' : 'down'}">${keptRules(t) ? '✓ Regeln eingehalten' : '✕ Regel gebrochen'}</p>`}${t.exit!.feeling ? `<p>Gefühl: ${esc(t.exit!.feeling)}</p>` : ''}`
         : t.ruleBreak ? `<p class="down">✕ ${t.manual ? 'Zählt als Regelbruch' : 'War beim Eintragen gesperrt'}</p>` : ''}
-      ${!res && t.kind === 'uebung' && !editing ? `<div data-live>${liveHtml(t)}</div>${t.watch?.filled ? '' : `<button type="button" class="button main" data-act="start" ${offerOf(t)?.trade ? '' : 'disabled'}>Jetzt selbst starten</button>`}` : ''}
+      ${!res && !editing ? `<div data-live>${liveHtml(t)}</div>${t.kind === 'echt' || t.watch?.filled ? '' : `<button type="button" class="button main" data-act="start" ${offerOf(t)?.trade ? '' : 'disabled'}>Jetzt selbst starten</button>`}` : ''}
       ${t.manual ? `<small>Selbst gestartet: ${when(t.manual.at, Date.now())}. Geplant war der Einstieg bei ${money(t.manual.planned, coin.digits)}.</small>` : ''}
       ${t.reason ? `<p>Grund: ${esc(t.reason)}</p>` : ''}
       ${editing ? form(t, draft!) : `<div class="actions"><button type="button" data-act="edit">${res ? 'Bearbeiten' : t.kind === 'uebung' ? 'Selbst beenden' : 'Abschließen'}</button><button type="button" data-act="delete">Löschen</button></div>`}</section>`;
@@ -124,21 +126,24 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
     });
   }
   const check = () => void watchTrades(() => draft?.id ?? null, (changed) => { waiting ||= changed; repaint(); });
-  /** Live-Kurse nur, solange das Journal sichtbar ist und eine Übung offen ist. */
-  let line: { key: string; stop: () => void } | null = null;
-  const followed = () => journal.trades.filter((t) => t.kind === 'uebung' && !t.trend && !t.exit);
+  /** Live-Kurse nur, solange das Journal sichtbar ist und dort ein Trade offen ist. */
+  const followed = () => journal.trades.filter((t) => t.kind === kind && !t.trend && !t.exit);
   function connect(): void {
-    const labels = visible() && kind === 'uebung' ? [...new Set(followed().map(labelOf))].sort() : [], key = labels.join();
-    if ((line?.key ?? '') === key) return;
-    line?.stop();
-    line = key ? { key, stop: openTickers(labels, (prices, time) => {
-      if (!visible()) return connect();
-      for (const [label, price] of Object.entries(prices ?? {})) live.set(label, { price, time });
-      const now = Date.now(), hit = followed().filter((t) => { const l = live.get(labelOf(t)); return isFresh(l, now) && lookAt(t.id).state === 'ok' && reached(t, lookAt(t.id), l.price); });
-      hit.forEach((t) => checkSoon(t.id));
-      if (hit.length) check();
-      repaint();
-    }) } : null;
+    const open = visible() ? followed() : [], list = (perps: boolean) => [...new Set(open.filter((t) => !!perpOf(t) === perps).map(priceKey))].sort();
+    for (const [feed, labels] of [[SPOT, list(false)], [PERPS, list(true)]] as const) {
+      const line = lines.get(feed), key = labels.join();
+      if ((line?.key ?? '') === key) continue;
+      line?.stop();
+      if (!key) { lines.delete(feed); continue; }
+      lines.set(feed, { key, since: Date.now(), stop: openTickers(feed, labels, (prices, time) => {
+        if (!visible()) return connect();
+        for (const [label, price] of Object.entries(prices ?? {})) live.set(label, { price, time });
+        const now = Date.now(), hit = followed().filter((t) => { const l = live.get(priceKey(t)); return t.kind === 'uebung' && isFresh(l, now) && lookAt(t.id).state === 'ok' && reached(t, lookAt(t.id), l.price); });
+        hit.forEach((t) => checkSoon(t.id));
+        if (hit.length) check();
+        repaint();
+      }) });
+    }
   }
   function watch(): void {
     connect();
@@ -248,7 +253,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
       if (!s) return repaint(); // Kurs gerade nicht sicher bekannt oder schon gelaufen
       if (journal.put(s)) { checkSoon(t.id); message = 'Gestartet. Ab jetzt läuft die Bilanz.'; }
     } else if (act === 'edit') {
-      const x = t.exit, look = lookAt(t.id), l = live.get(labelOf(t));
+      const x = t.exit, look = lookAt(t.id), l = live.get(priceKey(t));
       const current = !x && t.watch?.filled && look.state === 'ok' && Date.now() - look.time! < 120_000 ? (isFresh(l, Date.now()) ? l.price : look.price) : null;
       draft = {
         id: t.id, how: !x ? (current ? 'own' : null) : x.price === t.stop && x.order === 'market' ? 'stop' : x.order === 'limit' ? 'target' : 'own',

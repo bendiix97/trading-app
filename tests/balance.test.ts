@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balance, openHtml, reached, startOffer, type Live } from '../src/balance';
+import { balance, openHtml, perpOf, priceKey, reached, realHtml, startOffer, type Live } from '../src/balance';
 import { computeTrade } from '../src/calc';
 import { follow, type Step } from '../src/follow';
 import { fromFile, isTrade, resultAt, toFile, type Trade } from '../src/journal';
@@ -63,6 +63,43 @@ describe('Anzeige des offenen Trades', () => {
     expect(html(running(), old, undefined, false)).toMatch(/\+0,80R.*geprüft vor 10 Min\. veraltet/);
     expect(html(running(), look(null, { state: 'loading', time: null }), live(51000))).toBe('Wird mit Kraken-Kursen geprüft …');
     expect(html(running(), look(50400, { state: 'unclear' }), live(51000))).toContain('nicht sicher');
+  });
+});
+
+describe('Bilanz unter „Echt“', () => {
+  const real = (over: Partial<Trade> = {}) => trade({ kind: 'echt', ...over });
+  const html = (t: Trade, l?: Live, online = true, waited = false) => realHtml(t, l, NOW, online, waited).replace(/<svg.*<\/svg>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  it('echte K-Perps bekommen ihren eigenen Kurs, alles andere das Handelspaar', () => {
+    expect(priceKey(real())).toBe('PF_XBTUSD');
+    expect(priceKey(real({ coin: 'sol' }))).toBe('PF_SOLUSD');
+    expect(priceKey(trade())).toBe('BTC/USD');
+    expect(priceKey(real({ mode: 'margin', currency: 'eur', coin: 'eth' }))).toBe('ETH/EUR');
+    expect(priceKey(real({ mode: 'spot', coin: undefined, currency: undefined }))).toBe('BTC/EUR');
+    expect(perpOf(real({ currency: 'eur' }))).toBeNull();
+  });
+  it('gleiche Bilanz wie bei einer Übung, mit ehrlichem Hinweis', () => {
+    const text = html(real(), live(51000));
+    expect(text).toContain('Bilanz jetzt +2,00R +20,00 $ Stop −10,00 $ Ziel +40,00 $');
+    expect(text).toContain('ohne Funding. Live, Kraken BTC K-Perp');
+    expect(text).toContain('Ob der Trade bei Kraken läuft, sieht die App nicht.');
+    expect(text).not.toMatch(/weicht|wartet|starten/i);
+    expect(html(real({ mode: 'margin' }), live(51000))).toContain('ohne laufende Margin-Gebühr. Live, Kraken BTC/USD Gerechnet');
+  });
+  it('Stop oder Ziel erreicht: Hinweis, die Bilanz bleibt', () => {
+    expect(html(real(), live(49400))).toMatch(/Bilanz jetzt −1,20R.*hat deinen Stop erreicht/);
+    expect(html(real(), live(52000))).toContain('hat dein Ziel erreicht');
+    expect(html(real(short), live(50500))).toContain('hat deinen Stop erreicht');
+    expect(html(real(), live(50500))).not.toContain('erreicht');
+  });
+  it('kein aktueller Kurs: laden, Ausfall sagen oder alten Stand kennzeichnen, nie als live', () => {
+    expect(html(real())).toBe('Kurs wird geladen …');
+    expect(html(real(), undefined, true, true)).toContain('nicht abrufbar');
+    expect(html(real(), undefined, false)).toContain('nicht abrufbar');
+    expect(html(real(), live(51000, 5 * MIN))).toBe('Kurs wird geladen …');
+    expect(html(real(), live(51000, 5 * MIN), true, true)).toMatch(/Kraken BTC K-Perp, Stand vor 5 Min\. veraltet/);
+    const soon = html(real(), live(51000, 20_000), true, true);
+    expect(soon).toContain('Stand gerade eben');
+    expect(soon).not.toMatch(/Live|veraltet/);
   });
 });
 

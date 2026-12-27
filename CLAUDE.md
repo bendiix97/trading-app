@@ -114,9 +114,9 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 | Quelle | Daten | Direkt im Browser |
 |---|---|---|
 | api.kraken.com (Ticker, OHLC, max. 720 Kerzen) | Spot-Kurse, Kerzen | ja |
-| wss://ws.kraken.com/v2, Kanal `ticker` | Live-Kurse für „Markt“ und für offene Übungen im Journal (`src/livePrices.ts`), Anzeige höchstens einmal je Sekunde, nur solange der Bereich sichtbar ist | ja |
+| wss://ws.kraken.com/v2, Kanal `ticker` | Live-Kurse für „Markt“ und für offene Trades im Journal (`src/livePrices.ts`), Anzeige höchstens einmal je Sekunde, nur solange der Bereich sichtbar ist | ja |
 | wss://ws.kraken.com/v2, Kanal `ohlc` | Live-Kerzen für den Chart, Lebenszeichen jede Sekunde | ja |
-| wss://futures.kraken.com/ws/v1, Feed `ticker` | Futures-Kurs, Funding, Open Interest | ja |
+| wss://futures.kraken.com/ws/v1, Feed `ticker` | Futures-Kurs, Funding, Open Interest, Live-Kurs für echte K-Perps im Journal | ja |
 | futures.kraken.com (REST: Kerzen, Instrumente, Liquidationsvolumen) | Futures-Daten; Liquidationen nur als Summe ohne Long/Short | nein (CORS) |
 | pro-api.coinmarketcap.com/public-api/v1/global-metrics/quotes/latest | Marktkapitalisierung gesamt | ja, ohne Schlüssel |
 | pro-api.coinmarketcap.com/public-api/v1/altcoin-season-index/latest | Altcoin-Saison-Index | ja, ohne Schlüssel |
