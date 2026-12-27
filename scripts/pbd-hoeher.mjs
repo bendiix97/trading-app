@@ -1,10 +1,12 @@
 // Test: Drehen POC, VAH und VAL den Kurs öfter als Zufallspreise? Tag, Woche, Monat, Quartal und Zonen aus zwei Zeiträumen. Nicht Teil der App.
-// node scripts/pbd-hoeher.mjs <Datei von pbd-minuten.mjs>   Regeln und Ergebnis in SPEC.md. Nicht ändern und nicht optimieren.
-import { readFile } from 'node:fs/promises';
+// node scripts/pbd-hoeher.mjs [Datei für alle Fälle]   Gegenprobe mit künstlichen Kursen: node scripts/pbd-hoeher.mjs gegenprobe [Läufe]
+// Regeln und Ergebnis in SPEC.md. Nicht ändern und nicht optimieren.
+import { writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { FIRST, readMinutes } from './pbd-minuten.mjs';
 import { linesOf, SHARE, valueArea } from '../src/pbd.ts';
 
-export const FIRST = Date.UTC(2022, 9, 1) / 1000, START = Date.UTC(2023, 0, 1) / 1000; // Vorlauf ab 1.10.2022, gemessen wird ab 2023
+export const START = Date.UTC(2023, 0, 1) / 1000; // Vorlauf ab 1.10.2022, gemessen wird ab 2023
 const DAY = 86400, WAY = 0.01, NEAR = 0.003, AWAY = 0.0025, DRAWS = 500, ENOUGH = 0.1; // ENOUGH: Passen weniger Zufallspreise neben die Linien, fehlt der Vergleich
 export const KINDS = ['Tag', 'Woche', 'Monat', 'Quartal'];
 /** Beginn des Zeitraums, in dem t liegt, und des nächsten. Sekunden, UTC. Die Woche beginnt am Montag. */
@@ -117,9 +119,30 @@ export function summary(list, mode = 0, rnd = random(2), rounds = 4000) {
   return { ...base, periods, rate, rateRange: range(rates), chance, diff: rate - chance, diffRange: range(diffs), few: done.length < 30 || periods < 30 };
 }
 
+/** Künstliche Kurse: jede Minute zufällig gespiegelt. Schwankung und Volumen bleiben, Linien können hier nichts bedeuten. */
+export function mirrored(d, rnd) {
+  const x = new Float64Array(d.length);
+  let p = Math.log(d[0]);
+  for (let i = 0; i < d.length; i += 5) {
+    const o = Math.log(d[i]), s = rnd() < 0.5 ? 1 : -1, [a, b, c] = [1, 2, 3].map((k) => (Math.log(d[i + k]) - o) * s);
+    x.set([Math.exp(p), Math.exp(p + Math.max(a, b)), Math.exp(p + Math.min(a, b)), Math.exp(p + c), d[i + 4]], i);
+    p += c;
+  }
+  return x;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const file = await readFile(process.argv[2]), data = new Float64Array(file.buffer, file.byteOffset, file.byteLength / 8), { cases: all, skipped } = cases(data);
-  if (process.argv[3]) await (await import('node:fs/promises')).writeFile(process.argv[3], JSON.stringify(all));
+  const data = await readMinutes();
+  if (process.argv[2] === 'gegenprobe') {
+    const runs = Array.from({ length: Number(process.argv[3] ?? 12) }, (_, i) => cases(mirrored(data, random((i + 1) * 7919)), random(i + 1), 200).cases);
+    for (const kind of [...KINDS, 'Zone']) {
+      const d = runs.map((all) => summary(all.filter((c) => (kind === 'Zone' ? c.name === 'Zone' : c.group === kind)), 0, random(2), 200).diff * 100), m = d.reduce((s, v) => s + v, 0) / d.length;
+      console.log(kind.padEnd(8), 'Unterschied im Mittel', m.toFixed(1), '±', (2 * Math.sqrt(d.reduce((s, v) => s + (v - m) ** 2, 0) / d.length / (d.length - 1))).toFixed(1), 'Punkte. Muss bei null liegen.');
+    }
+    process.exit();
+  }
+  const { cases: all, skipped } = cases(data);
+  if (process.argv[2]) await writeFile(process.argv[2], JSON.stringify(all));
   const p = (x) => (x * 100).toFixed(1).padStart(5), show = (name, list, mode) => {
     const s = summary(list, mode);
     console.log(name.padEnd(26), `Linien ${String(s.lines).padStart(4)}  entschieden ${String(s.n).padStart(4)}  Zeiträume ${String(s.periods).padStart(4)}`, s.rate === undefined ? '' : ` Quote ${p(s.rate)} [${s.rateRange.map(p)}]  Zufall ${p(s.chance)}  Unterschied ${p(s.diff)} [${s.diffRange.map(p)}]`, `offen ${s.open} unklar ${s.unclear} ohne Vergleich ${s.alone}${s.few ? '  ZU WENIG' : ''}`);

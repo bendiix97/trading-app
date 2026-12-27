@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error: Skript ohne Typen
-import { lines, meter, period, random, summary } from '../scripts/pbd-hoeher.mjs';
+import { lines, meter, mirrored, period, random, summary } from '../scripts/pbd-hoeher.mjs';
+// @ts-expect-error: Skript ohne Typen
+import { pack, unpack } from '../scripts/pbd-minuten.mjs';
 import { linesOf, profile, valueArea } from '../src/pbd';
 
 const s = (x: string) => Date.parse(`${x}T00:00:00Z`) / 1000;
@@ -49,5 +51,16 @@ describe('Test der höheren Linien', () => {
     expect(summary(list.slice(0, 20)).few).toBe(true);
     expect(summary(list.map((x) => ({ ...x, at: x.at % 10 }))).few).toBe(true);
     expect(summary(list, 1)).toMatchObject({ periods: 0, few: true, alone: 40 });
+  });
+  it('gepackte Minuten kommen genau so zurück, auch krumme Werte', () => {
+    const d = new Float64Array([28319, 28320, 28310, 28315, 1.2345, 28315, 28319.01027283563, 28300.5, 28301, 0, 28301, 28301, 28200, 28200, 46479.1234]);
+    expect([...unpack(pack(d))]).toEqual([...d]);
+    expect(() => pack(new Float64Array(5).fill(NaN))).toThrow('passt nicht');
+  });
+  it('Gegenprobe: gespiegelte Minuten behalten Spanne und Volumen und schließen aneinander an', () => {
+    const x = mirrored(new Float64Array([100, 102, 99, 101, 5, 101, 103, 101, 102, 6]), () => 0.9);
+    expect(x[2]).toBeCloseTo(100 / 1.02, 9);
+    expect(x[5]).toBeCloseTo(x[3]!, 9);
+    expect(x[4]).toBe(5);
   });
 });

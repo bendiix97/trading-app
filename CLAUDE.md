@@ -65,6 +65,7 @@ Long: Tagesschluss über dem Hoch der 20 Tage davor und über EMA 200, Short ges
 - 2020–2023: BTC 24 Trades, +2,18 (−0,39 bis 6,91), davon ein Trade +53,9 R; ETH 24, +1,35 (−0,38 bis 4,16); SOL 9 (erst ab Oktober 2022), +2,63 (−0,73 bis 8,66).
 - 2024–heute: BTC 21, +0,41 (−0,39 bis 1,40); ETH 21, +0,55 (−0,08 bis 1,17); SOL 23, +0,01 (−0,42 bis 0,51). Alle drei 65 Trades, +0,31 (−0,07 bis 0,73).
 Kein Bruch in den Prüfjahren, aber nicht belegt: Alle Spannen enthalten null, das Plus hängt an wenigen großen Trades. Die Prüfjahre waren durch frühere Rückblicke zu ähnlichen Ausbruchsregeln nicht völlig unbekannt.
+Nachgerechnet am 27.12.2026 (gleiche Regeln, Signale ab 14.09.2020, SOL ab 10.10.2022, bis 25.12.2026, dieselben 122 Trades): BTC 45 Trades, 37,8 % Gewinner, +61,9 R, ohne den besten Trade +7,1 R, Konto bei 1 % Risiko +73 %, größter Rückgang 16,5 %; Kaufen und Halten +367 %, Rückgang 77 %. ETH 45, 44,4 %, +44,2 R (ohne besten +14,4), Konto +49 %, Rückgang 10,1 %; Halten +321 %, 79 %. SOL 32, 37,5 %, +23,9 R (ohne besten −2,2), Konto +28 %, Rückgang 11,3 %; Halten +92 %, 79 %.
 
 ## Neue Strategie „Trendfolge“ (ausgearbeitet 26.12.2026, noch nicht in der App, Freigabe durch den Nutzer offen)
 Nur Long, Tageschart, Entscheidung einmal am Tag nach Tagesschluss (0 Uhr UTC):
@@ -171,7 +172,7 @@ Geprüft am 26.12.2026 mit echtem Chromium von einer github.io-Adresse aus (Safa
 
 ## PbD-Strategie (Backtest vom 26.12.2026)
 - `src/pbd.ts` Regeln (die App nutzt nur die Linien und die Form), `scripts/pbd-daten.mjs` holt die Kerzen nach `daten/pbd/`, `scripts/pbd-backtest.mjs` rechnet, `tests/pbd.test.ts` prüft auch, dass keine zukünftigen Kerzen einfließen.
-- Test der höheren Linien: `scripts/pbd-minuten.mjs` holt die Minutenkerzen (90 MB, nicht ins Repo), `scripts/pbd-hoeher.mjs` rechnet, `tests/pbdHoeher.test.ts` prüft. Regeln und Ergebnis am Ende von SPEC.md. Nicht optimieren.
+- Test gegen Zufallspreise, Vorlage für andere Ideen: `scripts/pbd-hoeher.mjs` rechnet, `tests/pbdHoeher.test.ts` prüft. Minutenkerzen ab Oktober 2022 liegen gepackt in `daten/minuten`, Lesen und Neuholen in `scripts/pbd-minuten.mjs`. Bei jeder neuen Idee: Regeln vor dem ersten Ergebnis festlegen, Zufallspreise unabhängig vom Ergebnis der echten Linie zählen, `gegenprobe` muss bei null liegen, getrennt nachrechnen, nicht optimieren. Regeln und Ergebnis am Ende von SPEC.md.
 - Daten: 1.455 Handelstage, 01.01.2023 bis 25.12.2026, keine Minute fehlt, 15-Minuten-Kerzen gleich wie bei Kraken. Das letzte Jahr wurde mit einem getrennten Python-Programm aus den Minutenkerzen nachgerechnet: alle Trades gleich.
 - Nach 0,05 % Gebühr je Seite, in R, 50 Stufen: Variante 1 (17 bis 23 Uhr) 65 Trades, 31 % Treffer, −0,32 im Schnitt (95 %: −0,76 bis +0,12), Summe −20,9, Rückgang 26,1, ohne Gebühr +5,0. Variante 2 (ganzer Tag) 657 Trades, 24 %, −0,61 (−0,75 bis −0,48), Summe −403,6, ohne Gebühr −77,2, jedes Jahr und jedes Setup im Minus.
 - 30 und 100 Stufen: Variante 1 −48,4 und −28,6, Variante 2 −369,9 und −408,3.
