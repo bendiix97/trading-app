@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { berlinHours } from '../src/pbd';
 import { atrLine, strategy } from '../src/trend';
 // @ts-expect-error: Skript ohne Typen
-import { costOf, down, frames, nyRange, passed, range99, run, verdict2, weeksOf } from '../scripts/daytrading.mjs';
+import { beyond, costOf, down, frames, nyRange, passed, range99, run, verdict2, weeksOf } from '../scripts/daytrading.mjs';
 
 const DAY = 86400, s = (x: string) => Date.parse(`${x}Z`) / 1000, FIRST = s('2024-01-01T00:00'), D = s('2024-02-07T00:00'), N = 50 * 1440; // D: Mittwoch
 type Path = (time: string) => number;
@@ -34,6 +34,11 @@ describe('Daytrading-Suche', () => {
     expect(t.stop).toBeCloseTo(100.5, 9);
     expect(play(1, (x) => (x < '16:20' ? 100 : 97.5))).toMatchObject([{ side: 'short', entry: 97.5 }]);
     expect(play(1, (x) => (x < '16:20' ? 100 : 102))).toEqual([]); // genau die Grenze reicht nicht
+  });
+  it('Genau an der Grenze zählt nicht, auch nicht durch Rundung im Rechner (ETH, 30.10.2023 und 19.12.2024)', () => {
+    expect(beyond(3476.7, 3625.3, 0.5 * (3912.0 - 3614.8))).toBe(0);
+    expect(beyond(1821.4, 1796.5, 0.5 * 49.799999999999955)).toBe(0);
+    expect([beyond(102.1, 100, 2), beyond(97.9, 100, 2), beyond(101, 100, 2)]).toEqual([1, -1, 0]);
   });
   it('Idee 1: Ein alter Ausbruch zählt nicht, ein erneuter schon', () => {
     expect(play(1, (x) => (x < '14:00' ? 100 : 102.5))).toEqual([]);

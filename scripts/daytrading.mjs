@@ -50,18 +50,20 @@ function exit(f, t, end) {
 const wide = (t) => (t.side === 'long' ? t.entry - t.stop : t.stop - t.entry) / t.entry >= MIN_STOP;
 const openAt = (f, t) => f.d[((t - f.first) / 60) * 5];
 
+/** Mehr als way über (1) oder unter (-1) dem Bezugskurs? Genau an der Grenze: 0, auch wenn der Rechner in der 12. Stelle rundet. */
+export const beyond = (price, base, way) => (price - base > way + 1e-9 ? 1 : base - price > way + 1e-9 ? -1 : 0);
+const sideOf = (x) => (x > 0 ? 'long' : x < 0 ? 'short' : null);
 /** Bedingung nach dem Schluss der 15-Minuten-Kerze k: 'long', 'short' oder null */
 function state(idea, f, day, k) {
   const c = f.m15[k].c, j = (day - f.first) / DAY, a = f.atrD[j - 1], open = f.d1[j].o;
-  if (idea === 4) { const move = c - f.m15[k - 16].c; return move > a ? 'short' : move < -a ? 'long' : null; }
+  if (idea === 4) return sideOf(-beyond(c, f.m15[k - 16].c, a));
   if (idea === 2) {
     const from = nyRange(day), week = new Date(day * 1000).getUTCDay(), q = (from - f.first) / M15;
     if (week === 0 || week === 6 || k < q + 4) return null;
     const hour = f.m15.slice(q, q + 4);
     return c > Math.max(...hour.map((b) => b.h)) ? 'long' : c < Math.min(...hour.map((b) => b.l)) ? 'short' : null;
   }
-  const way = idea === 1 ? 0.5 * (f.d1[j - 1].h - f.d1[j - 1].l) : 0.5 * a;
-  return c > open + way ? 'long' : c < open - way ? 'short' : null;
+  return sideOf(beyond(c, open, idea === 1 ? 0.5 * (f.d1[j - 1].h - f.d1[j - 1].l) : 0.5 * a));
 }
 function oneDay(idea, f, day) {
   const { from, to } = berlinHours(day), last = idea === 3 ? from : to - 2 * 3600; // Schluss der Signalkerzen: 17 bis 21 Uhr
