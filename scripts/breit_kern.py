@@ -30,9 +30,30 @@ def prepare(x):
         for i in range(21, n): atr[i] = a; a += (tr[i] - a) / 20
     move = np.abs(x[:, :, 3] / x[:, :1, 0] - 1); usual = np.full((n, M), np.nan)
     for i in range(14, n): usual[i] = move[i - 14:i].mean(0)
-    return dict(prev=prev, atr=atr, usual=usual)
+    return dict(prev=prev, atr=atr, usual=usual, last=a if n > 20 else np.nan)
+def clock(x):
+    """Devisen: Eine Handelswoche läuft von Sonntag bis Freitag 17 Uhr New York. Weichen Anfang und Ende einer Woche um dieselbe volle Stunde ab, geht die Uhr der Quelle falsch und die Woche wird verschoben.
+    In den Wochen, in denen die USA und Europa die Uhr verschieden gestellt haben, reicht das Ende am Freitag (dort entsteht der Fehler, und am Sonntag fehlen manchmal Minuten).
+    Schaut nur auf Uhrzeiten, nie auf Kurse. Gibt Kurse, Zahl verschobener Wochen und Wochen mit uneinheitlichem Bild (unverändert)."""
+    Z = ZoneInfo('America/New_York'); t = x[:, 0]; cut = np.flatnonzero(np.diff(t) > 30 * 3600) + 1; x = x.copy(); moved = odd = 0
+    def off(s, days):
+        best = None
+        for k in (-1, 0, 1):
+            d = dt.datetime.fromtimestamp(s, Z).date() + k * DAY
+            if d.weekday() == days: q = s - dt.datetime(d.year, d.month, d.day, 17, tzinfo=Z).timestamp(); best = q if best is None or abs(q) < abs(best) else best
+        return best
+    for i, k in zip(cut[:-1], cut[1:]):
+        a, b = off(t[i], 6), off(t[k - 1] + 60, 4)
+        if a is None or b is None: continue
+        h, j = round(a / 3600), round(b / 3600)
+        mid = t[k - 1] - 2 * 86400; gap = dt.datetime.fromtimestamp(mid, ZoneInfo('Europe/Berlin')).utcoffset() - dt.datetime.fromtimestamp(mid, Z).utcoffset() != dt.timedelta(hours=6)
+        if abs(j) == 1 and abs(b - 3600 * j) <= 900 and (gap or h == j and abs(a - 3600 * h) <= 900): x[i:k, 0] -= 3600 * j; moved += 1
+        elif h or j: odd += 1
+    return x, moved, odd
 def market(m, raw):
-    name, tz, start, M, full, _ = MARKETS[m]; g = grid(raw, tz, start, M, full); return dict(m=m, M=M, raw=raw, short=g['short'], when=g['when'], x=g['x'], **prepare(g['x']))
+    moved = odd = 0
+    if m in ('USDJPY', 'EURJPY'): raw, moved, odd = clock(raw)
+    name, tz, start, M, full, _ = MARKETS[m]; g = grid(raw, tz, start, M, full); return dict(m=m, M=M, raw=raw, short=g['short'], moved=moved, odd=odd, when=g['when'], x=g['x'], **prepare(g['x']))
 def at(D, tz, day, minute, tol=10):
     """Eröffnung der ersten Kerze ab dieser Ortszeit, höchstens tol Minuten später"""
     t = dt.datetime(day.year, day.month, day.day, minute // 60, minute % 60, tzinfo=ZoneInfo(tz)).timestamp(); i = np.searchsorted(D['raw'][:, 0], t); return float(D['raw'][i, 1]) if i < len(D['raw']) and D['raw'][i, 0] < t + tol * 60 else None
@@ -50,10 +71,14 @@ def weak(D):
 def night(D):
     e = D['M'] - 5; x, w = D['x'], D['when']; return [trade(D, i, 1, x[i, e, 0], x[i + 1, 5, 0], 1) for i in range(21, len(x) - 1) if w[i + 1] - w[i] == DAY], [trade(D, i, 1, x[i, 5, 0], x[i, e, 0]) for i in range(21, len(x))]
 def paydays(D):
-    own, rest = [], []
-    for i in range(21, len(D['x'])):
-        d = D['when'][i]; a, b = at(D, 'Asia/Tokyo', d, 180), at(D, 'Asia/Tokyo', d, 595)
-        if a and b: (own if payday(d) else rest).append(trade(D, i, 1, a, b))
+    """Braucht nur Kurse bei Ein- und Ausstieg. Montags um 3 Uhr Tokio ist der Markt noch zu, also kein Trade. Eine Nacht Finanzierung, donnerstags (Tokio) drei."""
+    own, rest, w = [], [], D['when']; after = np.append(D['atr'][1:], D['last']); d, i = w[21], 20
+    while d <= w[-1]:
+        while i + 1 < len(w) and w[i + 1] < d: i += 1
+        if d.weekday() < 5:
+            a, b = at(D, 'Asia/Tokyo', d, 180), at(D, 'Asia/Tokyo', d, 595)
+            if a and b: (own if payday(d) else rest).append(dict(m=D['m'], day=d, side=1, entry=a, price=b, atr=float(after[i]), nights=3 if d.weekday() == 3 else 1))
+        d += DAY
     return own, rest
 def gold(D):
     own, rest = [], []
@@ -89,10 +114,12 @@ def facts(trades, a, z, costs, factor=1):
     if not t: return dict(n=0, r=np.zeros(0), s=np.zeros(n), years={})
     side, e, p, atr, c, nights = np.array([(q['side'], q['entry'], q['price'], q['atr'], costs[q['m']], q.get('nights', 0)) for q in t], float).T; r = (side * (p - e) - factor * c * (e + p) - NIGHT * nights * e) / atr; w = np.array([week(q['day']) - w0 for q in t]); s = np.bincount(w, r, n); y = np.array([q['day'].year for q in t]); m = np.array([q['m'] for q in t])
     sd = s.std(ddof=1); return dict(n=len(t), r=r, s=s, w=w, m=m, y=y, side=side, pct=float((side * (p / e - 1) - factor * c * (1 + p / e) - NIGHT * nights).mean() * 100), mean=float(r.mean()), hit=float((r > 0).mean()), t=float(s.mean() / sd * np.sqrt(n)) if sd else 0.0, sharpe=float(s.mean() / sd * np.sqrt(52.18)) if sd else 0.0, years={int(k): float(r[y == k].sum()) for k in np.unique(y)}, markets={str(k): float(r[m == k].mean()) for k in np.unique(m)}, rest=float(s.sum() - np.sort(s)[-5:].sum()))
-def versus(own, rest, a, z):
-    """t-Wert des Unterschieds der Schnitte vor Kosten, Wochen als Block"""
-    f, g = (facts(q, a, z, {m: 0 for m in {x['m'] for x in own + rest}}, 0) for q in ([{**q, 'nights': 0} for q in own], [{**q, 'nights': 0} for q in rest])); n = len(f['s'])
-    dev = (f['s'] - np.bincount(f['w'], minlength=n) * f['mean']) / f['n'] - (g['s'] - np.bincount(g['w'], minlength=n) * g['mean']) / g['n']; return float((f['mean'] - g['mean']) / np.sqrt((dev ** 2).sum()))
+def versus(own, rest, a, z, mix=False):
+    """t-Wert des Unterschieds der Schnitte vor Kosten, Wochen als Block. mix: gewöhnliche Tage so gewichtet, dass die Wochentage gleich verteilt sind"""
+    own, rest = ([q for q in t if a <= q['day'] < z] for t in (own, rest)); w0, n = week(a), week(z - DAY) - week(a) + 1; get = lambda t: (np.array([q['side'] * (q['price'] - q['entry']) / q['atr'] for q in t]), np.array([week(q['day']) - w0 for q in t]), np.array([q['day'].weekday() for q in t]))
+    x, i, d = get(own); y, k, e = get(rest); g = np.ones(len(y))
+    if mix: share = np.bincount(d, minlength=7) / len(d); have = np.bincount(e, minlength=7) / len(e); g = np.where(have > 0, share / np.where(have > 0, have, 1), 0)[e]
+    mx, my = x.mean(), (g * y).sum() / g.sum(); dev = np.bincount(i, x - mx, n) / len(x) - np.bincount(k, g * (y - my), n) / g.sum(); return float((mx - my) / np.sqrt((dev ** 2).sum()))
 def reality(S, runs=10000, seed=3):
     """Varianten × Wochen. p-Wert je Variante, korrigiert für alle Varianten (größter t-Wert unter Zufall, ganze Wochen gemeinsam gezogen)"""
     N = S.shape[1]; mean = S.mean(1); sd = S.std(1, ddof=1); sd = np.where(sd > 0, sd, np.inf); t = mean / sd * np.sqrt(N); r = np.random.default_rng(seed); top = np.empty(runs); C = S - mean[:, None]

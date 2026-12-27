@@ -61,7 +61,8 @@ class Regeln(unittest.TestCase):
     def test_zahltage(self):
         self.assertEqual([d for d in range(1, 31) if K.payday(dt.date(2015, 8, d))], [5, 10, 14, 20, 25, 28]); self.assertEqual([d for d in range(1, 32) if K.payday(dt.date(2015, 5, d))], [5, 8, 15, 20, 25, 29]); self.assertEqual([d for d in range(1, 29) if K.payday(dt.date(2015, 2, d))], [5, 10, 13, 20, 25])
         x = full(60); D = market(x, 'USDJPY'); own, rest = K.RULES[2](D); q = own[2]; T = ZoneInfo('Asia/Tokyo'); f = lambda h, m: x[np.searchsorted(x[:, 0], dt.datetime(q['day'].year, q['day'].month, q['day'].day, h, m, tzinfo=T).timestamp()), 1]
-        self.assertTrue(K.payday(q['day'])); self.assertEqual((q['entry'], q['price'], q['side'], q['nights']), (f(3, 0), f(9, 55), 1, 0)); self.assertFalse([q for q in rest if K.payday(q['day'])])
+        self.assertTrue(K.payday(q['day'])); self.assertEqual((q['entry'], q['price'], q['side'], q['nights']), (f(3, 0), f(9, 55), 1, 3 if q['day'].weekday() == 3 else 1)); self.assertFalse([q for q in rest if K.payday(q['day'])])
+        self.assertEqual({q['nights'] for q in own if q['day'].weekday() == 3}, {3}); self.assertEqual({q['nights'] for q in own if q['day'].weekday() != 3}, {1})
     def test_goldnacht(self):
         x = full(60); D = market(x, 'XAUUSD'); own, rest = K.RULES[4](D); q = own[9]; T = ZoneInfo('Europe/London'); f = lambda d, h, m: x[np.searchsorted(x[:, 0], dt.datetime(d.year, d.month, d.day, h, m, tzinfo=T).timestamp()), 1]
         self.assertEqual((q['entry'], q['price'], q['nights']), (f(q['day'], 15, 0), f(q['day'] + dt.timedelta(1), 10, 30), 1)); self.assertFalse([q for q in own if q['day'].weekday() == 4]); q = rest[9]; self.assertEqual((q['entry'], q['price']), (f(q['day'], 10, 30), f(q['day'], 15, 0)))
@@ -81,6 +82,24 @@ class Regeln(unittest.TestCase):
         self.assertLess(abs(K.versus(mk(400, 0.2), mk(400, 0.2), dt.date(2015, 1, 5), dt.date(2017, 1, 1))), 3); self.assertGreater(K.versus(mk(400, 0.5), mk(400, 0), dt.date(2015, 1, 5), dt.date(2017, 1, 1)), 4)
     def test_finanzierung_je_nacht(self):
         q = dict(m='A', day=dt.date(2015, 1, 5), side=1, entry=100.0, price=100.0, atr=1.0); f = lambda n: K.facts([{**q, 'nights': n}], dt.date(2015, 1, 5), dt.date(2015, 1, 19), {'A': 0.0001}, 1)['r'][0]; self.assertAlmostEqual(f(0), -0.02, 12); self.assertAlmostEqual(f(1), -0.03, 12)
+class Nachbesserung(unittest.TestCase):
+    def fx(self, weeks=30, wrong=()):
+        """Wochen von Sonntag 17 Uhr bis Freitag 17 Uhr New York, in den Wochen aus wrong geht die Uhr der Quelle eine Stunde vor"""
+        N = ZoneInfo('America/New_York'); out = []
+        for k in range(weeks):
+            d = dt.date(2019, 1, 6) + dt.timedelta(7 * k); a, b = (dt.datetime(q.year, q.month, q.day, 17, tzinfo=N).timestamp() for q in (d, d + dt.timedelta(5))); t = np.arange(a, b, 60) - (3600 if k in wrong else 0); out.append(np.column_stack([t, *[np.full(len(t), 100.0 + k)] * 4]))
+        return np.vstack(out)
+    def test_uhr_wird_je_woche_am_wochenstart_und_ende_geprueft(self):
+        good = self.fx(); x, moved, odd = K.clock(self.fx(wrong=(9, 10, 11))); self.assertEqual((moved, odd), (3, 0)); np.testing.assert_array_equal(x, good); x, moved, odd = K.clock(good); self.assertEqual((moved, odd), (0, 0)); np.testing.assert_array_equal(x, good)
+        late = np.delete(good, slice(int(np.searchsorted(good[:, 4], 105.0)), int(np.searchsorted(good[:, 4], 105.0)) + 60), 0); x, moved, odd = K.clock(late); self.assertEqual((moved, odd), (0, 1)); np.testing.assert_array_equal(x, late)
+        # Woche ab 10.03.2019 (USA schon Sommerzeit, Europa nicht): Fehlt die erste Stunde, zählt das Ende am Freitag. In anderen Wochen nicht.
+        for week, want in ((9, (1, 0)), (20, (0, 1))): bad = self.fx(wrong=(week,)); i = int(np.searchsorted(bad[:, 4], 100.0 + week)); bad = np.delete(bad, slice(i, i + 60), 0); x, moved, odd = K.clock(bad); self.assertEqual((moved, odd), want)
+    def test_zahltag_braucht_nur_kurse_bei_ein_und_ausstieg(self):
+        x = full(60); D = market(x, 'USDJPY'); day = K.RULES[2](D)[0][3]['day']; T = ZoneInfo('Europe/London'); a = dt.datetime(day.year, day.month, day.day, 9, tzinfo=T).timestamp(); y = x[(x[:, 0] < a) | (x[:, 0] > a + 6 * 3600)]; E = market(y, 'USDJPY'); self.assertNotIn(day, E['when'])
+        f = lambda q: [(t['entry'], t['price'], t['atr']) for t in K.RULES[2](q)[0] if t['day'] == day]; self.assertEqual(len(f(E)), 1); self.assertEqual(f(E), f(D))
+    def test_vergleich_mit_gleicher_mischung_der_wochentage(self):
+        r = np.random.default_rng(4); d0 = dt.date(2015, 1, 5); mk = lambda days: [dict(m='USDJPY', day=d, side=1, entry=100.0, price=100 + (1.0 if d.weekday() == 4 else 0) + e, atr=1.0, nights=0) for d, e in zip(days, r.normal(0, 0.5, len(days)))]
+        every = [d0 + dt.timedelta(i) for i in range(700)]; own = mk([d for d in every if d.weekday() == 4][::2] + [d for d in every if d.weekday() == 1][::8]); rest = mk([d for d in every if d.weekday() < 5]); a, z = d0, dt.date(2017, 1, 1); self.assertGreater(K.versus(own, rest, a, z), 4); self.assertLess(abs(K.versus(own, rest, a, z, mix=True)), 2)
 class Endpruefung(unittest.TestCase):
     def test_urteil(self):
         E = script('breit-ende'); good = dict(mean=0.05, years={y: 1.0 for y in range(2020, 2027)}, markets=dict(a=1, b=1), rest=3, double=0.01, hold=2.0); f = lambda **k: E.verdict({**good, **k}, 0.01)
@@ -92,5 +111,7 @@ class Endpruefung(unittest.TestCase):
     def test_nur_einmal(self):
         E = script('breit-ende')
         with tempfile.TemporaryDirectory() as d:
-            open(d + '/a.json', 'w').write('{"weiter": [2]}'); open(d + '/e.json', 'w').write('{}'); self.assertRaises(SystemExit, E.main, [d, d + '/a.json', d + '/e.json']); open(d + '/b.json', 'w').write('{"weiter": []}'); self.assertRaises(SystemExit, E.main, [d, d + '/b.json', d + '/f.json'])
+            E.LOCK = d + '/sperre.json'; open(d + '/leer.json', 'w').write('{"weiter": []}'); open(d + '/gut.json', 'w').write('{"weiter": [2]}'); self.assertRaises(SystemExit, E.main, [d, d + '/leer.json']); self.assertFalse(os.path.exists(E.LOCK))
+            self.assertRaises(Exception, E.main, [d + '/fehlt', d + '/gut.json']); self.assertTrue(os.path.exists(E.LOCK))  # Die Sperre steht schon vor der Rechnung, auch nach einem Abbruch
+            self.assertRaises(SystemExit, E.main, [d, d + '/gut.json'])
 if __name__ == '__main__': unittest.main()

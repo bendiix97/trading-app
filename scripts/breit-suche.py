@@ -7,13 +7,13 @@ import breit_kern as K
 A, Z = dt.date(2011, 1, 1), dt.date(2020, 1, 1)
 def job(args):
     folder, m = args; D = K.market(m, K.read(f'{folder}/{m}', last=2019)); return m, len(D['when']), D['short'], {k: K.RULES[k](D) for k in K.RULES if m in K.WHERE[k]}
-def numbers(parts, a, z):
+def numbers(parts, a, z, mix=False):
     """Kennzahlen einer Regel über ihre Märkte: nach Kosten, vor Kosten, mit doppelten Kosten und gegen bloßes Halten"""
     own, rest = [q for _, r in parts for q in r[0]], [q for _, r in parts for q in (r[1] or [])]; f = K.facts(own, a, z, K.COSTS); g = K.facts([{**q, 'nights': 0} for q in own], a, z, K.COSTS, 0); d = K.facts(own, a, z, K.COSTS, 2)
-    f.update(gross=g['mean'], gross_t=g['t'], gross_pct=g['pct'], double=d['mean'], hold=K.versus(own, rest, a, z) if rest else None); return f
+    f.update(gross=g['mean'], gross_t=g['t'], gross_pct=g['pct'], double=d['mean'], hold=K.versus(own, rest, a, z, mix) if rest else None); return f
 def measure(folder, a, z):
     with ProcessPoolExecutor(4) as pool: done = list(pool.map(job, [(folder, m) for m in K.MARKETS]))
-    return {k: numbers([(m, r[k]) for m, _, _, r in done if k in r], a, z) for k in K.RULES}, {m: (n, s) for m, n, s, _ in done}
+    return {k: numbers([(m, r[k]) for m, _, _, r in done if k in r], a, z, k == 2) for k in K.RULES}, {m: (n, s) for m, n, s, _ in done}
 def fine(f): v = lambda q: sum(x > 0 for x in q.values()) * 3 >= 2 * len(q); return f['mean'] > 0 and v(f['years']) and v(f['markets']) and f['rest'] > 0 and f['double'] > 0 and (f['hold'] is None or f['hold'] > 1.65)
 def show(name, f):
     print(f"{name:20} n {f['n']:6} Treffer {f['hit']:.1%} | Schnitt vor {f['gross']:+.4f} (t {f['gross_t']:+.2f}) nach {f['mean']:+.4f} doppelt {f['double']:+.4f} | % vor {f['gross_pct']:+.4f} nach {f['pct']:+.4f} | t {f['t']:+.2f} Sharpe {f['sharpe']:+.2f} | ohne 5 Wochen {f['rest']:+.1f} von {f['s'].sum():+.1f} | gegen Halten {'–' if f['hold'] is None else format(f['hold'], '+.2f')}" + (f" | p {f['p']:.3f}" if 'p' in f else ''))
