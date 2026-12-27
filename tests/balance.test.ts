@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { balance, openHtml, reached, startOffer, type Live } from '../src/balance';
+import { computeTrade } from '../src/calc';
+import { follow, type Step } from '../src/follow';
+import { fromFile, isTrade, resultAt, toFile, type Trade } from '../src/journal';
+import { practice, startNow } from '../src/practice';
+import type { Look } from '../src/watch';
+
+const NOW = Date.parse('2026-12-27T22:00:30Z'), MIN = 60_000;
+const free = { entry: 0, stop: 0, target: 0, open: 0 }, perp = { entry: 0.02, stop: 0.05, target: 0.02, open: 0 };
+const trade = (over: Partial<Trade> = {}): Trade => ({ id: 'uebung-1234', coin: 'btc', currency: 'usd', kind: 'uebung', mode: 'futures', side: 'long', date: '2026-12-27', createdAt: NOW - 30 * MIN, updatedAt: 1, entry: 50000, stop: 49500, target: 52000, volume: 0.02, leverage: 3, fees: free, reason: '', ruleBreak: false, exit: null, ...over });
+const running = (over: Partial<Trade> = {}) => trade({ watch: { filled: NOW - 20 * MIN, until: NOW - MIN }, ...over });
+const look = (price: number | null, over: Partial<Look> = {}): Look => ({ state: 'ok', price, time: NOW - 5000, ...over });
+const live = (price: number, ago = 500): Live => ({ price, time: NOW - ago });
+const short = { side: 'short' as const, stop: 50500, target: 48000 };
+
+describe('Bilanz', () => {
+  it('Long und Short: Ergebnis, Geld und Lage auf dem Weg', () => {
+    expect(balance(running(), 51000)).toEqual({ r: 2, money: 20, atStop: -10, atTarget: 40, move: expect.closeTo(2, 9), place: 0.6, start: 0.2 });
+    expect(balance(running(short), 49000)).toMatchObject({ r: 2, money: 20, atStop: -10, atTarget: 40, place: 0.6, start: 0.2 });
+    expect(balance(running(short), 50250)).toMatchObject({ r: -0.5, money: -5, place: 0.1 });
+  });
+  it('gleiche Rechnung wie beim Beenden, mit Gebühren', () => {
+    const t = running({ fees: perp }), b = balance(t, 50000), end = resultAt(t, 50000, 'market');
+    expect([b.r, b.money]).toEqual([end.r, end.eur]);
+    expect(b.money).toBeCloseTo(-0.02 * 50000 * 0.0007, 9);
+    expect(b.atTarget).toBeCloseTo(resultAt(t, 52000, 'limit').eur, 9);
+    expect(b.atStop / b.money).toBeGreaterThan(1);
+  });
+  it('bleibt außerhalb von Stop und Ziel auf dem Balken', () => expect([balance(running(), 40000).place, balance(running(), 60000).place]).toEqual([0, 1]));
+});
+
+describe('Anzeige des offenen Trades', () => {
+  const html = (t: Trade, k: Look, l?: Live, online = true) => openHtml(t, k, l, NOW, online).replace(/<svg.*<\/svg>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  it('läuft: Bilanz mit Live-Kurs und Quelle', () => {
+    const text = html(running(), look(50500), live(51000));
+    expect(text).toContain('Bilanz jetzt +2,00R +20,00 $');
+    expect(text).toContain('Stop −10,00 $ Ziel +40,00 $');
+    expect(text).toContain('Kurs 51.000 $, +2,00 % seit dem Einstieg.');
+    expect(text).toContain('nach Gebühren, ohne Funding. Live, Kraken BTC/USD');
+  });
+  it('ohne Live-Kurs: Kurs der letzten Prüfung mit Alter, nie als live', () => {
+    for (const l of [undefined, live(51000, 11_000)]) { const text = html(running(), look(50500), l); expect(text).toContain('+1,00R'); expect(text).toContain('geprüft gerade eben'); expect(text).not.toContain('Live'); }
+  });
+  it('wartet: keine Bilanz, aber Kurs und Weg zum Einstieg', () => {
+    const text = html(trade(), look(50400), live(50500));
+    expect(text).toContain('Kurs jetzt 50.500 $ Wartet auf den Einstieg. Dafür muss der Kurs noch 500 $ (0,99 %) fallen.');
+    expect(text).not.toMatch(/Bilanz jetzt|[+−]\d/);
+    expect(html(trade(), look(49700), live(49800))).toContain('200 $ (0,40 %) steigen');
+  });
+  it('Einstieg, Stop oder Ziel gerade berührt: keine Bilanz, erst prüfen', () => {
+    expect(html(trade(), look(50400), live(49990))).toContain('Einstieg erreicht. Die App prüft');
+    expect(html(running(), look(50400), live(49500))).toContain('Stop erreicht.');
+    expect(html(running(), look(50400), live(52000))).toContain('Ziel erreicht.');
+    expect(html(running(short), look(50400), live(50500))).toContain('Stop erreicht.');
+    expect(reached(running(short), look(50400), 48000)).toBe('target');
+    expect(reached(running(), look(50400), 50000)).toBeNull();
+  });
+  it('lange nicht geprüft: Der Trade kann schon vorbei sein, also keine Bilanz als aktuell', () => {
+    const old = look(50400, { time: NOW - 10 * MIN });
+    expect(html(running(), old, live(51000))).toBe('Wird mit Kraken-Kursen geprüft …');
+    expect(html(running(), { ...old, state: 'failed' }, live(51000))).toContain('nicht abrufbar');
+    expect(html(running(), old, undefined, false)).toMatch(/\+0,80R.*geprüft vor 10 Min\. veraltet/);
+    expect(html(running(), look(null, { state: 'loading', time: null }), live(51000))).toBe('Wird mit Kraken-Kursen geprüft …');
+    expect(html(running(), look(50400, { state: 'unclear' }), live(51000))).toContain('nicht sicher');
+  });
+});
+
+describe('Übung selbst starten', () => {
+  it('Einstieg ist der Kurs von jetzt, geplanter Einstieg bleibt vermerkt', () => {
+    const s = startNow(trade({ fees: perp }), 50200, [], NOW), t = s.trade!;
+    expect(t).toMatchObject({ entry: 50200, stop: 49500, target: 52000, leverage: 3, manual: { at: NOW, planned: 50000 }, watch: { filled: NOW, until: NOW }, updatedAt: NOW, fees: { entry: 0.05, stop: 0.05, target: 0.02 } });
+    expect(isTrade(t)).toBe(true);
+    expect(fromFile(toFile(6, [t])).trades[0]).toEqual(t);
+    expect(resultAt(t, 52000, 'limit').r).toBeCloseTo(s.net, 9);
+    expect(balance(t, 50200).money).toBeLessThan(0); // am Anfang stehen nur die Gebühren
+  });
+  it('Verlust am Stop wird nie größer als geplant, Position nie größer', () => {
+    for (const side of ['long', 'short'] as const) for (const price of [49600, 49900, 50000, 50100, 50400]) {
+      const p = trade({ fees: perp, ...(side === 'short' ? short : {}) }), t = startNow(p, price, [], NOW).trade!;
+      expect(-resultAt(t, t.stop, 'market').eur, `${side} ${price}`).toBeLessThanOrEqual(-resultAt(p, p.stop, 'market').eur + 1e-9);
+      expect(t.volume * t.entry).toBeLessThanOrEqual(p.volume * p.entry + 1e-9);
+      expect(Math.round(t.volume * 1e4) / 1e4).toBe(t.volume);
+    }
+  });
+  it('1 : 2 wird neu geprüft, wie im Rechner', () => {
+    for (let price = 49600; price < 51900; price += 100) {
+      const r = computeTrade({ account: 1e5, riskPct: 1, side: 'long', mode: 'futures', entry: price, stop: 49500, target: 52000, fees: { ...perp, entry: 0.05 } }).result;
+      if (!r) continue;
+      const s = startNow(trade({ fees: perp }), price, [], NOW);
+      expect(s.net).toBeCloseTo(r.netCrv, 9);
+      expect(s.trade!.ruleBreak, String(price)).toBe(r.netCrv < 2 - 1e-6);
+    }
+  });
+  it('alter Regelbruch bleibt, 2 Verluste heute sperren, andere offene nicht noch einmal', () => {
+    const lost = (id: string) => trade({ id, exit: { price: 49500, order: 'market', date: '2026-12-27', at: NOW, rulesKept: true, feeling: '' } });
+    expect(startNow(trade({ ruleBreak: true }), 49900, [], NOW).trade!.ruleBreak).toBe(true);
+    expect(startNow(trade(), 49900, [lost('verlust-01'), lost('verlust-02')], NOW)).toMatchObject({ breaks: [expect.stringContaining('2 Verluste')], trade: { ruleBreak: true } });
+    expect(startNow(trade(), 49900, [trade(), trade({ id: 'andere-uebung' })], NOW)).toMatchObject({ breaks: [], trade: { ruleBreak: false } });
+  });
+  it('Kurs nicht zwischen Stop und Ziel: kein Start', () => { for (const p of [49500, 49000, 52000, 53000]) { expect(startNow(trade(), p, [], NOW).trade).toBeNull(); expect(startNow(trade({ side: 'short', stop: 52000, target: 49500 }), p, [], NOW).trade).toBeNull(); } });
+  it('angeboten wird es nur mit frischem Kurs und solange der Trade wirklich wartet', () => {
+    expect(startOffer(trade(), look(50400), live(50400), [], NOW)?.trade).toBeTruthy();
+    for (const [t, k, l] of [
+      [running(), look(50400), live(50400)], [trade({ kind: 'echt' }), look(50400), live(50400)], [trade(), look(50400), undefined], [trade(), look(50400), live(50400, 11_000)],
+      [trade(), look(50400, { state: 'failed' }), live(50400)], [trade(), look(50400, { time: NOW - 5 * MIN }), live(50400)], [trade(), look(50400), live(49990)],
+    ] as [Trade, Look, Live | undefined][]) expect(startOffer(t, k, l, [], NOW)).toBeNull();
+  });
+  it('im Chart gilt der geplante Trade weiter als eingetragen', () => {
+    const t = startNow(trade(), 50200, [], NOW).trade!;
+    expect(practice({ coin: 'btc', currency: 'usd', mode: 'futures', side: 'long', entry: 50000, stop: 49500, target: 52000, fees: free, account: 1000, riskPct: 1, minVolume: null }, [t], NOW).known).toBe(true);
+  });
+  it('Verfolgung: zählt nur, was nach dem Start kam', () => {
+    const t = startNow(trade(), 50200, [], NOW).trade!, at = Math.floor(NOW / MIN) * 60; // Start 30 Sekunden nach Beginn der Kerze
+    const bar = (i: number, o: number, h: number, l: number, c: number): Step => ({ t: at + i * 60, o, h, l, c, v: 1, minutes: 1 }) as Step;
+    expect(follow(t, [bar(-2, 50200, 52500, 49000, 50200), bar(-1, 50200, 50300, 50100, 50200), bar(0, 50200, 50300, 50100, 50200)])).toMatchObject({ hit: null, unclear: false, watch: { filled: NOW } });
+    expect(follow(t, [bar(-1, 50200, 50300, 50100, 50200), bar(0, 50200, 50300, 49400, 50200)])).toMatchObject({ hit: null, unclear: true }); // Stop in der Startkerze: vorher oder nachher?
+    expect(follow(t, [bar(0, 50200, 50300, 50100, 50200), bar(1, 50200, 52100, 50150, 52050)])).toMatchObject({ hit: { how: 'target' }, unclear: false });
+    expect(follow(t, [bar(0, 50200, 50300, 50100, 50200), bar(1, 50200, 50250, 49450, 49600)])).toMatchObject({ hit: { how: 'stop' }, unclear: false });
+  });
+  it('beschädigte Angabe wird abgelehnt', () => {
+    const t = startNow(trade(), 50200, [], NOW).trade!;
+    for (const bad of [{ manual: { at: 0, planned: 50000 } }, { manual: { at: NOW, planned: -1 } }, { watch: undefined }, { kind: 'echt' }]) expect(isTrade({ ...t, ...bad })).toBe(false);
+  });
+});

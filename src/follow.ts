@@ -25,13 +25,13 @@ export function follow(t: Trade, steps: Step[]): Followed {
   const old = t.watch ?? { filled: null, until: t.createdAt };
   const goal = t.target!; // ohne Ziel (Trendfolge) prüft trendJournal.ts
   const unclear: Followed = { watch: old, hit: null, unclear: true };
-  const from = startOf(t), long = t.side === 'long';
+  const from = startOf(t), long = t.side === 'long', born = t.manual?.at ?? t.createdAt;
   if (!steps.length || steps[0]!.t * 1000 > from) return unclear; // der Anfang fehlt
   let filled = old.filled;
   for (let i = 0; i < steps.length; i++) {
     const b = steps[i]!, start = b.t * 1000;
     if (start + b.minutes * 60_000 <= from) continue;
-    const early = start < t.createdAt; // die Kerze enthält auch Kurse von vor dem Eintragen
+    const early = start < born; // die Kerze enthält auch Kurse von vor dem Eintragen oder Starten
     const before = early ? b.o : steps[i - 1]?.c ?? b.o;
     if (filled === null) {
       if (Math.min(b.l, before) > t.entry || Math.max(b.h, before) < t.entry) continue;
@@ -42,7 +42,7 @@ export function follow(t: Trade, steps: Step[]): Followed {
     const target = long ? b.h >= goal : b.l <= goal;
     if (!stop && !target) continue;
     if (early) return unclear;
-    if (start <= filled) { // Einstieg in derselben Kerze: zählt nur, was sicher danach kam
+    if (!t.manual && start <= filled) { // Einstieg in derselben Kerze: zählt nur, was sicher danach kam
       const sure = stop ? (long ? before >= t.entry : before <= t.entry) : (long ? before <= t.entry : before >= t.entry);
       if (!sure) return unclear;
     }

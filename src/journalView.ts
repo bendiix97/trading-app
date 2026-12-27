@@ -1,20 +1,16 @@
 import { parseNumber } from './calc';
-import { age, clock as when, DASH, dec, esc, moneyIn, usd } from './format';
+import { cls, inR, isFresh, labelOf, moneyOf, openHtml, pairName, reached, sign, startOffer, type Live } from './balance';
+import { age, clock as when, DASH, dec, esc, usd } from './format';
 import { berlinDay, coinOf, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
 import { journal } from './journalStore';
-import { pairOf } from './coins';
+import { openTickers } from './livePrices';
 import { keepOpen, retestsHtml, watchRetests } from './retestView';
 import { get } from './store';
 import { DAY, isLate, type How } from './trend';
 import { trendStanding } from './trendJournal';
-import { lookAt, watchTrades } from './watch';
+import { checkSoon, lookAt, watchTrades } from './watch';
 
-const sign = (n: number) => (n > 0.004 ? '+' : n < -0.004 ? '−' : '');
-export const inR = (n: number) => `${sign(n)}${dec(Math.abs(n))}R`;
-const cls = (n: number) => (n > 0.004 ? 'up' : n < -0.004 ? 'down' : '');
-const moneyOf = (t: Trade) => moneyIn(t.currency ?? 'eur');
 const clock = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
-const pairName = (t: Trade) => `Kraken ${pairOf(t.coin ?? 'btc', t.currency ?? 'eur').label}${t.mode === 'futures' ? ' (der K-Perp-Kurs weicht leicht ab)' : ''}`;
 const day = (d: string) => d.split('-').reverse().join('.');
 
 interface Draft { id: string; how: 'stop' | 'target' | 'own' | null; price: string; date: string; rulesKept: boolean | null; feeling: string }
@@ -50,18 +46,10 @@ function trendHtml(t: Trade): string {
   const old = v.status === 'stale' || isLate(s.last, now), source = `<small>Kraken Perps, Tageskerze bis ${when((s.last + DAY) * 1000, now)}, abgerufen ${when(v.time!, now)}${old ? ' <span class="badge">veraltet</span>' : ''}</small>`;
   return `<p>${s.first ? 'Noch kein Tagesschluss seit dem Einstieg.' : `Läuft. Beim Tagesschluss ${m(s.close)} wären es <b class="${cls(s.r)}">${inR(s.r)}</b> nach Gebühren und Funding.${hoursText(s.missing)}`}</p><p>Ausstieg: Tagesschluss ${t.side === 'long' ? 'unter' : 'über'} ${m(s.exit)} oder Stop.</p>${source}`;
 }
+const live = new Map<string, Live>(); // letzter Live-Kurs je Handelspaar
 /** Stand eines offenen Übungs-Trades. */
-function liveHtml(t: Trade): string {
-  if (t.trend) return trendHtml(t);
-  const look = lookAt(t.id), now = Date.now(), money = moneyOf(t), digits = coinOf(t).digits;
-  const source = look.time === null ? '' : `<small>${pairName(t)}, geprüft ${age(look.time, now)}</small>`;
-  if (look.state === 'loading') return '<p>Wird mit Kraken-Kursen geprüft …</p>';
-  if (look.state === 'failed') return `<p class="down">Kraken-Kurse sind gerade nicht abrufbar. Die App holt die Prüfung nach.</p>${source}`;
-  if (look.state === 'unclear') return `<p class="down">Aus den Kerzen lässt sich nicht sicher sagen, was zuerst kam. Schau im Chart nach und schließ den Trade selbst ab.</p>${source}`;
-  if (!t.watch?.filled) return `<p>Wartet auf den Einstieg. Der Kurs war seit dem Eintragen noch nicht bei ${money(t.entry, digits)}.</p>${source}`;
-  const r = resultAt(t, look.price!, 'market').r;
-  return `<p>Läuft. Beim Kurs ${money(look.price!, digits)} wären es <b class="${cls(r)}">${inR(r)}</b> nach Gebühren.</p>${source}`;
-}
+const offerOf = (t: Trade) => startOffer(t, lookAt(t.id), live.get(labelOf(t)), journal.trades, Date.now());
+const liveHtml = (t: Trade) => (t.trend ? trendHtml(t) : openHtml(t, lookAt(t.id), live.get(labelOf(t)), Date.now(), navigator.onLine, offerOf(t)));
 
 export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; toTests: () => void; watch: () => void; changed: () => void } {
   const pressed = (on: boolean) => `aria-pressed="${on}"`;
@@ -73,7 +61,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
       <div class="switch three">${how('stop', 'Stop erreicht')}${how('target', 'Ziel erreicht')}${how('own', 'Anderer Kurs')}</div>
       ${d.how === 'own' ? `<label class="field"><span>Ausstiegskurs</span><div class="input"><input id="exit-price" inputmode="decimal" autocomplete="off" value="${esc(d.price)}"><i>${t.currency === 'usd' ? '$' : '€'}</i></div></label>` : ''}
       <label class="field"><span>Beendet am</span><div class="input"><input id="exit-date" type="date" min="${t.date}" max="${berlinDay(Date.now())}" value="${esc(d.date)}"></div></label>
-      ${t.ruleBreak ? '<p>Zählt als Regelbruch, weil der Trade beim Eintragen gesperrt war.</p>'
+      ${t.ruleBreak ? '<p>Zählt als Regelbruch, weil der Trade beim Eintragen oder Starten gesperrt war.</p>'
         : `<div class="field"><span>Alle Regeln eingehalten?</span><div class="switch"><button type="button" data-rules="1" ${pressed(d.rulesKept === true)}>Ja</button><button type="button" data-rules="0" ${pressed(d.rulesKept === false)}>Nein</button></div></div>`}
       <label class="field"><span>Wie hast du dich gefühlt?</span><textarea id="exit-feeling" rows="2" maxlength="300" placeholder="Ein Satz reicht">${esc(d.feeling)}</textarea></label>
       <p id="exit-preview" class="need"></p>
@@ -96,14 +84,15 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
     const editing = draft?.id === t.id;
     const tags = [t.side === 'long' ? 'Long ↗' : 'Short ↘', t.mode === 'margin' ? `${t.leverage}x` : t.mode === 'futures' ? `K-Perp ${t.leverage}x` : 'ohne Hebel'];
     return `<section class="card" data-trade="${t.id}"><h2>${coin.name} · ${day(t.date)} · ${tags.join(' · ')}<span class="spacer"></span>${
-      res ? `<strong class="${cls(res.r)}">${inR(res.r)}</strong>` : '<span class="badge">offen</span>'}</h2>
+      res ? `<strong class="${cls(res.r)}">${inR(res.r)}</strong>` : `<span class="badge">${t.kind === 'echt' ? 'offen' : t.watch?.filled ? 'läuft' : 'wartet'}</span>`}</h2>
       <div class="levels"><div><small>Einstieg</small>${money(t.entry, coin.digits)}</div><div><small>Stop</small>${money(t.stop, coin.digits)}</div><div><small>Ziel</small>${money(t.target!, coin.digits)}</div></div>
       ${res ? `<p>${inR(res.r)} (${sign(res.eur)}${money(Math.abs(res.eur))}), Ausstieg ${money(t.exit!.price)} am ${day(t.exit!.date)}</p>
         ${t.exit!.auto ? `<small>${foundText(t)}</small>` : ''}
         ${t.exit!.rulesKept === null && !t.ruleBreak ? (editing ? '' : '<div class="field"><span>Alle Regeln eingehalten?</span><div class="switch"><button type="button" data-answer="1">Ja</button><button type="button" data-answer="0">Nein</button></div></div>')
           : `<p class="${keptRules(t) ? 'up' : 'down'}">${keptRules(t) ? '✓ Regeln eingehalten' : '✕ Regel gebrochen'}</p>`}${t.exit!.feeling ? `<p>Gefühl: ${esc(t.exit!.feeling)}</p>` : ''}`
-        : t.ruleBreak ? '<p class="down">✕ War beim Eintragen gesperrt</p>' : ''}
-      ${!res && t.kind === 'uebung' && !editing ? `<div data-live>${liveHtml(t)}</div>` : ''}
+        : t.ruleBreak ? `<p class="down">✕ ${t.manual ? 'Zählt als Regelbruch' : 'War beim Eintragen gesperrt'}</p>` : ''}
+      ${!res && t.kind === 'uebung' && !editing ? `<div data-live>${liveHtml(t)}</div>${t.watch?.filled ? '' : `<button type="button" class="button main" data-act="start" ${offerOf(t)?.trade ? '' : 'disabled'}>Jetzt selbst starten</button>`}` : ''}
+      ${t.manual ? `<small>Selbst gestartet: ${when(t.manual.at, Date.now())}. Geplant war der Einstieg bei ${money(t.manual.planned, coin.digits)}.</small>` : ''}
       ${t.reason ? `<p>Grund: ${esc(t.reason)}</p>` : ''}
       ${editing ? form(t, draft!) : `<div class="actions"><button type="button" data-act="edit">${res ? 'Bearbeiten' : t.kind === 'uebung' ? 'Selbst beenden' : 'Abschließen'}</button><button type="button" data-act="delete">Löschen</button></div>`}</section>`;
   }
@@ -120,24 +109,48 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
   }
 
   let waiting = false; // neues Ergebnis da, aber der Nutzer tippt gerade
+  const typing = () => draft !== null || (root.contains(document.activeElement) && document.activeElement!.matches('input,textarea'));
+  const visible = () => !root.hidden && document.visibilityState === 'visible';
+  const drawn = new Map<Element, string>();
+  function repaint(): void {
+    if (root.hidden) { waiting = false; return; } // beim Öffnen wird ohnehin neu gezeichnet
+    if (waiting && !typing()) return render();
+    root.querySelectorAll<HTMLElement>('[data-live]').forEach((box) => {
+      const t = journal.trades.find((x) => x.id === box.closest<HTMLElement>('[data-trade]')!.dataset.trade);
+      const html = t && !t.exit ? liveHtml(t) : null;
+      if (html !== null && drawn.get(box) !== html) { box.innerHTML = html; drawn.set(box, html); }
+      const start = box.parentElement!.querySelector<HTMLButtonElement>('[data-act=start]'); // bleibt stehen, damit kein Tipp verloren geht
+      if (t && start) start.disabled = !offerOf(t)?.trade;
+    });
+  }
+  const check = () => void watchTrades(() => draft?.id ?? null, (changed) => { waiting ||= changed; repaint(); });
+  /** Live-Kurse nur, solange das Journal sichtbar ist und eine Übung offen ist. */
+  let line: { key: string; stop: () => void } | null = null;
+  const followed = () => journal.trades.filter((t) => t.kind === 'uebung' && !t.trend && !t.exit);
+  function connect(): void {
+    const labels = visible() && kind === 'uebung' ? [...new Set(followed().map(labelOf))].sort() : [], key = labels.join();
+    if ((line?.key ?? '') === key) return;
+    line?.stop();
+    line = key ? { key, stop: openTickers(labels, (prices, time) => {
+      if (!visible()) return connect();
+      for (const [label, price] of Object.entries(prices ?? {})) live.set(label, { price, time });
+      const now = Date.now(), hit = followed().filter((t) => { const l = live.get(labelOf(t)); return isFresh(l, now) && lookAt(t.id).state === 'ok' && reached(t, lookAt(t.id), l.price); });
+      hit.forEach((t) => checkSoon(t.id));
+      if (hit.length) check();
+      repaint();
+    }) } : null;
+  }
   function watch(): void {
-    const typing = () => draft !== null || (root.contains(document.activeElement) && document.activeElement!.matches('input,textarea'));
-    const repaint = () => {
-      if (root.hidden) { waiting = false; return; } // beim Öffnen wird ohnehin neu gezeichnet
-      if (waiting && !typing()) return render();
-      root.querySelectorAll<HTMLElement>('[data-live]').forEach((box) => {
-        const t = journal.trades.find((x) => x.id === box.closest<HTMLElement>('[data-trade]')!.dataset.trade);
-        if (t && !t.exit) box.innerHTML = liveHtml(t);
-      });
-    };
+    connect();
     repaint();
     if (document.visibilityState !== 'visible' || !navigator.onLine) return;
     void watchRetests((changed) => { waiting ||= changed; repaint(); });
-    void watchTrades(() => draft?.id ?? null, (changed) => { waiting ||= changed; repaint(); });
+    check();
   }
 
   function render(showKind?: Kind): void {
     waiting = false;
+    drawn.clear();
     keepOpen(root);
     if (showKind) { kind = showKind; draft = null; message = ''; }
     const now = Date.now();
@@ -180,6 +193,7 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
         <label class="button ghost filebutton">Sicherung laden<input type="file" id="import" accept=".json,application/json"></label>
         <small>Beim Laden kommen Trades dazu. Gelöscht wird nichts.</small></section>`;
     preview();
+    connect();
   }
 
   async function backup(): Promise<void> {
@@ -229,9 +243,13 @@ export function mountJournal(root: HTMLElement): { show: (kind?: Kind) => void; 
     }
     if (!t) return;
     if (answer && t.exit) journal.put({ ...t, updatedAt: Date.now(), exit: { ...t.exit, rulesKept: answer === '1' } });
-    else if (act === 'edit') {
-      const x = t.exit, look = lookAt(t.id);
-      const current = !x && t.watch?.filled && look.state === 'ok' && Date.now() - look.time! < 120_000 ? look.price : null;
+    else if (act === 'start') {
+      const s = offerOf(t)?.trade;
+      if (!s) return repaint(); // Kurs gerade nicht sicher bekannt oder schon gelaufen
+      if (journal.put(s)) { checkSoon(t.id); message = 'Gestartet. Ab jetzt läuft die Bilanz.'; }
+    } else if (act === 'edit') {
+      const x = t.exit, look = lookAt(t.id), l = live.get(labelOf(t));
+      const current = !x && t.watch?.filled && look.state === 'ok' && Date.now() - look.time! < 120_000 ? (isFresh(l, Date.now()) ? l.price : look.price) : null;
       draft = {
         id: t.id, how: !x ? (current ? 'own' : null) : x.price === t.stop && x.order === 'market' ? 'stop' : x.order === 'limit' ? 'target' : 'own',
         price: x ? dec(x.price, 2, 0) : current ? dec(current, 2, 0) : '', date: x?.date ?? berlinDay(Date.now()), rulesKept: x?.rulesKept ?? null, feeling: x?.feeling ?? '',

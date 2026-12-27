@@ -15,6 +15,7 @@ export interface Trade {
   reason: string; ruleBreak: boolean; // schon beim Eintragen gesperrt
   exit: Exit | null;
   watch?: Watch;
+  manual?: { at: number; planned: number }; // Übung selbst gestartet: Zeitpunkt und geplanter Einstieg
   trend?: { t: number }; // Übung Trendfolge: Beginn der Einstiegskerze (Sekunden)
 }
 
@@ -111,6 +112,7 @@ export function isTrade(t: any): t is Trade {
     && (t.side === 'long' ? t.stop < t.entry && (t.trend || t.target > t.entry) : t.stop > t.entry && (t.trend || t.target < t.entry))
     && !!t.fees && ['entry', 'stop', 'target', 'open'].every((k) => isNum(t.fees[k], 0, 5))
     && isText(t.reason) && typeof t.ruleBreak === 'boolean' && validExit(t.exit, t.date, t.trend !== undefined)
+    && (t.manual === undefined || (!!t.manual && isNum(t.manual.at, 1, 1e14) && isPrice(t.manual.planned) && t.kind === 'uebung' && !!t.watch))
     && (t.watch === undefined || (!!t.watch && isNum(t.watch.until, 1, 1e14) && (t.watch.filled === null || isNum(t.watch.filled, 1, 1e14))));
 }
 

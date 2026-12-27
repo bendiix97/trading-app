@@ -6,10 +6,13 @@ import { journal } from './journalStore';
 import { fetchPatiently, parsers } from './sources';
 
 export interface Look { state: 'loading' | 'ok' | 'unclear' | 'failed'; price: number | null; time: number | null } // time: letzte geglückte Prüfung
-const EVERY = 60_000, RETRY = 20_000;
+const EVERY = 60_000, RETRY = 20_000, SOON = 10_000;
 const STEPS = [1, 5, 15, 60, 240, 1440]; // Kraken liefert je Stufe die letzten 720 Kerzen
 const looks = new Map<string, Look>();
 const tried = new Map<string, number>();
+const soon = new Set<string>();
+/** Der Live-Kurs war an Einstieg, Stop oder Ziel: nicht die volle Minute warten. */
+export const checkSoon = (id: string) => void soon.add(id);
 let busy = false;
 export const lookAt = (id: string): Look => looks.get(id) ?? { state: 'loading', price: null, time: null };
 
@@ -56,13 +59,14 @@ export async function watchTrades(skip: () => string | null, done: (changed: boo
   if (busy) return;
   const now = Date.now();
   const due = journal.trades.filter((t) => t.kind === 'uebung' && !t.trend && !t.exit && t.id !== skip()
-    && now - (tried.get(t.id) ?? 0) >= (lookAt(t.id).state === 'failed' ? RETRY : EVERY)).map((t) => t.id);
+    && now - (tried.get(t.id) ?? 0) >= (lookAt(t.id).state === 'failed' ? RETRY : soon.has(t.id) ? SOON : EVERY)).map((t) => t.id);
   if (!due.length) return;
   busy = true;
   let changed = false;
   try {
     for (const id of due) {
       tried.set(id, now);
+      soon.delete(id);
       if (journal.trades.some((t) => t.id === id && !t.exit)) changed = (await check(id, skip)) || changed;
     }
   } finally { busy = false; }

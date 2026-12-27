@@ -1,5 +1,5 @@
-// Übung direkt vom Long- oder Short-Werkzeug im Chart. Checkliste und Begründung gibt es nur im Rechner (Entscheidung des Nutzers), alle anderen Regeln gelten. Kein Zugriff auf Anzeige, Speicher oder Netz.
-import { computeTrade, MAX_LEVERAGE, MIN_CRV, pct, perCoin, type Fees, type Mode, type Side } from './calc';
+// Übung direkt vom Long- oder Short-Werkzeug im Chart, und wartende Übung selbst starten. Checkliste und Begründung gibt es nur im Rechner (Entscheidung des Nutzers), alle anderen Regeln gelten. Kein Zugriff auf Anzeige, Speicher oder Netz.
+import { computeTrade, MAX_LEVERAGE, MIN_CRV, pct, perCoin, perpLiquidation, type Fees, type Mode, type Side } from './calc';
 import { COINS, type Coin, type Currency } from './coins';
 import { berlinDay, journalLocks, type Trade } from './journal';
 
@@ -10,7 +10,7 @@ export interface Practice { trade: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'>
 
 export function practice(p: Plan, trades: readonly Trade[], now: number): Practice {
   const { coin, currency, mode, side, entry, stop, target, fees: f } = p, info = COINS[coin], perp = mode === 'futures';
-  const known = trades.some((t) => t.kind === 'uebung' && !t.trend && !t.exit && (t.coin ?? 'btc') === coin && (t.currency ?? 'eur') === currency && t.side === side && t.entry === entry && t.stop === stop && t.target === target);
+  const known = trades.some((t) => t.kind === 'uebung' && !t.trend && !t.exit && (t.coin ?? 'btc') === coin && (t.currency ?? 'eur') === currency && t.side === side && (t.manual?.planned ?? t.entry) === entry && t.stop === stop && t.target === target);
   // Hängt nicht vom Kontostand ab und steht deshalb schon da, bevor er eingetragen ist.
   const costs = Object.values(f).every((v) => v !== null) ? perCoin(entry, stop, f) : null;
   const crvBad = !!costs && (Math.abs(target - entry) - costs.openFee - target * pct(f.target)) / costs.loss < MIN_CRV - 1e-6;
@@ -32,4 +32,19 @@ export function practice(p: Plan, trades: readonly Trade[], now: number): Practi
     ...none, breaks,
     trade: { coin, currency, kind: 'uebung', mode, side, date: berlinDay(now), entry, stop, target, volume: r.volume, leverage: r.leverage, fees: { entry: f.entry!, stop: f.stop!, target: f.target!, open: f.open! }, reason: '', ruleBreak: crvBad || breaks.length > 0, exit: null },
   };
+}
+
+export interface Start { trade: Trade | null; net: number; breaks: string[] } // net: Gewinn zu Verlust nach Gebühren mit dem neuen Einstieg
+/** Startet eine wartende Übung zum Kurs von jetzt. Der geplante Einstieg wurde nie erreicht, deshalb zählt er nicht. Stop und Ziel bleiben, das Risiko wird nie größer als geplant. trade ist null, wenn der Kurs nicht zwischen Stop und Ziel liegt. */
+export function startNow(t: Trade, price: number, trades: readonly Trade[], now: number): Start {
+  const target = t.target!, info = COINS[t.coin ?? 'btc'], perp = t.mode === 'futures';
+  if ((price - t.stop) * (target - price) <= 0) return { trade: null, net: 0, breaks: [] };
+  const fees = { ...t.fees, entry: t.fees.stop }; // sofort heißt Market-Order, wie am Stop
+  const { openFee, loss } = perCoin(price, t.stop, fees), net = (Math.abs(target - price) - openFee - target * pct(fees.target)) / loss;
+  const breaks = net < MIN_CRV - 1e-6 ? ['1 : 2 nach Gebühren passt dann nicht.'] : [];
+  if (perp && Math.abs(perpLiquidation(t.side, price, t.leverage) - price) < 3 * Math.abs(price - t.stop)) breaks.push('Die Liquidation wäre weniger als 3 × so weit weg wie der Stop.');
+  breaks.push(...journalLocks(trades.filter((x) => x.exit), 'uebung', berlinDay(now))); // offene Trades zählten schon beim Eintragen
+  const step = 10 ** (perp ? info.perpLot : 8), volume = Math.floor(t.volume * Math.min(1, perCoin(t.entry, t.stop, t.fees).loss / loss, t.entry / price) * step + 1e-9) / step;
+  if (volume <= 0) return { trade: null, net, breaks };
+  return { net, breaks, trade: { ...t, entry: price, volume, fees, ruleBreak: t.ruleBreak || breaks.length > 0, manual: { at: now, planned: t.entry }, watch: { filled: now, until: now }, updatedAt: now } };
 }
