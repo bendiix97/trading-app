@@ -181,9 +181,12 @@ export const SOURCES = {
   [TREND]: { name: 'Kraken Perps', url: './data/trend.json', parse: parseTrend, every: 10 * MIN, maxAge: 12 * 60 * MIN },
   // Linien von gestern und 15-Minuten-Kerzen von Kraken Futures, alle 30 Minuten von GitHub (scripts/pbd-linien.mjs)
   linien: { name: 'Kraken Futures', url: './data/pbd.json', parse: parseLines, every: 5 * MIN, maxAge: 6 * 60 * MIN },
+  // Dasselbe in Euro aus allen Trades von BTC/EUR am Spotmarkt (scripts/linien-eur.mjs)
+  linienEur: { name: 'Kraken', url: './data/linien-eur.json', parse: parseLines, every: 5 * MIN, maxAge: 6 * 60 * MIN },
 } as const;
 /** Kurse und Kerzen der jeweils anderen Währung. Die ganze App nutzt nur die gewählte. */
 export const unused = (c: Currency, id: string): boolean => {
+  if (id === 'linienEur') return c !== 'eur';
   if (/^(ticker|limits|btc|eth|sol)/.test(id) && !/^limits$|Futures$/.test(id)) return id.endsWith('Usd') !== (c === 'usd');
   return false;
 };

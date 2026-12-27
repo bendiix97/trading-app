@@ -20,7 +20,7 @@ const HOUR = 3600;
 /** Stand kurz nach dem Schluss der Kerze to */
 const until = (coin: Coin, to: number): Trend => ({ time: 0, coins: { btc: [], eth: [], sol: [], [coin]: bars[coin].slice(0, bars[coin].findIndex((b) => b.t === to) + 1) } as never, funding: { btc: new Map(), eth: new Map() } });
 const after = (t: number, h = 1) => (t + DAY + h * HOUR) * 1000;
-const at = (coin: Coin, t: number, h = 1) => trendView(until(coin, t), coin, after(t, h));
+const at = (coin: Coin, t: number, h = 1) => trendView(until(coin, t).coins[coin], after(t, h))!;
 const today = (t: number, x: Partial<Candle>): Candle => ({ timestamp: (t + DAY) * 1000, open: 1, high: 1, low: 1, close: 1, volume: 1, ...x });
 
 describe('Übungsregeln: genau wie im getrennten Programm', () => {
@@ -66,6 +66,16 @@ describe('Marken im Chart', () => {
     expect(at('btc', T, 49)).toMatchObject({ fresh: 'none', levels: null });
     expect([freshness(undefined, 0), freshness(T + DAY, (T + DAY) * 1000 + 5)]).toEqual(['none', 'none']);
   });
+  // In Euro liefert Kraken die laufende Tageskerze mit, sie darf nie als fertig zählen
+  it('eine beim Abruf noch laufende Tageskerze zählt nicht, auch nicht nach Mitternacht', () => {
+    const all = bars.btc.slice(0, bars.btc.findIndex((b) => b.t === T + DAY) + 1), midnight = (T + 2 * DAY) * 1000, done = at('btc', T);
+    all[all.length - 1] = { ...all.at(-1)!, h: 9e9 }; // auffällig, damit sie nirgends landet
+    expect(trendView(all, midnight - HOUR * 1000, midnight - HOUR * 1000)).toEqual(done);
+    expect(trendView(all, midnight + 60_000, midnight - 60_000)).toEqual({ fresh: 'late', last: done.last, levels: null }); // vor Mitternacht geholt, danach angezeigt
+    expect(trendView(all, midnight + 60_000, midnight + 5_000)).toMatchObject({ fresh: 'late' });
+    expect(trendView(all, midnight + 60_000, midnight + 30_000)).toMatchObject({ fresh: 'ok', last: { t: T + DAY } }); // danach neu geholt
+    expect(trendView(all.slice(-150), midnight, midnight)).toBeNull();
+  });
 });
 
 describe('Karte', () => {
@@ -97,6 +107,12 @@ describe('Karte', () => {
   it('Hinweis zum Spotmarkt nur, wenn die Kerzen von dort kommen', () => {
     expect(card('btc', T)).not.toContain('Spotmarkt');
     expect(card('btc', T, 1, 'BTC/USD')).toContain('Spotmarkt (BTC/USD)');
+  });
+  it('in Euro: Zeichen, Paar und Quelle passen, kein Dollar und kein Futures', () => {
+    const html = trendCard(at('eth', T), 'eth', false, after(T), after(T), null, 'eur');
+    expect(html).toMatch(/\d\s€/);
+    expect(html).toContain('Kraken Spotmarkt (ETH/EUR)');
+    expect(html).not.toMatch(/\$|Futures|USD/);
   });
 });
 

@@ -1,39 +1,51 @@
 // Eigene Zeichenwerkzeuge und Indikatoren für den Chart-Baukasten KLineChart.
 import { getFigureClass, registerFigure, registerIndicator, registerOverlay, utils, type Chart, type KLineData, type OverlayFigure, type OverlayTemplate, type YAxis } from 'klinecharts';
 import type { Fees, Side } from './calc';
-import { atrLine, macd, position, stochastic, type Candle } from './chartTools';
+import { atrLine, macd, netText, position, stochastic, type Candle } from './chartTools';
 import { dec } from './format';
 import { valueAt, type Steps } from './trendChart';
 
 /** Vom Chart gesetzt: Nachkommastellen, Geldzeichen und Gebühren des gewählten Coins. */
-export const context = { tick: 1, sign: '€', fees: (_: Side): Fees => ({ entry: null, stop: null, target: null, open: null }), up: '#3fe3a4', down: '#ff9498', text: '#fff', back: '#000', accent: '#8fd8ff' };
-export const ratio = (n: number) => (n > 0 ? `1 : ${dec(Math.floor(n * 100 + 1e-9) / 100)}` : 'kein Gewinn');
+export const context = { tick: 1, sign: '€', fees: (_: Side): Fees => ({ entry: null, stop: null, target: null, open: null }), up: '#3fe3a4', down: '#ff9498', text: '#fff', back: '#000', accent: '#8fd8ff', edge: { top: 0, bottom: 0 } }; // edge: Platz für die Schilder der Trendfolge am Rand
 export const roundTick = (v: number) => Number(v.toFixed(context.tick));
 export const plus = (n: number) => `${n < 0 ? '−' : '+'}${dec(Math.abs(n))} %`;
 export interface Extra { color: number; text: string }
 
-const label = (x: number, y: number, text: string, color: string, more = {}): OverlayFigure => ({
+const label = (x: number, y: number, text: string, color: string, more = {}, look = {}): OverlayFigure => ({
   type: 'text', ignoreEvent: true, attrs: { x, y, text, align: 'left', baseline: 'middle', ...more },
-  styles: { style: 'fill', color: context.back, backgroundColor: color, size: 12, weight: 600, borderSize: 0, borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 3, paddingBottom: 3 },
+  styles: { style: 'fill', color: context.back, backgroundColor: color, size: 12, weight: 600, borderSize: 0, borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 3, paddingBottom: 3, ...look },
 });
 const rect = (x: number, y: number, x2: number, y2: number, color: string, alpha: string): OverlayFigure => ({
   type: 'rect', attrs: { x: Math.min(x, x2), y: Math.min(y, y2), width: Math.abs(x2 - x), height: Math.abs(y2 - y) }, styles: { style: 'stroke_fill', color: color + alpha, borderColor: color, borderSize: 1 },
 });
 
+/** So viel Platz brauchen oben links die Werte der Durchschnitte und die der Kerze unter dem Fadenkreuz. Das Kreuz kennt nur der innere Speicher des Baukastens. */
+function legendHeight(chart: Chart): number {
+  const values = chart.getIndicators({ paneId: 'candle_pane' }).reduce((n, i) => n + i.figures.length, 0), narrow = (chart.getSize('candle_pane', 'main')?.width ?? 0) < 290;
+  const cross = chart.getStyles().candle.tooltip.showRule === 'follow_cross' && !!(chart as unknown as { getChartStore(): { getCrosshair(): { paneId?: string } } }).getChartStore().getCrosshair().paneId;
+  return Math.ceil(values / 3) * 20 + (cross ? (narrow ? 50 : 34) : 0);
+}
 const positionTool = (side: Side): OverlayTemplate => ({
   name: side, totalStep: 2, needDefaultPointFigure: true, needDefaultYAxisFigure: true,
-  createPointFigures: ({ coordinates: [a, s, z], overlay: { points }, bounding }) => {
+  createPointFigures: ({ chart, coordinates: [a, s, z], overlay: { points }, bounding }) => {
     if (!a || !s || !z) return [];
     const [entry, stop, target] = points.map((p) => roundTick(p.value!)) as [number, number, number];
     const p = position(side, entry, stop, target, context.fees(side));
     const x = Math.min(a.x, s.x), right = Math.max(a.x, s.x), dir = target > entry ? 1 : -1;
-    // Beschriftung innen, solange Platz ist, und nie außerhalb des Bildes
-    const put = (y: number, inside: number) => Math.min(Math.max(y + (Math.abs(y - a.y) > 46 ? inside : -inside), 12), bounding.height - 12);
-    const out = [rect(x, a.y, right, z.y, context.up, '2e'), rect(x, a.y, right, s.y, context.down, '2e'), { type: 'line', attrs: { coordinates: [{ x, y: a.y }, { x: right, y: a.y }] }, styles: { color: context.text, size: 1.5 } }];
-    if (!p) return out;
-    return [...out,
-      label(x + 3, put(z.y, 13 * dir), `Ziel ${dec(target, context.tick)}  ${plus(p.targetPct)}`, context.up), label(x + 3, put(s.y, -13 * dir), `Stop ${dec(stop, context.tick)}  ${plus(p.stopPct)}`, context.down),
-      label(x + 3, a.y, `nach Gebühren ${ratio(p.net)}`, p.ok ? context.up : context.down)];
+    const out = [rect(x, a.y, right, z.y, context.up, '1f'), rect(x, a.y, right, s.y, context.down, '1f'), { type: 'line', attrs: { coordinates: [{ x, y: a.y }, { x: right, y: a.y }] }, styles: { color: context.text, size: 1.5 } }];
+    if (!p || right < 0 || x > bounding.width) return out;
+    // Kleine Schrift außerhalb der Box, damit die Kerzen frei bleiben. Die Preise stehen im Feld nach dem Antippen.
+    const top = Math.max(legendHeight(chart), context.edge.top), low = bounding.height - context.edge.bottom;
+    const rows = (y: number, way: number, texts: [text: string, color: string][]) => {
+      const high = texts.length * 15, free = y + way * (high + 4), step = free < top || free > low ? -way : way; // kein Platz mehr: innen
+      const first = Math.min(Math.max(y + step * 11, top + (step < 0 ? high - 5 : 10)), low - (step < 0 ? 10 : high - 5));
+      return texts.map(([text, color], i) => {
+        const half = text.length * 3 + 5, middle = Math.max(half, Math.min((x + right) / 2, bounding.width - half));
+        return label(middle, first + step * 15 * i, text, color, { align: 'center' }, { color, backgroundColor: `${context.back}99`, size: 11, paddingLeft: 3, paddingRight: 3, paddingTop: 1, paddingBottom: 1 });
+      });
+    };
+    // Ob 1 : 2 nach Gebühren passt, zeigen Häkchen oder Kreuz und die Farbe
+    return [...out, ...rows(z.y, -dir, [[`Ziel ${plus(p.targetPct)}`, context.up], [netText(p), p.ok ? context.up : context.down]]), ...rows(s.y, dir, [[`Stop ${plus(p.stopPct)}`, context.down]])];
   },
   // Stop und Ziel bleiben auf ihrer Seite und enden an derselben Stelle.
   performEventPressedMove: ({ points, performPointIndex: i }) => {
@@ -165,6 +177,7 @@ custom.push({
       if (width < 290) taken.push(at); // schmales Handy: nicht neben ein anderes Schild
       out.push({ type: 'text', ignoreEvent: true, attrs: { x: 5, y: at, text: `Deine Linie ${dec(v, digits)}`, align: 'left', baseline: 'middle' }, styles: { style: 'fill', color: (o.styles?.line as { color?: string } | undefined)?.color ?? context.text, backgroundColor: `${context.back}cc`, size: 12, weight: 600, borderSize: 0, borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 } });
     }
+    const top = legendHeight(chart) + 12; // unter den Werten der Kerze am Fadenkreuz
     const low = bounding.height - (past ? 64 : running ? 32 : 11); // zurückgeschoben steht unten rechts der Knopf zum neuesten Kurs
     // Schilder nie übereinander, nie außerhalb und nie auf dem Text unten
     const place = (m: TrendMark, wish: number[], text: string) => {
@@ -176,7 +189,8 @@ custom.push({
     };
     // Außerhalb des Bildes: am Rand mit Preis und Pfeil, die Kerzen bleiben dadurch groß
     const middle = yAxis!.convertFromPixel(bounding.height / 2), far = marks.filter((m) => !see(m.price)), up = far.filter((m) => m.price > middle).sort((a, b) => b.price - a.price), down = far.filter((m) => m.price <= middle).sort((a, b) => a.price - b.price);
-    up.forEach((m, i) => place(m, [12 + i * 20], `${m.name} ${dec(m.price, digits)} ↑`));
+    context.edge = { top: up.length ? top + up.length * 20 - 10 : 0, bottom: bounding.height - low + (down.length ? down.length * 20 - 8 : -8) };
+    up.forEach((m, i) => place(m, [top + i * 20], `${m.name} ${dec(m.price, digits)} ↑`));
     down.forEach((m, i) => place(m, [low - 1 - i * 20], `${m.name} ${dec(m.price, digits)} ↓`));
     for (const m of marks.filter((n) => see(n.price))) {
       const at = y(m.price);

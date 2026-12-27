@@ -2,6 +2,7 @@
 import { MIN_CRV, pct, perCoin, type Fees, type Side } from './calc';
 import { COINS, type Coin } from './coins';
 import { ema, type Bar } from './signals';
+import { dec } from './format';
 
 export type Candle = { timestamp: number; open: number; high: number; low: number; close: number; volume: number }; // Beginn in Millisekunden
 export const toCandle = (b: Bar): Candle => ({ timestamp: b.t * 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
@@ -85,6 +86,10 @@ export function position(side: Side, entry: number, stop: number, target: number
   const net = (Math.abs(target - entry) - openFee - target * pct(fees.target)) / loss;
   return { stopPct: (stop / entry - 1) * 100, targetPct: (target / entry - 1) * 100, crv: Math.abs(target - entry) / Math.abs(entry - stop), net, ok: net >= MIN_CRV - 1e-6 };
 }
+
+export const ratio = (n: number) => (n > 0 ? `1 : ${dec(Math.floor(n * 100 + 1e-9) / 100)}` : 'kein Gewinn');
+/** Passt 1 : 2 nach Gebühren? */
+export const netText = (p: { net: number; ok: boolean }) => `netto ${ratio(p.net)} ${p.ok ? '✓' : '✗'}`;
 
 /** Liest eine Live-Nachricht (Kraken WebSocket v2, Kanal „ohlc“). Fremdes oder Unmögliches ergibt eine leere Liste. */
 export function readLive(message: unknown, pair: string, minutes: number): Candle[] {

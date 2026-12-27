@@ -1,3 +1,4 @@
+import { netText } from '../src/chartTools';
 import { describe, expect, it } from 'vitest';
 import { computeTrade, targetForRule, type Fees, type Side } from '../src/calc';
 import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle, magnet } from '../src/chartTools';
@@ -103,6 +104,15 @@ describe('Zahlen im Chart', () => {
   it.each([['46164.6', '46.164,6'], ['-195.14', '-195,14'], ['1234567', '1.234.567'], ['56.25', '56,25'], ['100', '100'], ['–', '–']])('%s', (a, b) => expect(german(a)).toBe(b));
   it.each([['180000', '180 Tsd.'], ['64203.9', '64,2 Tsd.'], ['1400', '1.400'], ['253.52', '253,5'], ['-2500000', '-2,5 Mio.'], ['0', '0']])('groß %s', (a, b) => expect(german(bigNumber(a))).toBe(b));
 });
+
+it('Long/Short: Schild sagt klar, ob 1 : 2 nach Gebühren passt', () => {
+  const free = { entry: 0, stop: 0, target: 0, open: 0 }, fee = { entry: 0.25, stop: 0.4, target: 0.25, open: 0 }, text = (target: number, fees: typeof free) => netText(position('long', 100, 98, target, fees)!);
+  expect(text(104, free)).toBe('netto 1 : 2,00 ✓');
+  expect(text(104, fee)).toMatch(/^netto 1 : 1,\d\d ✗$/);
+  expect(text(100.2, fee)).toBe('netto kein Gewinn ✗');
+  expect(text(ruleHit(fee), fee)).toMatch(/^netto 1 : 2,\d\d ✓$/);
+});
+const ruleHit = (fee: Parameters<typeof position>[4]) => { let t = 104; while (!position('long', 100, 98, t, fee)!.ok) t += 0.01; return t; };
 
 describe('Magnet beim Zeichnen', () => {
   const c = { open: 100, high: 120, low: 90, close: 110 }, y = (v: number) => 200 - v; // 1 Bildpunkt je 1 $

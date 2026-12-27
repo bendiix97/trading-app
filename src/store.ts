@@ -27,9 +27,10 @@ export const currency = {
 let lageOpen = false;
 export const showLage = (open: boolean) => { lageOpen = open; if (open) void refresh(); };
 
-/** Tageskerzen der Perps werden auch im Rechner (Modus Trendfolge) und für offene Übungen gebraucht. */
-const trendUsers: (() => boolean)[] = [];
-export const needTrend = (f: () => boolean) => void trendUsers.push(f);
+/** Tageskerzen der Perps werden auch im Rechner (Modus Trendfolge) und für offene Übungen gebraucht, in Euro die vom Spotmarkt im Chart. */
+const users: (() => SourceId | false)[] = [];
+export const needTrend = (f: () => boolean) => void users.push(() => f() && 'trend');
+export const needCandles = (f: () => SourceId | false) => void users.push(f);
 
 let solInCalculator = false;
 let perpCoin: Coin | null = null, calculatorOpen = false;
@@ -65,7 +66,7 @@ export function get<K extends SourceId>(id: K, now = Date.now()): View<K> {
 let kept = 0;
 function keep(): void {
   kept = Date.now();
-  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !onDemand(i) && i !== 'linien').map((i) => [i, state[i].entry])));
+  writeLocal(KEY, Object.fromEntries(ids.filter((i) => state[i].entry && !onDemand(i) && !i.startsWith('linien')).map((i) => [i, state[i].entry])));
 }
 let liveAt = 0;
 /** Kurse aus der Live-Verbindung (livePrices.ts). Solange sie kommen, ruht der normale Abruf. */
@@ -103,7 +104,7 @@ export async function refresh(force = false): Promise<void> {
   const due = ids.filter((id) => {
     const s = state[id];
     if (id.startsWith('tickerSol') && !solInCalculator && !lageOpen) return false;
-    if (onDemand(id) && !perpNeeds(id) && !(lageOpen && isCandles(id)) && !(id === 'trend' && trendUsers.some((f) => f()))) return false;
+    if (onDemand(id) && !perpNeeds(id) && !(lageOpen && isCandles(id)) && !users.some((f) => f() === id)) return false;
     return (!unused(chosen, id) || perpNeeds(id)) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, perpNeeds(id) ? PERP_EVERY : SOURCES[id].every, force, now);
   });
   if (!due.length) return;
