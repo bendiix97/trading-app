@@ -40,4 +40,45 @@ class Mappe(unittest.TestCase):
         np.testing.assert_allclose(f['r'], u, atol=1e-12); np.testing.assert_allclose(f['s'], [u[0] + u[1], u[2]], atol=1e-12); self.assertEqual(list(f['years']), [2015]); self.assertAlmostEqual(f['years'][2015], sum(u), 12); self.assertEqual(f['n'], 3)
     def test_korrektur_erkennt_echtes_und_verwirft_zufall(self):
         r = np.random.default_rng(1); S = r.normal(0, 1, (30, 470)); p, t = K.reality(S, 3000); self.assertGreater(p.min(), 0.05); S[4] += 0.3; p, t = K.reality(S, 3000); self.assertLess(p[4], 0.01); self.assertGreater(np.delete(p, 4).min(), 0.05)
+def market(x, m='GRXEUR'): return K.market(m, x)
+def full(days=60, seed=3, step=0.0002, tz='Europe/London', first=dt.date(2015, 1, 5)):
+    """Zufallskurse rund um die Uhr, Montag bis Freitag"""
+    r = np.random.default_rng(seed); rows, p, d, n = [], 100.0, first, 0
+    while n < days:
+        if d.weekday() < 5:
+            t0 = dt.datetime(d.year, d.month, d.day, tzinfo=ZoneInfo(tz)).timestamp(); c = p * np.exp(np.cumsum(r.normal(0, step, 1440))); o = np.concatenate([[p], c[:-1]]); rows.append(np.column_stack([t0 + 60 * np.arange(1440), o, np.maximum(o, c), np.minimum(o, c), c])); p = c[-1]; n += 1
+        d += dt.timedelta(1)
+    return np.vstack(rows)
+class Regeln(unittest.TestCase):
+    def test_schwacher_schluss(self):
+        x = walk(60); D = market(x); g = D['x']; i = next(i for i in range(25, 50) if D['when'][i].weekday() < 4); g[i, :, :] = 100.0; g[i, 50, 1] = 101; g[i, 60, 2] = 99; g[i, 400:505, 3] = 99.1; g[i, 505, 0] = 99.2; g[i, 505:, 1:] = 200; g[i + 1, 505, 0] = 100.5
+        t = [q for q in K.RULES[1](D)[0] if q['day'] == D['when'][i]]; self.assertEqual(len(t), 1); self.assertEqual((t[0]['side'], t[0]['entry'], t[0]['price']), (1, 99.2, 100.5)); self.assertEqual(t[0]['atr'], D['atr'][i])
+        g[i, 400:505, 3] = 99.5; own, rest = K.RULES[1](D); self.assertFalse([q for q in own if q['day'] == D['when'][i]]); self.assertTrue([q for q in rest if q['day'] == D['when'][i]])
+        self.assertFalse([q for q in own + rest if q['day'].weekday() == 4]); self.assertTrue(all(q['nights'] == 1 for q in own + rest))
+    def test_nacht(self):
+        D = market(walk(60)); own, rest = K.RULES[3](D); q = own[7]; i = D['when'].index(q['day']); self.assertEqual((q['entry'], q['price'], q['side']), (D['x'][i, 505, 0], D['x'][i + 1, 5, 0], 1)); self.assertEqual(D['when'][i + 1] - q['day'], dt.timedelta(1)); self.assertFalse([q for q in own if q['day'].weekday() == 4])
+        q = rest[7]; i = D['when'].index(q['day']); self.assertEqual((q['entry'], q['price'], q['nights']), (D['x'][i, 5, 0], D['x'][i, 505, 0], 0))
+    def test_zahltage(self):
+        self.assertEqual([d for d in range(1, 31) if K.payday(dt.date(2015, 8, d))], [5, 10, 14, 20, 25, 28]); self.assertEqual([d for d in range(1, 32) if K.payday(dt.date(2015, 5, d))], [5, 8, 15, 20, 25, 29]); self.assertEqual([d for d in range(1, 29) if K.payday(dt.date(2015, 2, d))], [5, 10, 13, 20, 25])
+        x = full(60); D = market(x, 'USDJPY'); own, rest = K.RULES[2](D); q = own[2]; T = ZoneInfo('Asia/Tokyo'); f = lambda h, m: x[np.searchsorted(x[:, 0], dt.datetime(q['day'].year, q['day'].month, q['day'].day, h, m, tzinfo=T).timestamp()), 1]
+        self.assertTrue(K.payday(q['day'])); self.assertEqual((q['entry'], q['price'], q['side'], q['nights']), (f(3, 0), f(9, 55), 1, 0)); self.assertFalse([q for q in rest if K.payday(q['day'])])
+    def test_goldnacht(self):
+        x = full(60); D = market(x, 'XAUUSD'); own, rest = K.RULES[4](D); q = own[9]; T = ZoneInfo('Europe/London'); f = lambda d, h, m: x[np.searchsorted(x[:, 0], dt.datetime(d.year, d.month, d.day, h, m, tzinfo=T).timestamp()), 1]
+        self.assertEqual((q['entry'], q['price'], q['nights']), (f(q['day'], 15, 0), f(q['day'] + dt.timedelta(1), 10, 30), 1)); self.assertFalse([q for q in own if q['day'].weekday() == 4]); q = rest[9]; self.assertEqual((q['entry'], q['price']), (f(q['day'], 10, 30), f(q['day'], 15, 0)))
+    def test_regel_5_und_6_gleich_wie_im_nasdaq_test(self):
+        N = script('nq-test'); x = walk(90, M=390, a=570, gap=0.004, seed=8); g = K.grid(x, 'Europe/Berlin', 570, 390); D = dict(m='X', M=390, when=g['when'], x=g['x'], **K.prepare(g['x']))
+        for new, old in ((5, 2), (6, 5)):
+            a = [(q['day'], q['side'], q['entry'], q['price']) for q in K.RULES[new](D)[0]]; b = [(g['when'][q['day']], q['side'], q['entry'], q['price']) for q in N.play(old, g['x'], N.prepare(g['x']))]; self.assertGreater(len(a), 10); self.assertEqual(a, b)
+    def test_die_zukunft_aendert_keinen_einstieg(self):
+        x = full(200, seed=5); cut = dt.datetime(2015, 9, 16, 12, 0, tzinfo=BER).timestamp(); y = x.copy(); y[y[:, 0] >= cut, 1:] *= 1.02
+        for k, m in ((1, 'GRXEUR'), (2, 'USDJPY'), (3, 'GRXEUR'), (4, 'XAUUSD'), (5, 'GRXEUR'), (6, 'GRXEUR')):
+            f = lambda z: [(q['day'], q['side'], q['entry'], q['atr']) for q in K.RULES[k](market(z, m))[0] if q['day'] < dt.date(2015, 9, 16)]; self.assertGreater(len(f(x)), 5); self.assertEqual(f(x), f(y))
+    def test_auf_zufallskursen_bleibt_minus_kosten(self):
+        for k in K.RULES:
+            t = [q for s in range(6) for q in K.RULES[k](market(full(260, seed=20 + s), {2: 'USDJPY', 4: 'XAUUSD'}.get(k, 'GRXEUR')))[0]]; r = np.array([q['side'] * (q['price'] / q['entry'] - 1) for q in t]); self.assertLess(abs(r.mean() / r.std() * np.sqrt(len(r))), 3, k)
+    def test_unterschied_zum_halten(self):
+        r = np.random.default_rng(2); mk = lambda n, mu: [dict(m='GRXEUR', day=dt.date(2015, 1, 5) + dt.timedelta(int(i)), side=1, entry=100.0, price=100 + e, atr=1.0, nights=0) for i, e in zip(r.integers(0, 700, n), r.normal(mu, 1, n))]
+        self.assertLess(abs(K.versus(mk(400, 0.2), mk(400, 0.2), dt.date(2015, 1, 5), dt.date(2017, 1, 1))), 3); self.assertGreater(K.versus(mk(400, 0.5), mk(400, 0), dt.date(2015, 1, 5), dt.date(2017, 1, 1)), 4)
+    def test_finanzierung_je_nacht(self):
+        q = dict(m='A', day=dt.date(2015, 1, 5), side=1, entry=100.0, price=100.0, atr=1.0); f = lambda n: K.facts([{**q, 'nights': n}], dt.date(2015, 1, 5), dt.date(2015, 1, 19), {'A': 0.0001}, 1)['r'][0]; self.assertAlmostEqual(f(0), -0.02, 12); self.assertAlmostEqual(f(1), -0.03, 12)
 if __name__ == '__main__': unittest.main()
