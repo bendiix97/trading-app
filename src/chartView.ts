@@ -3,6 +3,7 @@ import { init, registerLocale, type Chart, type Overlay, type OverlayCreate, typ
 import { parseNumber, targetForRule, type Side } from './calc';
 import { chartTrade, savedAccount, type Idea } from './calculator';
 import { chartMarks } from './calendar';
+import { openBar } from './chartBar';
 import { practice, toolTrade, type Practice } from './practice';
 import { drawings as store, followJournal, keepDrawings } from './drawings';
 import { openFeed, type FeedState } from './chartFeed';
@@ -39,7 +40,7 @@ const ICONS: Record<Tool, string> = {
 };
 const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6';
 type Point = { timestamp: number; value: number };
-const SIGNS = { list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18' };
+const SIGNS = { pen: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01', back: 'M15 5l-7 7 7 7', list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18' };
 const round = (id: string, name: string, d: string, more = '') => `<button type="button" class="round" id="${id}" aria-label="${name}" ${more}>${svg(d)}</button>`;
 
 let shown: ((open: boolean) => void) | null = null, reviewed: ((t: Trade) => void) | null = null, wanted: ((c: Coin) => void) | null = null;
@@ -55,19 +56,21 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   const settings = readSettings(readLocal<unknown>(SETTINGS, null));
   const undo: Record<string, string[]> = {};
 
-  root.innerHTML = `<div class="chart-row"><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.symbol}, ${c.name}">${c.symbol}</button>`).join('')}</div>
-      ${round('chart-indicators', 'Indikatoren wählen', SIGNS.list)}${round('chart-eye', 'Indikatoren zeigen', EYE)}${round('chart-full', 'Großansicht', SIGNS.full)}</div>
-    <div class="chart-row"><div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div>
-    <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${svg('M6 9l6 6 6-6')}</button><div id="view-menu" role="menu" aria-label="Anzeige im Chart" hidden></div><span id="lines-short" role="status"></span><button type="button" id="foot-jump">Footprint ↓</button></div>
-    <p class="chart-info"><b id="chart-price"></b><span id="chart-pair"></span><span id="chart-state"></span></p>
-    <div id="review" hidden><button type="button" id="review-back">Journal</button><span></span>${round('review-close', 'Trade ausblenden', SIGNS.close)}</div>
-    <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div><div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}<button type="button" id="chart-auto" aria-label="Höhe wieder automatisch anpassen" hidden><span>Auto</span></button></div>
-    <div class="chart-row"><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}<button type="button" id="chart-tools" class="round" aria-label="Alle Werkzeuge">${svg('M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3')}</button></div>
+  const more = svg('M6 9l6 6 6-6');
+  root.innerHTML = `<div id="chart-top"><div class="chart-row"><button type="button" id="chart-pick" class="drop" aria-expanded="false" aria-controls="pick-menu"><span></span>${more}</button>
+        <p class="chart-info"><b id="chart-price"></b> <span id="chart-pair"></span><span id="chart-state"></span></p>${round('chart-full', 'Großansicht', SIGNS.full)}
+        <div id="pick-menu" class="menu" hidden><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.symbol}, ${c.name}">${c.symbol}</button>`).join('')}</div>
+          <div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div></div>
+      <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" class="drop" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${more}</button><div id="view-menu" class="menu" role="menu" aria-label="Anzeige im Chart" hidden></div><span id="lines-short" role="status"></span><button type="button" id="foot-jump">Footprint ↓</button>
+        <div id="review" hidden>${round('review-back', 'Zurück zum Journal', SIGNS.back)}<span></span></div>
+        <div id="chart-marks">${round('chart-indicators', 'Indikatoren wählen', SIGNS.list)}${round('chart-eye', 'Indikatoren zeigen', EYE)}</div>${round('review-close', 'Trade ausblenden', SIGNS.close, 'hidden')}</div></div>
+    <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}<button type="button" id="chart-auto" aria-label="Höhe wieder automatisch anpassen" hidden><span>Auto</span></button>
+      <div id="chart-bar"><button type="button" id="bar-grip"></button><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}${round('chart-tools', 'Alle Werkzeuge', SIGNS.pen)}<div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div></div></div>
     <section class="card" id="foot-card" hidden><h2>Footprint<small><span class="down">links verkauft</span><br><span class="up">rechts gekauft</span></small><button type="button" class="round" id="foot-help" aria-label="So liest du den Footprint">?</button></h2><div id="foot-body"></div></section>
     <section class="card" id="lines-card" hidden></section>
     <div id="selected" hidden></div><dialog id="sheet"></dialog>`;
   const $ = <T extends HTMLElement = HTMLElement>(q: string) => root.querySelector<T>(q)!;
-  const canvas = $('#chart-canvas'), panel = $('#selected'), sheet = $<HTMLDialogElement>('#sheet'), hint = $('#chart-hint');
+  const pick = $('#chart-pick'), canvas = $('#chart-canvas'), panel = $('#selected'), sheet = $<HTMLDialogElement>('#sheet'), hint = $('#chart-hint');
 
   register();
   registerLocale('de-DE', { time: 'Zeit: ', open: 'O: ', high: 'H: ', low: 'T: ', close: 'S: ', volume: 'Vol: ', change: 'Änderung: ', turnover: 'Umsatz: ', second: 's', minute: 'm', hour: 'h', day: 'T', week: 'W', month: 'M', year: 'J' });
@@ -433,10 +436,25 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   }
 
   // ---- Anzeige rundherum ----
+  const bar = $('#chart-bar'), grip = $('#bar-grip'), now = $('#chart-now');
+  const floating = openBar(bar, grip, () => settings.bar, (p) => { const resized = p.small !== settings.bar.small; settings.bar = p; keep(); if (resized) paintBar(); }, (top, done) => {
+    // Der Knopf zum neuesten Kurs weicht der Leiste aus, Schilder am unteren Rand auch
+    const box = bar.parentElement!.offsetHeight, end = top + bar.offsetHeight, usual = box - 34 - 44, wide = bar.offsetWidth > 100;
+    now.style.top = `${top < usual + 50 && end > usual - 6 ? (top >= 60 ? top - 50 : end + 6) : usual}px`;
+    const floor = wide && box - end < 60 ? top - 4 : Infinity;
+    if (done && floor !== context.floor) { context.floor = floor; chart.resize(); }
+  });
   function paintBar(): void {
+    const small = settings.bar.small && !drawing;
+    bar.classList.toggle('small', small);
+    bar.classList.toggle('drawing', !!drawing);
+    grip.innerHTML = svg(small ? SIGNS.pen : SIGNS.grip);
+    grip.setAttribute('aria-label', small ? 'Werkzeuge zeigen. Ziehen verschiebt den Knopf' : 'Leiste verschieben. Antippen macht sie klein');
+    grip.setAttribute('aria-expanded', String(!small));
     $('.favs').innerHTML = settings.favorites.map((t) => `<button type="button" class="round" data-tool="${t}" aria-label="${TOOLS[t].name}" aria-pressed="${drawing?.tool === t}">${svg(ICONS[t])}</button>`).join('') || '<p>Noch keine Favoriten</p>';
     $<HTMLButtonElement>('#chart-undo').disabled = !undo[key]?.length;
     hint.hidden = mask.hidden = !drawing;
+    floating.paint();
     if (!drawing) return;
     const main = chart.getSize('candle_pane', 'main')!, need = TOOLS[drawing.tool].points, n = drawing.points.length;
     Object.assign(mask.style, { left: `${main.left}px`, top: `${main.top}px`, width: `${main.width}px`, height: `${main.height}px` });
@@ -476,6 +494,8 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     Object.assign(context, { tick: on ? coin.perpDigits : coin.tick, sign: cur() === 'usd' ? '$' : '€' });
     press('[data-chart-coin]', (b) => b.dataset.chartCoin === settings.coin);
     press('[data-frame]', (b) => b.dataset.frame === settings.frame);
+    pick.querySelector('span')!.textContent = `${coin.symbol} ${settings.frame}`;
+    pick.setAttribute('aria-label', `${coin.name}, ${settings.frame}. Coin und Zeiteinheit wählen`);
     chart.setSymbol({ ticker: on ? coin.future : coin.symbol, pricePrecision: on ? coin.perpDigits : coin.tick, volumePrecision: 2 });
     chart.setPeriod(PERIODS[settings.frame]);
     touch.reset();
@@ -486,7 +506,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     $('#foot-card').hidden = $('#foot-jump').hidden = !foot;
     root.classList.toggle('with-foot', foot);
     root.classList.toggle('with-lines', view);
-    for (const id of ['#chart-indicators', '#chart-eye']) $<HTMLButtonElement>(id).disabled = view;
+    $('#chart-marks').hidden = view; // Linien und Trendfolge stehen für sich, ohne Indikatoren
     if (fits !== was) {
       if (fits) space = chart.getBarSpace().bar; else chart.setBarSpace(space);
       chart.setOffsetRightDistance(48);
@@ -618,6 +638,9 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     }
     const trade = reviewRange();
     if (trade) [a, b] = around(a, b, trade, chart.getSize('candle_pane', 'main')?.height ?? 200);
+    // Ohne Fenster unter den Kerzen liegt die Leiste sonst auf ihnen
+    const high = chart.getSize('candle_pane', 'main')?.height ?? 0;
+    if (context.floor < high && context.floor > high / 2) a = b - ((b - a) * high) / context.floor;
     if (a === d.from && b === d.to) return d;
     const range = b - a;
     return { from: a, to: b, range, realFrom: a, realTo: b, realRange: range, displayFrom: a, displayTo: b, displayRange: range };
@@ -646,8 +669,8 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     chart.removeOverlay({ groupId: 'review' });
     if (!review && spaceBefore !== null) { chart.setBarSpace(spaceBefore); spaceBefore = null; }
     const box = $('#review'), res = review && resultOf(review);
-    box.hidden = !review;
-    $('#lines-row').hidden = !!review; // sonst bleibt zu wenig Platz für die Kerzen
+    box.hidden = $('#review-close').hidden = !review;
+    root.classList.toggle('with-review', !!review); // der Trade steht dann statt der Anzeige in der Zeile
     hideTwin();
     if (!touch.manual()) chart.overrideYAxis(axis);
     if (!review) return;
@@ -730,10 +753,10 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   }
 
   // ---- Auswahl ----
-  const choice = $<HTMLButtonElement>('#lines-switch'), menu = $('#view-menu');
+  const choice = $('#lines-switch'), menu = $('#view-menu');
   function paintChoice(): void {
     const on = viewOn(), v = VIEWS[settings.view];
-    choice.querySelector('span')!.textContent = settings.view === 'aus' ? 'Anzeige: Aus' : v.name;
+    choice.querySelector('span')!.innerHTML = settings.view === 'aus' ? 'Anzeige' : v.name.replace(/ .*/, '<i>$&</i>'); // auf schmalen Handys steht nur das erste Wort, das Datum daneben
     choice.classList.toggle('on', on);
     const card = $('#lines-card'), short = $('#lines-short');
     card.innerHTML = card.dataset.html = '';
@@ -741,19 +764,29 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     short.textContent = on || !v.frame ? '' : viewFits(settings.view, settings.coin) ? `nur ${v.frame}` : 'nur BTC, 15m'; // gemerkt, passt aber gerade nicht
     short.hidden = settings.view === 'aus';
   }
-  function closeMenu(focus = false): void {
-    if (menu.hidden) return;
-    menu.hidden = true;
-    choice.setAttribute('aria-expanded', 'false');
-    if (focus) choice.focus({ preventScroll: true });
+  /** Aufklappen unter einem Knopf. Ein Tipp daneben oder Escape schließt wieder. */
+  function dropdown(button: HTMLElement, list: HTMLElement, focus: string, fill = () => {}): (back?: boolean) => void {
+    const close = (back = false) => {
+      if (list.hidden) return;
+      list.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+      if (back) button.focus({ preventScroll: true });
+    };
+    button.onclick = () => {
+      if (!list.hidden) return close();
+      fill();
+      list.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      list.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+    };
+    list.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(true); });
+    document.addEventListener('pointerdown', (e) => { if (!list.contains(e.target as Node) && !button.contains(e.target as Node)) close(); });
+    return close;
   }
-  choice.onclick = () => {
-    if (!menu.hidden) return closeMenu();
+  const closePick = dropdown(pick, $('#pick-menu'), '[data-frame][aria-pressed=true]');
+  const closeMenu = dropdown(choice, menu, '[aria-checked=true]:not(:disabled),button:not(:disabled)', () => {
     menu.innerHTML = (Object.keys(VIEWS) as View[]).map((id) => `<button type="button" role="menuitemradio" data-view="${id}" aria-checked="${settings.view === id}" ${viewFits(id, settings.coin) ? '' : 'disabled'}><i aria-hidden="true"></i><span>${VIEWS[id].name}<small>${VIEWS[id].small}</small></span></button>`).join('');
-    menu.hidden = false;
-    choice.setAttribute('aria-expanded', 'true');
-    menu.querySelector<HTMLElement>('[aria-checked=true]:not(:disabled),button:not(:disabled)')!.focus({ preventScroll: true });
-  };
+  });
   menu.onclick = (e) => {
     const id = (e.target as Element).closest<HTMLElement>('[data-view]')?.dataset.view as View | undefined;
     if (!id || !viewFits(id, settings.coin)) return;
@@ -765,11 +798,9 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   };
   menu.onkeydown = (e) => {
     const all = [...menu.querySelectorAll<HTMLElement>('button:not(:disabled)')], step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (e.key === 'Escape') closeMenu(true);
-    else if (e.key === 'Tab') closeMenu();
+    if (e.key === 'Tab') closeMenu();
     else if (step) { e.preventDefault(); all.at((all.indexOf(document.activeElement as HTMLElement) + step) % all.length)!.focus(); }
   };
-  document.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('#view-menu,#lines-switch')) closeMenu(); });
 
   function readFees(): void {
     const both = { long: chartTrade(settings.coin, cur(), 'long', futuresOn()).fees, short: chartTrade(settings.coin, cur(), 'short', futuresOn()).fees };
@@ -847,7 +878,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   $('#chart-tools').onclick = () => openSheet(toolSheet);
   $('#chart-eye').onclick = () => { settings.hidden = !settings.hidden; keep(); applyIndicators(); };
   $('#chart-full').onclick = () => { press('#chart-full', () => document.body.classList.toggle('full')); };
-  $('#chart-now').onclick = () => chart.scrollToRealTime(200);
+  now.onclick = () => chart.scrollToRealTime(200);
   $('#chart-auto').onclick = () => { touch.auto(); paintAuto(); };
   document.addEventListener('pointerup', () => { if (open) setTimeout(paintAuto); }); // nach touchend, dort fällt die Entscheidung
   $('#chart-undo').onclick = () => {
@@ -866,9 +897,9 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     const t = (e.target as Element).closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined;
     if (t) { if (drawing?.tool === t) cancel(); else start(t); }
   };
-  root.querySelectorAll<HTMLElement>('[data-chart-coin]').forEach((b) => { b.onclick = () => { settings.coin = b.dataset.chartCoin as Coin; keep(); load(); }; });
-  root.querySelectorAll<HTMLElement>('[data-frame]').forEach((b) => { b.onclick = () => { settings.frame = b.dataset.frame as Frame; keep(); load(); }; });
-  chart.subscribeAction('onVisibleRangeChange', () => { $('#chart-now').hidden = !bars.length || chart.getVisibleRange().to >= bars.length; });
+  root.querySelectorAll<HTMLElement>('[data-chart-coin]').forEach((b) => { b.onclick = () => { settings.coin = b.dataset.chartCoin as Coin; keep(); closePick(true); load(); }; });
+  root.querySelectorAll<HTMLElement>('[data-frame]').forEach((b) => { b.onclick = () => { settings.frame = b.dataset.frame as Frame; keep(); closePick(true); load(); }; });
+  chart.subscribeAction('onVisibleRangeChange', () => { now.hidden = !bars.length || chart.getVisibleRange().to >= bars.length; });
 
   // Fast ohne Breite (anderer Tab, kurz beim Umbauen der Seite) verliert der Chart seine rechte Kante, deshalb dann nichts tun. Der Baukasten misst auch von sich aus nach.
   const tiny = () => !canvas.clientHeight || canvas.clientWidth < 100, resize = chart.resize.bind(chart);
@@ -907,6 +938,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     stopFoot?.();
     stopFoot = null;
     closeMenu();
+    closePick();
     if (root.hidden) { sheet.close(); select(null); cancel(); document.body.classList.remove('full'); press('#chart-full', () => false); }
   };
 }

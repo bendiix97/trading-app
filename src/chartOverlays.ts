@@ -7,7 +7,7 @@ import { dec } from './format';
 import { valueAt, type Steps } from './trendChart';
 
 /** Vom Chart gesetzt: Nachkommastellen, Geldzeichen und Gebühren des gewählten Coins. */
-export const context = { tick: 1, sign: '€', fees: (_: Side): Fees => ({ entry: null, stop: null, target: null, open: null }), up: '#3fe3a4', down: '#ff9498', text: '#fff', back: '#000', accent: '#8fd8ff', edge: { top: 0, bottom: 0 } }; // edge: Platz für die Schilder der Trendfolge am Rand
+export const context = { tick: 1, sign: '€', fees: (_: Side): Fees => ({ entry: null, stop: null, target: null, open: null }), up: '#3fe3a4', down: '#ff9498', text: '#fff', back: '#000', accent: '#8fd8ff', edge: { top: 0, bottom: 0 }, floor: Infinity }; // edge: Platz für die Schilder der Trendfolge am Rand, floor: Oberkante der Werkzeugleiste, wenn sie unten liegt
 export const roundTick = (v: number) => Number(v.toFixed(context.tick));
 export const plus = (n: number) => `${n < 0 ? '−' : '+'}${dec(Math.abs(n))} %`;
 export interface Extra { color: number; text: string }
@@ -36,7 +36,7 @@ const positionTool = (side: Side): OverlayTemplate => ({
     const out = [rect(x, a.y, right, z.y, context.up, '1f'), rect(x, a.y, right, s.y, context.down, '1f'), { type: 'line', attrs: { coordinates: [{ x, y: a.y }, { x: right, y: a.y }] }, styles: { color: context.text, size: 1.5 } }];
     if (!p || right < 0 || x > bounding.width) return out;
     // Kleine Schrift außerhalb der Box, damit die Kerzen frei bleiben. Die Preise stehen im Feld nach dem Antippen.
-    const top = Math.max(legendHeight(chart), context.edge.top), low = bounding.height - context.edge.bottom;
+    const top = Math.max(legendHeight(chart), context.edge.top), low = Math.min(bounding.height - context.edge.bottom, context.floor);
     const rows = (y: number, way: number, texts: [text: string, color: string][]) => {
       const high = texts.length * 15, free = y + way * (high + 4), step = free < top || free > low ? -way : way; // kein Platz mehr: innen
       const first = Math.min(Math.max(y + step * 11, top + (step < 0 ? high - 5 : 10)), low - (step < 0 ? 10 : high - 5));
@@ -126,7 +126,7 @@ custom.push({
     if (x < 0 || x > bounding.width) return [];
     return [
       { type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x, y: 0 }, { x, y: bounding.height }] }, styles: { style: 'dashed', color: context.text, size: 1, dashedValue: [4, 4] } },
-      label(Math.min(Math.max(x, 52), bounding.width - 52), bounding.height - 12 - 22 * row, n === 1 ? '1 Kerze fehlt' : `${n} Kerzen fehlen`, context.text, { align: 'center' }),
+      label(Math.min(Math.max(x, 52), bounding.width - 52), Math.min(bounding.height, context.floor) - 12 - 22 * row, n === 1 ? '1 Kerze fehlt' : `${n} Kerzen fehlen`, context.text, { align: 'center' }),
     ];
   },
 });
@@ -142,7 +142,7 @@ custom.push({
     if (right < 0 || x > bounding.width) return [];
     const line = (from: { x: number; y: number }, to: { x: number; y: number }, more = {}): OverlayFigure => ({ type: 'line', ignoreEvent: true, attrs: { coordinates: [from, to] }, styles: { color: context.text, size: 1.5, ...more } });
     const dot = (at: { x: number; y: number }): OverlayFigure => ({ type: 'circle', ignoreEvent: true, attrs: { x: at.x, y: at.y, r: 5 }, styles: { style: 'stroke_fill', color: context.text, borderColor: context.back, borderSize: 2 } });
-    const quiet = (f: OverlayFigure): OverlayFigure => ({ ...f, ignoreEvent: true }), place = (v: number, away: number) => Math.min(Math.max(v + away, legendHeight(chart) + 11), bounding.height - 11);
+    const quiet = (f: OverlayFigure): OverlayFigure => ({ ...f, ignoreEvent: true }), place = (v: number, away: number) => Math.min(Math.max(v + away, legendHeight(chart) + 11), Math.min(bounding.height, context.floor) - 11);
     const mid = whole ? 34 : Math.max(30, Math.min((Math.max(x, 0) + Math.min(right, bounding.width)) / 2, bounding.width - 30)), name = (text: string, at: number, color: string, shift = 0) => label(mid + shift, at, text, color, { align: 'center' }, { color, backgroundColor: `${context.back}99` });
     const flat = (at: number, color: string, more = {}) => line({ x, y: at }, { x: right, y: at }, { color, ...more }), dashed = { style: 'dashed', dashedValue: [4, 3] };
     const out = whole ? [flat(goal, context.up, dashed), flat(loss, context.down, dashed), flat(a.y, context.text)] : [quiet(rect(x, a.y, right, goal, context.up, '1f')), quiet(rect(x, a.y, right, loss, context.down, '1f')), flat(a.y, context.text)];
@@ -174,15 +174,15 @@ custom.push({
   name: 'news', totalStep: 1, needDefaultYAxisFigure: false,
   createPointFigures: ({ chart, overlay, bounding: { width, height } }) => {
     if (!chart.getDataList().length) return [];
-    const { marks, step } = overlay.extendData as NewsDrawing, x = timeline(chart, step), top = legendHeight(chart) + 4;
+    const { marks, step } = overlay.extendData as NewsDrawing, x = timeline(chart, step), top = legendHeight(chart) + 4, low = Math.min(height, context.floor);
     let free = width; // so weit reicht der Platz nach rechts
     return [...marks].sort((a, b) => b.at - a.at).flatMap(({ at, text }) => {
       const a = x(at), half = text.length * 3 + 4, middle = Math.max(half, Math.min(a, width - half)), fits = middle + half <= free;
       if (a < 0 || a > width) return [];
-      const line: OverlayFigure = { type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x: a, y: top }, { x: a, y: height - (fits ? 18 : 0) }] }, styles: { style: 'dashed', dashedValue: [3, 4], size: 1, color: `${context.text}66` } };
+      const line: OverlayFigure = { type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x: a, y: top }, { x: a, y: fits ? low - 18 : height }] }, styles: { style: 'dashed', dashedValue: [3, 4], size: 1, color: `${context.text}66` } };
       if (!fits) return [line];
       free = middle - half - 4;
-      return [line, label(middle, height - 9, text, context.text, { align: 'center' }, { color: context.text, backgroundColor: `${context.back}99`, size: 11, weight: 500, paddingLeft: 3, paddingRight: 3, paddingTop: 1, paddingBottom: 1 })];
+      return [line, label(middle, low - 9, text, context.text, { align: 'center' }, { color: context.text, backgroundColor: `${context.back}99`, size: 11, weight: 500, paddingLeft: 3, paddingRight: 3, paddingTop: 1, paddingBottom: 1 })];
     });
   },
 });
@@ -227,7 +227,7 @@ custom.push({
       out.push({ type: 'text', ignoreEvent: true, attrs: { x: 5, y: at, text: `Deine Linie ${dec(v, digits)}`, align: 'left', baseline: 'middle' }, styles: { style: 'fill', color: (o.styles?.line as { color?: string } | undefined)?.color ?? context.text, backgroundColor: `${context.back}cc`, size: 12, weight: 600, borderSize: 0, borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 } });
     }
     const top = legendHeight(chart) + 12; // unter den Werten der Kerze am Fadenkreuz
-    const low = bounding.height - (past ? 64 : running ? 32 : 11); // zurückgeschoben steht unten rechts der Knopf zum neuesten Kurs
+    const floor = Math.min(bounding.height, context.floor), low = floor - (past ? 64 : running ? 32 : 11); // zurückgeschoben steht unten rechts der Knopf zum neuesten Kurs
     // Schilder nie übereinander, nie außerhalb und nie auf dem Text unten
     const place = (m: TrendMark, wish: number[], text: string) => {
       const free = (v: number) => v >= 11 && v <= low && taken.every((t) => Math.abs(t - v) >= 20);
@@ -247,7 +247,7 @@ custom.push({
     }
     if (running) {
       const a = x(running.t) + space / 2;
-      if (a > 0 && a < bounding.width) out.push(line([{ x: a, y: 0 }, { x: a, y: bounding.height - 20 }], `${context.text}77`, { style: 'dashed', dashedValue: [1, 4], size: 1 }), label(Math.min(a + 30, bounding.width - 5), bounding.height - 11, running.text, context.text, { align: 'right' }));
+      if (a > 0 && a < bounding.width) out.push(line([{ x: a, y: 0 }, { x: a, y: bounding.height - 20 }], `${context.text}77`, { style: 'dashed', dashedValue: [1, 4], size: 1 }), label(Math.min(a + 30, bounding.width - 5), floor - 11, running.text, context.text, { align: 'right' }));
     }
     return out;
   },

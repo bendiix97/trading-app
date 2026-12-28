@@ -210,31 +210,46 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 #v-rechner>.coins{margin:0 0 14px}
 
 /* Chart: füllt den Platz zwischen Kopfzeile und Leiste */
-#v-chart{display:flex;flex-direction:column;gap:6px;min-height:390px;height:calc(100dvh - 172px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
-.chart-row{display:flex;gap:6px;align-items:center}
+#v-chart{display:flex;flex-direction:column;gap:6px;min-height:380px;height:calc(100dvh - 152px - env(safe-area-inset-top) - env(safe-area-inset-bottom));margin-bottom:-28px} /* reicht bis knapp über die Leiste, ohne dass die Seite rutscht */
+#chart-top{display:flex;flex-wrap:wrap;gap:6px 14px}
+.chart-row{position:relative;flex:1 1 330px;min-width:0;display:flex;gap:6px;align-items:center}
 .chart-row .switch{flex:1;min-width:0;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;margin:0;padding:3px;border-radius:22px}
 .chart-row .switch button{min-height:40px;min-width:0;padding:4px 0;font-size:14px}
 .round{flex:none;width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:22px}
 .round svg,.tool svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .round[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
-.chart-info{display:flex;align-items:baseline;gap:8px;margin:0 4px;font-size:13px;color:var(--dim);white-space:nowrap}
-.chart-info b{color:var(--text);font-size:19px;font-variant-numeric:tabular-nums}
-.chart-info span:last-child{margin-left:auto;overflow:hidden;text-overflow:ellipsis}
+.chart-info{flex:1;min-width:0;margin:0 4px;font-size:12px;line-height:1.35;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chart-info b{color:var(--text);font-size:18px;line-height:1.2;font-variant-numeric:tabular-nums}
+#chart-state{display:block;overflow:hidden;text-overflow:ellipsis}
 .chart-info .live::before{content:'';display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--up)}
 .chart-info .bad{color:var(--warn);font-weight:600}
 .chart-box{position:relative;flex:1;min-height:0;margin:0 -8px}
 #chart-canvas{position:absolute;inset:0;z-index:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#chart-hint{position:absolute;top:calc(100% + 6px);left:8px;right:8px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;height:44px;white-space:nowrap;padding:4px 4px 4px 16px;border-radius:22px;background:var(--accent);color:var(--on-accent);font-size:14px;font-weight:600}
-#chart-hint button{min-height:36px;padding:4px 12px;font-size:14px;color:inherit;background:rgb(0 0 0/.14)}
-#chart-now{position:absolute;right:76px;bottom:34px;z-index:1;background:var(--bar)}
+/* Schwebende Werkzeugleiste, am Griff verschiebbar */
+#chart-bar{position:absolute;z-index:2;display:flex;align-items:center;max-width:calc(100% - 16px);height:48px;padding:0 4px 0 0;border-radius:24px;background:var(--bar);-webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);box-shadow:0 8px 24px -8px var(--shadow),inset 0 0 0 1px var(--line);transition:box-shadow .15s}
+#chart-bar.moving{box-shadow:0 14px 34px -6px var(--shadow),inset 0 0 0 1.5px var(--accent)}
+#chart-bar .round,#bar-grip{width:40px;background:none;box-shadow:none}
+#chart-bar .round[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px currentColor}
+#bar-grip{flex:none;width:34px;height:48px;min-height:48px;padding:0 0 0 4px;display:grid;place-items:center;border-radius:24px;color:var(--dim);touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#bar-grip svg{width:22px;height:22px;pointer-events:none;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#chart-bar.small{padding:0}
+#chart-bar.small #bar-grip{width:48px;padding:0;color:var(--text)}
+#chart-bar.small #bar-grip svg{stroke-width:1.8}
+#chart-bar.small>:not(#bar-grip),#chart-bar.drawing>:not(#bar-grip,#chart-hint){display:none}
+#chart-bar.drawing{width:calc(100% - 16px);background:var(--accent);color:var(--on-accent)}
+#chart-bar.drawing #bar-grip{color:inherit}
+#chart-hint{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:10px;white-space:nowrap;font-size:14px;font-weight:600}
+#chart-hint span{min-width:0;white-space:normal;line-height:1.2}
+#chart-hint button{flex:none;min-height:40px;padding:4px 12px;font-size:14px;color:inherit;background:rgb(0 0 0/.14)}
+#chart-now{position:absolute;right:76px;z-index:1;background:var(--bar)}
 #chart-auto{position:absolute;right:0;bottom:0;z-index:1;min-width:60px;min-height:44px;padding:0;display:grid;align-items:end;justify-items:center;background:none}
 #chart-auto span{padding:3px 8px;border-radius:10px;background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:600}
-.favs{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.favs{flex:0 1 auto;min-width:0;display:flex;overflow-x:auto;scrollbar-width:none}
 .favs::-webkit-scrollbar{display:none}
 .favs p{margin:0 6px;font-size:13px;align-self:center}
 body.full{padding-bottom:0}
 body.full header,body.full nav{display:none}
-body.full #v-chart{height:calc(100dvh - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;margin-top:env(safe-area-inset-top)}
+body.full #v-chart{height:calc(100dvh - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;margin:env(safe-area-inset-top) 0 0}
 body.full main{max-width:none}
 #chart-mask{position:absolute;z-index:1;overflow:hidden;touch-action:none;cursor:crosshair;box-shadow:inset 0 0 0 1.5px var(--accent)}
 #selected{position:fixed;left:8px;right:8px;top:calc(6px + env(safe-area-inset-top));z-index:3;max-width:604px;margin:auto;padding:6px 12px 10px;border-radius:26px;background:var(--bar);-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);box-shadow:0 14px 34px -8px var(--shadow),inset 0 0 0 1px var(--line)}
@@ -268,12 +283,16 @@ dialog h3{font-size:16px;margin:16px 0 2px}
 .star{flex:none;width:50px;padding:0;background:none;font-size:25px;color:var(--dim)}
 .star[aria-pressed=true]{color:var(--warn)}
 #foot-jump{flex:none;margin-left:auto;min-height:44px;padding:4px 16px;border-radius:22px;font-size:14px}
-#lines-row{position:relative}
-#lines-switch{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 12px 4px 16px;border-radius:22px;font-size:14px}
+#chart-marks{display:flex;gap:6px;margin-left:auto}
+.with-review #lines-row>:not(#review,#chart-marks,#review-close){display:none}
+.drop{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 12px 4px 16px;border-radius:22px;font-size:14px}
+#chart-pick{font-size:16px;font-weight:700}
+#lines-switch i{font-style:normal}
 #lines-switch.on{color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
-#lines-switch svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-#lines-switch[aria-expanded=true] svg{transform:rotate(180deg)}
-#view-menu{position:absolute;z-index:3;top:calc(100% + 6px);left:0;width:min(290px,100%);overflow:hidden;border-radius:20px;border:1px solid var(--line);background:linear-gradient(var(--glass2),var(--glass2)),var(--bg);box-shadow:0 14px 40px var(--shadow)}
+.drop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.drop[aria-expanded=true] svg{transform:rotate(180deg)}
+.menu{position:absolute;z-index:3;top:calc(100% + 6px);left:0;width:min(290px,100%);overflow:hidden;border-radius:20px;border:1px solid var(--line);background:linear-gradient(var(--glass2),var(--glass2)),var(--bg);box-shadow:0 14px 40px var(--shadow)}
+#pick-menu{display:grid;gap:8px;width:100%;padding:9px;border-radius:22px}
 #view-menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:9px 16px;border-radius:0;background:none;text-align:left;font-weight:600}
 #view-menu button+button{border-top:1px solid var(--line)}
 #view-menu button:focus-visible{outline-offset:-3px}
@@ -285,12 +304,13 @@ dialog h3{font-size:16px;margin:16px 0 2px}
 #lines-card .pale{opacity:.55}
 #lines-card .button{width:100%;margin:6px 0}
 #lines-short:not([hidden])+#foot-jump{margin-left:0;padding:4px 13px}
+#foot-jump:not([hidden])~#chart-marks{margin-left:0}
 #lines-short{flex:1;min-width:0;text-align:right;font-size:14px;line-height:1.3;color:var(--dim);margin-right:4px}
 #lines-short>span{display:inline-block;white-space:nowrap}
 #lines-short.bad{color:var(--warn);font-weight:600}
-#v-chart.with-lines,body.full #v-chart.with-lines,#v-chart.with-foot{height:auto}
+#v-chart.with-lines,body.full #v-chart.with-lines,#v-chart.with-foot{height:auto;margin-bottom:0}
 /* Der Chart ist immer höher als der Footprint, der darunter liegt. In der Großansicht ist nur der Chart da. */
-.with-foot .chart-box{flex:none;height:max(330px,calc(100dvh - 410px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+.with-foot .chart-box{flex:none;height:max(312px,calc(100dvh - 300px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
 body.full .with-foot:not(.with-lines) .chart-box{flex:1;height:auto}
 body.full #foot-card,body.full #foot-jump{display:none}
 #foot-card{margin:6px 0 0;padding:10px 12px 12px;scroll-margin-bottom:calc(96px + env(safe-area-inset-bottom))}
@@ -308,13 +328,13 @@ body.full #foot-card,body.full #foot-jump{display:none}
 #foot-body p{margin:4px 2px 0}
 .f-help{display:grid;grid-template-columns:88px 1fr;gap:12px 14px;align-items:center;margin:12px 0;text-align:center}
 .f-help p{margin:0;text-align:left}
-.with-lines .chart-box{flex:none;height:max(330px,calc(100dvh - 430px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
-body.full .with-lines .chart-box{height:max(260px,calc(100dvh - 260px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+.with-lines .chart-box{flex:none;height:max(312px,calc(100dvh - 300px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+body.full .with-lines .chart-box{height:max(260px,calc(100dvh - 134px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
 .round:disabled{opacity:.4}
 #lines-card{margin:6px 0 0}
 #lines-card .line{display:inline-block;width:18px;height:3px;margin-right:10px;border-radius:2px;vertical-align:middle;background:#a26bff}
 #lines-card .poc{background:#ff9500}
-@media(max-width:350px){#lines-short{font-size:12px}#foot-card{padding:10px 8px}.f-row.head b{font-size:13px;white-space:nowrap}.f-row.head small{font-size:10px}.f-row{gap:0 5px;grid-template-columns:42px repeat(3,minmax(0,1fr))}.f-row small{font-size:11.5px}.f-row .c b{font-size:13px}#lines-switch,#foot-jump{padding:4px 11px;font-size:13px}#selected .actions button,#selected p{font-size:13px}.chart-row .switch button{font-size:13px}#v-chart{gap:4px}}
+@media(max-width:350px){#lines-short{font-size:12px}#foot-card{padding:10px 8px}.f-row.head b{font-size:13px;white-space:nowrap}.f-row.head small{font-size:10px}.f-row{gap:0 5px;grid-template-columns:42px repeat(3,minmax(0,1fr))}.f-row small{font-size:11.5px}.f-row .c b{font-size:13px}.drop,#foot-jump{padding:4px 10px;font-size:13px}#chart-pick{font-size:14px}#lines-switch i{display:none}.chart-info{font-size:11px;margin:0}.chart-info b{font-size:16px}#selected .actions button,#selected p{font-size:13px}.chart-row .switch button{font-size:13px}#v-chart{gap:4px}}
 
 /* Chart-Schule */
 .lesson{min-height:58px;color:var(--text);text-decoration:none}
@@ -345,7 +365,7 @@ body.full .with-lines .chart-box{height:max(260px,calc(100dvh - 260px - env(safe
 #p-saved:empty{display:none}
 #p-saved{margin:8px 0 0}
 /* Sehr kleine Handys: Chart nicht unter 230 px, dann lässt sich die Seite etwas schieben. */
-@media (max-height:600px){body:not(.full) #v-chart{height:auto}body:not(.full) #v-chart:not(.with-lines,.with-foot) .chart-box{flex:none;height:230px}}
+@media (max-height:540px){body:not(.full) #v-chart{height:auto;margin-bottom:0}body:not(.full) #v-chart:not(.with-lines,.with-foot) .chart-box{flex:none;height:290px}}
 /* Journal: fertige Trades als Zeilen, Verlauf und Aufteilung */
 details>summary>strong{margin-left:auto;margin-right:10px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
 details>summary>strong.up{color:var(--up)}details>summary>strong.down{color:var(--down)}
@@ -369,6 +389,5 @@ details>summary>strong.up{color:var(--up)}details>summary>strong.down{color:var(
 .parts th:first-child{width:35%;padding-left:0;text-align:left}.parts th:last-child{width:27%}
 .parts thead th{font-size:13px;color:var(--dim)}.parts td.up,.parts td.down{font-weight:650}
 /* Übung aus dem Journal über dem Chart */
-#review{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
-#review span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
-#review button{min-height:40px;padding:4px 14px;font-size:14px}#review .round{width:40px;height:40px;padding:0}
+#review{flex:1;min-width:0;display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.25;font-weight:600}
+#review span{flex:1;min-width:0}

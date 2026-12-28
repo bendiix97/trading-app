@@ -1,5 +1,6 @@
 // Reine Rechen- und Prüfregeln für den Chart. Kein Zugriff auf Anzeige oder Netz.
 import { MIN_CRV, pct, perCoin, type Fees, type Side } from './calc';
+import { readPlace, type Place } from './chartBar';
 import { COINS, type Coin } from './coins';
 import { ema, type Bar } from './signals';
 import { dec } from './format';
@@ -47,7 +48,7 @@ export const VIEWS = { aus: { name: 'Aus', frame: null, small: 'Nur der Chart' }
 export type View = keyof typeof VIEWS;
 export const viewFits = (v: View, coin: Coin) => v !== 'linien' || coin === 'btc';
 
-export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[]; view: View }
+export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[]; view: View; bar: Place }
 const known = <T extends string>(set: object, v: unknown): v is T => typeof v === 'string' && Object.hasOwn(set, v);
 const list = <T>(v: unknown, ok: (x: unknown) => boolean, fallback: T[]): T[] => (Array.isArray(v) ? [...new Set(v.filter(ok))] as T[] : fallback);
 export function readSettings(raw: unknown): Settings {
@@ -59,6 +60,7 @@ export function readSettings(raw: unknown): Settings {
     indicators: list<IndicatorId>(r.indicators, (i) => known(INDICATORS, i), ['VOL']).filter((i) => !INDICATORS[i].below || ++below <= MAX_BELOW),
     hidden: r.hidden === true, view: known<View>(VIEWS, r.view) ? r.view : r.lines === true ? 'linien' : 'aus', // lines: so hieß es vor der Auswahl
     favorites: list<Tool>(r.favorites, (t) => known(TOOLS, t), ['long', 'short', 'segment', 'horizontalStraightLine', 'fib']),
+    bar: readPlace(r.bar),
   };
 }
 
