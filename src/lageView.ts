@@ -49,7 +49,7 @@ function card(id: Coin, now: number): string {
   const m = h1 ? movement(h1, h.data!.at(-1)!.c) : null, l = d1 ? longTerm(d1) : null;
   const vol = h1 ? volume(h1) : null, week = d1 ? changeOver(d1, 7) : null, month = d1 ? changeOver(d1, 30) : null, x = d1 ? extremes(d.data!, d.data!.at(-1)!.c) : null;
   const missing = (v: { loading: boolean; data: unknown }) => (v.loading && !v.data ? 'Wird geladen …' : 'Gerade keine aktuellen Kerzen von Kraken');
-  return `<section class="card lage ${view.status}"><div class="which"><i class="${id}" aria-hidden="true">${coin.icon}</i><h2>${coin.name}</h2><div><strong>${price === null ? DASH : format(price)}</strong>${badge(view)}<small>${meta(source, view, now)}</small></div></div>
+  return `<section class="card lage ${view.status}"><a class="which" href="#chart" data-coin="${id}"><i class="${id}" aria-hidden="true">${coin.icon}</i><h2>${coin.name} <b aria-hidden="true">›</b></h2><div><strong>${price === null ? DASH : format(price)}</strong>${badge(view)}<small>${meta(source, view, now)}</small></div></a>
     ${m ? row('Bewegung in 24 Stunden', `${pct(m.range)} zwischen Hoch und Tief, üblich sind ${pct(m.usual)}${m.fast === null ? '' : `. In rund 3 Stunden ${signed(m.fast)}`}`, m.strong ? 'Stark' : 'Normal', m.strong) : row('Bewegung in 24 Stunden', missing(h), DASH)}
     ${vol !== null ? row('Handelsvolumen in 24 Stunden', '100 % ist ein üblicher Tag', `${dec(vol * 100, 0)} %`) : row('Handelsvolumen in 24 Stunden', missing(h), DASH)}
     ${week !== null && month !== null ? row('Veränderung in 30 Tagen', `In 7 Tagen ${signed(week)}`, signed(month)) : row('Veränderung in 30 Tagen', missing(d), DASH)}

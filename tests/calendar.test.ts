@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCalendar, trafficLight, type Calendar } from '../src/calendar';
+import { chartMarks, parseCalendar, trafficLight, type Calendar } from '../src/calendar';
 // @ts-expect-error reines JavaScript ohne Typen
 import { bls, collect, parseBea, parseEcb, parseFed, parseFedNews, zoned } from '../scripts/termine.mjs';
 
@@ -31,11 +31,11 @@ describe('amtliche Seiten lesen', () => {
   it('EZB: nur der Tag mit Entscheid', () => expect(parseEcb(ECB, now).events.map((e: { at: number }) => iso(e.at))).toEqual(['2027-02-04T13:15', '2027-02-04T13:45', '2027-07-22T12:15', '2027-07-22T12:45']));
   it('BEA: BIP und PCE, keine Regionaldaten', () => expect(parseBea(BEA, now).events.map((e: { kind: string }) => e.kind)).toEqual(['bip', 'pce']));
   it('BEA/EZB: leer ist ein Fehler', () => { expect(() => parseBea('', now)).toThrow(); expect(() => parseEcb('', now)).toThrow(); });
-  it('BLS: 24 Termine an Werktagen, 8:30 Uhr New York', () => {
+  it('BLS: 26 Termine an Werktagen, 8:30 Uhr New York', () => {
     const list = bls().events as { at: number }[];
-    expect(list).toHaveLength(24);
+    expect(list).toHaveLength(26);
     for (const e of list) expect([1, 2, 3, 4, 5]).toContain(new Date(e.at).getUTCDay());
-    expect(iso(list[0]!.at)).toBe('2027-01-08T13:30');
+    expect(list.map((e) => iso(e.at)).sort().slice(0, 3)).toEqual(['2026-12-04T13:30', '2026-12-10T13:30', '2027-01-08T13:30']);
   });
   it('Meldungen: nur Links zur Fed', () => {
     expect(parseFedNews(RSS)[0]).toMatchObject({ title: 'Fed & Zinsen', url: 'https://www.federalreserve.gov/a.htm' });
@@ -51,6 +51,16 @@ describe('sammeln', () => {
     const c = parseCalendar(later);
     expect(c.time).toBe(at27);
     expect(c.events.length).toBe(parseCalendar(good).events.length);
+  });
+  it('Vergangenes bleibt 35 Tage, auch wenn die Quelle es streicht', async () => {
+    const ezb = (d: { sources: { id: string; events: { at: number }[] }[] }) => d.sources.find((s) => s.id === 'ezb')!.events.map((e) => iso(e.at).slice(0, 10)), day = Date.UTC(2027, 1, 5);
+    const src = (u: string) => (u.includes('bea') ? BEA.replaceAll('20270128', '20270928') : page(u)!), good = await collect(day - 2 * 24 * H, async (u: string) => src(u)), short = ECB.split('<dt>24/02')[1]!;
+    const at = (t: number, live: unknown = good) => collect(t, async (u: string) => (u.includes('ecb') ? `<dt>24/02${short}` : u.includes('github') ? JSON.stringify(live) : src(u)));
+    const next = await at(day);
+    expect(ezb(next)).toEqual(['2027-02-04', '2027-02-04', '2027-07-22', '2027-07-22']);
+    expect(ezb(await at(day + 24 * H, next))).toHaveLength(4); // nicht doppelt
+    expect(ezb(await at(day + 40 * 24 * H, next))).toEqual(['2027-07-22', '2027-07-22']);
+    expect(ezb(await at(Date.UTC(2027, 1, 3)))).toEqual(['2027-07-22', '2027-07-22']); // noch nicht vergangen: verschoben oder abgesagt
   });
   it('kein alter Stand: Fehler statt Lücke', async () => { await expect(collect(at27, async (u: string) => { if (u.includes('ecb') || u.includes('github')) throw new Error('aus'); return page(u)!; })).rejects.toThrow(); });
 });
@@ -76,4 +86,11 @@ describe('Ampel', () => {
 });
 describe('Datei prüfen', () => {
   it('Kaputtes fällt auf', () => { for (const x of [null, {}, { sources: [] }]) expect(() => parseCalendar(x)).toThrow(); });
+});
+describe('Termine im Chart', () => {
+  const e = (at: number, kind: string) => ({ at, title: 'Titel', kind, source: 'q' });
+  const cal = (time: number): Calendar => ({ time, until: now + 999 * H, sources: [], news: { checked: now, items: [] }, events: [e(now - 50 * H, 'jobs'), e(now - H, 'zins-us'), e(now - H / 2, 'presse-us'), e(now + 47 * H, 'bip'), e(now + 47 * H, 'cpi'), e(now + 49 * H, 'pce'), e(now + H, 'neu')] });
+  it('ab der ersten Kerze bis zwei Tage voraus, Gleichzeitiges zusammen, ohne Pressekonferenz', () => expect(chartMarks(cal(now), now - 10 * H, now)).toEqual([{ at: now - H, text: 'US-Zinsen' }, { at: now + 47 * H, text: 'US-Inflation, BIP' }]));
+  it('alte Daten: nichts Kommendes', () => expect(chartMarks(cal(now - 80 * H), now - 10 * H, now).map((m) => m.at)).toEqual([now - H]));
+  it('ohne Daten nichts', () => expect(chartMarks(null, 0, now)).toEqual([]));
 });

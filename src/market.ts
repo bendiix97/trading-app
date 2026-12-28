@@ -35,10 +35,10 @@ export function priceCard(coin: Coin, now: number): string {
   // Alter Kurs gegen neue Kerze wäre falsch: immer zum Zeitpunkt des Kurses vergleichen.
   const ch = p !== null && c.data && v.time !== null ? change24h(p, c.data, v.time) : null;
   const cls = ch === null || ch === 0 ? '' : ch > 0 ? 'up' : 'down';
-  return `<section class="card coin ${v.status}" data-price="${coin}"><h2>${name} <span>${symbol}</span>${badge(v)}</h2>
+  return `<a class="card coin ${v.status}" href="#chart" data-price="${coin}" data-coin="${coin}"><h2>${name} <span>${symbol}</span><b aria-hidden="true">›</b>${badge(v)}</h2>
     <div class="quote"><div>${big(p === null ? DASH : money(p))}<div class="change ${cls}">${ch === null ? DASH : signedPct(ch)} <span>24 Std.</span></div></div>
     <div class="${cls}">${ch === null || !c.data ? '' : sparkline(last24h(c.data, v.time!), p!, money)}</div></div>
-    <small>${isLive(now) ? 'Kraken · live' : meta('ticker', v, now)}${p !== null && ch === null ? ' · Vergleich mit gestern fehlt' : ''}</small></section>`;
+    <small>${isLive(now) ? 'Kraken · live' : meta('ticker', v, now)}${p !== null && ch === null ? ' · Vergleich mit gestern fehlt' : ''}</small></a>`;
 }
 
 const FNG: Record<string, string> = {

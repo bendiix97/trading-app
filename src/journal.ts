@@ -6,7 +6,7 @@ import { DAY, follow, fundingOf, type Position, type Trend, type TrendCoin } fro
 
 export type Kind = 'uebung' | 'echt';
 export interface Exit { price: number; order: 'limit' | 'market'; date: string; at: number; rulesKept: boolean | null; feeling: string; auto?: { minutes: number; both: boolean }; trend?: { how: 'stop' | 'trail'; funding: number; missing: number } } // rulesKept null: noch nicht beantwortet · auto: von der App in Kerzen dieser Länge gefunden · trend: Ende eines Trendfolge-Trades, Funding in Dollar je Coin (positiv: gezahlt), fehlende Stunden
-export interface Watch { filled: number | null; until: number } // Übung: Einstieg erreicht um, geprüft bis
+export interface Watch { filled: number | null; until: number; seen?: [number, number] | null } // Übung: Einstieg erreicht um, geprüft bis · seen: tiefster und höchster Kurs in den Kerzen zwischen Einstieg und Ausstieg. null: noch keine ganze Kerze, fehlt: nicht von Anfang an beobachtet
 export interface Trade {
   coin?: Coin; currency?: Currency; // fehlen bei älteren Trades: Bitcoin in Euro
   id: string; kind: Kind; mode: Mode; side: Side; date: string; createdAt: number; updatedAt: number;
@@ -113,7 +113,8 @@ export function isTrade(t: any): t is Trade {
     && !!t.fees && ['entry', 'stop', 'target', 'open'].every((k) => isNum(t.fees[k], 0, 5))
     && isText(t.reason) && typeof t.ruleBreak === 'boolean' && validExit(t.exit, t.date, t.trend !== undefined)
     && (t.manual === undefined || (!!t.manual && isNum(t.manual.at, 1, 1e14) && isPrice(t.manual.planned) && t.kind === 'uebung' && !!t.watch))
-    && (t.watch === undefined || (!!t.watch && isNum(t.watch.until, 1, 1e14) && (t.watch.filled === null || isNum(t.watch.filled, 1, 1e14))));
+    && (t.watch === undefined || (!!t.watch && isNum(t.watch.until, 1, 1e14) && (t.watch.filled === null || isNum(t.watch.filled, 1, 1e14))
+      && (t.watch.seen == null || (Array.isArray(t.watch.seen) && t.watch.seen.length === 2 && t.watch.seen.every(isPrice) && t.watch.seen[0] <= t.watch.seen[1]))));
 }
 
 export interface JournalFile { app: 'trade-check'; version: 1; goal: number; trades: Trade[]; tests?: Retest[] } // tests: Retest-Tests, fehlen in älteren Sicherungen

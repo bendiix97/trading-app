@@ -43,3 +43,12 @@ export function trafficLight(c: Calendar | null, now: number): Light {
   if (!c || now - c.time > MAX_AGE || c.until < now + 2 * HOUR) return { color: 'unknown', events: [], until: null };
   return { color: 'green', events: [], until: null };
 }
+
+const SHORT: Record<string, string> = { 'zins-us': 'US-Zinsen', 'zins-ezb': 'EZB-Zinsen', cpi: 'US-Inflation', pce: 'US-Inflation', jobs: 'US-Arbeitsmarkt', bip: 'BIP' }; // die Pressekonferenz folgt eine halbe Stunde nach den Zinsen
+export interface Mark { at: number; text: string }
+/** Termine für den Chart, bis zwei Tage voraus. Sind die Daten alt, fehlen kommende Termine: Sie können verschoben sein. */
+export function chartMarks(c: Calendar | null, from: number, now: number): Mark[] {
+  const all = new Map<number, string[]>();
+  for (const { at, kind } of c?.events ?? []) if (SHORT[kind] && at >= from && at <= (now - c!.time > MAX_AGE ? now : now + 48 * HOUR)) all.set(at, [...(all.get(at) ?? []), SHORT[kind]!]);
+  return [...all].map(([at, names]) => ({ at, text: [...new Set(names.sort((a, b) => b.length - a.length))].join(', ') }));
+}

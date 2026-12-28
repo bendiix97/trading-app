@@ -83,16 +83,19 @@ export function parseFedNews(xml) {
 }
 
 // Die BLS verbietet automatische Abrufe. Deshalb von Hand übernommen aus dem amtlichen Jahresplan (8:30 Uhr New York).
-// Quelle: whitehouse.gov, „Schedule of Release Dates for Principal Federal Economic Indicators for 2027“. Jeden Herbst ergänzen.
+// Quelle: whitehouse.gov, „Schedule of Release Dates for Principal Federal Economic Indicators“ für 2026 und 2027. Jeden Herbst ergänzen, den letzten Dezember stehen lassen.
 const BLS = {
   checked: Date.UTC(2026, 11, 26, 12), until: ny(2027, 12, 31, 23, 59),
-  jobs: ['01-08', '02-05', '03-05', '04-02', '05-07', '06-04', '07-02', '08-06', '09-03', '10-08', '11-05', '12-03'],
-  cpi: ['01-13', '02-11', '03-10', '04-13', '05-12', '06-10', '07-14', '08-11', '09-14', '10-14', '11-10', '12-10'],
+  jobs: ['2026-12-04', '2027-01-08', '2027-02-05', '2027-03-05', '2027-04-02', '2027-05-07', '2027-06-04', '2027-07-02', '2027-08-06', '2027-09-03', '2027-10-08', '2027-11-05', '2027-12-03'],
+  cpi: ['2026-12-10', '2027-01-13', '2027-02-11', '2027-03-10', '2027-04-13', '2027-05-12', '2027-06-10', '2027-07-14', '2027-08-11', '2027-09-14', '2027-10-14', '2027-11-10', '2027-12-10'],
 };
 export function bls() {
-  const make = (list, title, kind) => list.map((x) => ({ at: ny(2027, +x.slice(0, 2), +x.slice(3), 8, 30), title, kind }));
+  const make = (list, title, kind) => list.map((x) => ({ at: ny(...x.split('-').map(Number), 8, 30), title, kind }));
   return { events: [...make(BLS.jobs, 'US-Arbeitsmarktbericht', 'jobs'), ...make(BLS.cpi, 'US-Inflation (CPI)', 'cpi')], until: BLS.until };
 }
+
+// Am 17.12.2026 entschied die EZB, bevor die Datei Vergangenes behielt (ecb.europa.eu, „Monetary policy decisions“). Kann ab Februar 2027 weg.
+const LATE = { ezb: [{ at: zoned(2026, 12, 17, 14, 15, 'Europe/Berlin'), title: 'EZB-Zinsentscheid', kind: 'zins-ezb' }, { at: zoned(2026, 12, 17, 14, 45, 'Europe/Berlin'), title: 'Pressekonferenz der EZB', kind: 'presse-ezb' }] };
 
 async function load(url) {
   const r = await fetch(url, { signal: AbortSignal.timeout(20_000), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; trade-check-kalender)' } });
@@ -124,8 +127,13 @@ export async function collect(now, get = load) {
     console.warn(`Meldungen: ${e.message}`);
     news = (await previous()).news;
   }
-  const keep = (e) => e.at > now - 2 * 86400_000;
-  return { sources: sources.map((s) => ({ ...s, events: s.events.filter(keep) })), news };
+  // Vergangenes zeigt der Chart. Die EZB nimmt es von ihrer Seite, dann kommt es aus dem letzten veröffentlichten Stand.
+  const before = await previous().catch((e) => { console.warn(`Vergangene Termine: ${e.message}`); return null; });
+  const all = (s) => {
+    const past = [...(before?.sources.find((x) => x.id === s.id)?.events ?? []), ...(LATE[s.id] ?? [])].filter((e) => e.at < now && !s.events.some((x) => x.at === e.at && x.kind === e.kind));
+    return [...new Map([...past, ...s.events].map((e) => [`${e.at} ${e.kind}`, e])).values()].filter((e) => e.at > now - 35 * 86400_000);
+  };
+  return { sources: sources.map((s) => ({ ...s, events: all(s) })), news };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

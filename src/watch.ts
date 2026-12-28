@@ -1,6 +1,6 @@
 // Prüft offene Übungs-Trades mit Kraken-Kerzen und trägt das Ergebnis ein. Holt beim Öffnen nach, was inzwischen passiert ist.
 import { pairOf } from './coins';
-import { follow, startOf, stitch, type Piece } from './follow';
+import { follow, seenBetween, startOf, stitch, type Piece } from './follow';
 import { berlinDay, type Trade } from './journal';
 import { journal } from './journalStore';
 import { fetchPatiently, parsers } from './sources';
@@ -16,13 +16,13 @@ export const checkSoon = (id: string) => void soon.add(id);
 let busy = false;
 export const lookAt = (id: string): Look => looks.get(id) ?? { state: 'loading', price: null, time: null };
 
-async function load(t: Trade): Promise<Piece[]> {
+async function load(t: Trade, from = startOf(t)): Promise<Piece[]> {
   const coin = t.coin ?? 'btc', currency = t.currency ?? 'eur', pieces: Piece[] = [];
   for (const minutes of STEPS) {
     const bars = parsers.bars(coin, currency)(await fetchPatiently(`https://api.kraken.com/0/public/OHLC?pair=${pairOf(coin, currency).query}&interval=${minutes}`));
     if (!bars.length) throw new Error('Keine Kerzen');
     pieces.push({ minutes, bars });
-    if (bars[0]!.t * 1000 <= startOf(t)) break;
+    if (bars[0]!.t * 1000 <= from) break;
   }
   return pieces;
 }
@@ -69,6 +69,30 @@ export async function watchTrades(skip: () => string | null, done: (changed: boo
       soon.delete(id);
       if (journal.trades.some((t) => t.id === id && !t.exit)) changed = (await check(id, skip)) || changed;
     }
+  } finally { busy = false; }
+  done(changed);
+}
+
+const given = new Set<string>(); // hier hat es nicht geklappt, bis zum nächsten Start der App nicht noch einmal versuchen
+/** Holt für fertige Übungen von früher nach, wie weit der Kurs unterwegs ging. Nur, wenn die App das Ende selbst gefunden hat: Sonst ist die Uhrzeit nicht sicher. */
+export async function catchUp(done: (changed: boolean) => void): Promise<void> {
+  const open = (t: Trade) => t.kind === 'uebung' && !!t.exit?.auto && !!t.watch?.filled && t.watch.seen === undefined && !given.has(t.id);
+  const first = busy ? undefined : journal.trades.find(open);
+  if (!first) return;
+  busy = true;
+  const pair = (t: Trade) => pairOf(t.coin ?? 'btc', t.currency ?? 'eur').label, same = journal.trades.filter((t) => open(t) && pair(t) === pair(first));
+  let changed = false;
+  try {
+    const steps = stitch(await load(first, Math.min(...same.map((t) => t.watch!.filled!))));
+    for (const { id } of same) {
+      const t = journal.trades.find((x) => x.id === id);
+      if (!t || !open(t)) continue;
+      const seen = seenBetween(steps, t.watch!.filled!, t.exit!.at);
+      if (seen === undefined || !journal.track({ ...t, watch: { ...t.watch!, seen } })) given.add(id); else changed = true;
+    }
+  } catch (e) {
+    console.warn('Übung', e);
+    same.forEach((t) => given.add(t.id));
   } finally { busy = false; }
   done(changed);
 }

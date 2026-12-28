@@ -1,6 +1,7 @@
 // Eigene Zeichenwerkzeuge und Indikatoren für den Chart-Baukasten KLineChart.
 import { getFigureClass, registerFigure, registerIndicator, registerOverlay, utils, type Chart, type KLineData, type OverlayFigure, type OverlayTemplate, type YAxis } from 'klinecharts';
 import type { Fees, Side } from './calc';
+import type { Mark } from './calendar';
 import { atrLine, macd, netText, position, stochastic, type Candle } from './chartTools';
 import { dec } from './format';
 import { valueAt, type Steps } from './trendChart';
@@ -131,25 +132,58 @@ custom.push({
 });
 
 /** Übung aus dem Journal, fest eingezeichnet: Punkte sind Einstieg und Ausstieg. end: genau, wenn die App das Ende in den Kerzen gefunden hat. */
-export interface Reviewed { stop: number; target: number; filled: boolean; end: 'offen' | 'genau' | 'ungefähr' }
+export interface Reviewed { stop: number; target: number; filled: boolean; end: 'offen' | 'genau' | 'ungefähr' | 'linien' } // linien: echter Trade, nur Preise über die ganze Breite, die Uhrzeit kennt die App nicht
 custom.push({
   name: 'review', totalStep: 2,
   createPointFigures: ({ chart, coordinates: [a, b], overlay, bounding, yAxis }) => {
     if (!a || !b) return [];
     const { stop, target, filled, end } = overlay.extendData as Reviewed, y = (v: number) => yAxis!.convertToPixel(v), wide = Math.max(6, chart.getBarSpace().bar);
-    const x = a.x, right = end === 'offen' ? Math.max(b.x + 40, x + wide) : Math.max(b.x, x + wide), [goal, loss] = [y(target), y(stop)], up = goal < a.y;
+    const whole = end === 'linien', x = whole ? 0 : a.x, right = whole ? bounding.width : end === 'offen' ? Math.max(b.x + 40, x + wide) : Math.max(b.x, x + wide), [goal, loss] = [y(target), y(stop)], up = goal < a.y;
     if (right < 0 || x > bounding.width) return [];
     const line = (from: { x: number; y: number }, to: { x: number; y: number }, more = {}): OverlayFigure => ({ type: 'line', ignoreEvent: true, attrs: { coordinates: [from, to] }, styles: { color: context.text, size: 1.5, ...more } });
     const dot = (at: { x: number; y: number }): OverlayFigure => ({ type: 'circle', ignoreEvent: true, attrs: { x: at.x, y: at.y, r: 5 }, styles: { style: 'stroke_fill', color: context.text, borderColor: context.back, borderSize: 2 } });
     const quiet = (f: OverlayFigure): OverlayFigure => ({ ...f, ignoreEvent: true }), place = (v: number, away: number) => Math.min(Math.max(v + away, legendHeight(chart) + 11), bounding.height - 11);
-    const mid = Math.max(30, Math.min((Math.max(x, 0) + Math.min(right, bounding.width)) / 2, bounding.width - 30)), name = (text: string, at: number, color: string) => label(mid, at, text, color, { align: 'center' }, { color, backgroundColor: `${context.back}99` });
-    const out = [quiet(rect(x, a.y, right, goal, context.up, '1f')), quiet(rect(x, a.y, right, loss, context.down, '1f')), line({ x, y: a.y }, { x: right, y: a.y })];
-    if (end !== 'offen') out.push(line({ x, y: a.y }, { x: b.x, y: b.y }, { style: 'dashed', dashedValue: [4, 3] }));
+    const mid = whole ? 34 : Math.max(30, Math.min((Math.max(x, 0) + Math.min(right, bounding.width)) / 2, bounding.width - 30)), name = (text: string, at: number, color: string, shift = 0) => label(mid + shift, at, text, color, { align: 'center' }, { color, backgroundColor: `${context.back}99` });
+    const flat = (at: number, color: string, more = {}) => line({ x, y: at }, { x: right, y: at }, { color, ...more }), dashed = { style: 'dashed', dashedValue: [4, 3] };
+    const out = whole ? [flat(goal, context.up, dashed), flat(loss, context.down, dashed), flat(a.y, context.text)] : [quiet(rect(x, a.y, right, goal, context.up, '1f')), quiet(rect(x, a.y, right, loss, context.down, '1f')), flat(a.y, context.text)];
+    if (end === 'genau' || end === 'ungefähr') out.push(line({ x, y: a.y }, { x: b.x, y: b.y }, dashed));
     const away = (v: number) => (v < 0 ? ' ↑' : v > bounding.height ? ' ↓' : ''); // liegt außerhalb des Bildes
     out.push(name(`Ziel${away(goal)}`, place(goal, up ? -11 : 11), context.up), name(`Stop${away(loss)}`, place(loss, up ? 11 : -11), context.down));
+    if (whole) out.push(name(`Einstieg${away(a.y)}`, place(a.y, up ? 11 : -11), context.text, 64)); // daneben, sonst verdeckt es bei kleinem Abstand den Stop
     if (filled) out.push(dot({ x, y: a.y }));
     if (end === 'genau') out.push(dot(b));
     return out;
+  },
+});
+
+/** Genaue Stelle eines Zeitpunkts, auch mitten in einer Kerze oder nach der letzten. step: Länge einer Kerze in Millisekunden. */
+function timeline(chart: Chart, step: number): (t: number) => number {
+  // Beim Schieben läuft das hier für jedes Bild: eine Umrechnung für alle Zeitpunkte
+  const bars = chart.getDataList(), space = chart.getBarSpace().bar, first = Math.max(0, chart.getVisibleRange().from), left = (chart.convertToPixel({ dataIndex: first }, { paneId: 'candle_pane' }) as { x: number }).x;
+  return (t) => {
+    let a = 0, b = bars.length - 1;
+    while (a < b) { const m = (a + b + 1) >> 1; if (bars[m]!.timestamp <= t) a = m; else b = m - 1; }
+    const part = (t - bars[a]!.timestamp) / step, inside = a < bars.length - 1 ? Math.min(part, 1) : part;
+    return left + (a - first + inside - 0.5) * space;
+  };
+}
+
+/** Große Termine: dünne senkrechte Linie, der Name ganz unten in einer Zeile. Liegen zwei zu eng, fehlt der ältere Name, bis man näher heranzoomt. */
+export interface NewsDrawing { marks: Mark[]; step: number }
+custom.push({
+  name: 'news', totalStep: 1, needDefaultYAxisFigure: false,
+  createPointFigures: ({ chart, overlay, bounding: { width, height } }) => {
+    if (!chart.getDataList().length) return [];
+    const { marks, step } = overlay.extendData as NewsDrawing, x = timeline(chart, step), top = legendHeight(chart) + 4;
+    let free = width; // so weit reicht der Platz nach rechts
+    return [...marks].sort((a, b) => b.at - a.at).flatMap(({ at, text }) => {
+      const a = x(at), half = text.length * 3 + 4, middle = Math.max(half, Math.min(a, width - half)), fits = middle + half <= free;
+      if (a < 0 || a > width) return [];
+      const line: OverlayFigure = { type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x: a, y: top }, { x: a, y: height - (fits ? 18 : 0) }] }, styles: { style: 'dashed', dashedValue: [3, 4], size: 1, color: `${context.text}66` } };
+      if (!fits) return [line];
+      free = middle - half - 4;
+      return [line, label(middle, height - 9, text, context.text, { align: 'center' }, { color: context.text, backgroundColor: `${context.back}99`, size: 11, weight: 500, paddingLeft: 3, paddingRight: 3, paddingTop: 1, paddingBottom: 1 })];
+    });
   },
 });
 
@@ -170,15 +204,7 @@ custom.push({
   createPointFigures: ({ chart, overlay, bounding, yAxis }) => {
     const drawing = overlay.extendData as TrendDrawing, { step, digits, running } = drawing, { from, to: edge } = seen(chart, step), past = edge !== Infinity, marks = marksAt(drawing, edge), space = chart.getBarSpace().bar, bars = chart.getDataList(), out: OverlayFigure[] = [], width = bounding.width;
     if (!bars.length) return out;
-    // Beim Schieben läuft das hier für jedes Bild: eine Umrechnung für alle Tage, und unsichtbare Tage gar nicht
-    const first = Math.max(0, chart.getVisibleRange().from), left = (chart.convertToPixel({ dataIndex: first }, { paneId: 'candle_pane' }) as { x: number }).x;
-    /** Genaue Stelle eines Zeitpunkts, auch mitten in einer Kerze. So passt ein Tageswechsel auf jeder Zeiteinheit. */
-    const x = (t: number) => {
-      let a = 0, b = bars.length - 1;
-      while (a < b) { const m = (a + b + 1) >> 1; if (bars[m]!.timestamp <= t) a = m; else b = m - 1; }
-      const part = (t - bars[a]!.timestamp) / step, inside = a < bars.length - 1 ? Math.min(part, 1) : part;
-      return Math.max(-10, Math.min(width + 10, left + (a - first + inside - 0.5) * space));
-    };
+    const exact = timeline(chart, step), x = (t: number) => Math.max(-10, Math.min(width + 10, exact(t))); // so passt ein Tageswechsel auf jeder Zeiteinheit
     const y = (v: number) => yAxis!.convertToPixel(v), see = visible(yAxis!);
     const line = (coordinates: { x: number; y: number }[], color: string, more = {}): OverlayFigure => ({ type: 'line', ignoreEvent: true, attrs: { coordinates }, styles: { color, size: 2, ...more } });
     const stairs = (list: Steps, color: string) => {

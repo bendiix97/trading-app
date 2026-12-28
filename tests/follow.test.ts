@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { follow, stitch, type Step } from '../src/follow';
+import { follow, seenBetween, stitch, type Step } from '../src/follow';
 import { fromFile, isTrade, monthGoal, toFile, type Trade } from '../src/journal';
 
 const T = 1_790_000_040 - (1_790_000_040 % 86400); // Tagesanfang in Sekunden
@@ -20,7 +20,7 @@ describe('Übungs-Trade verfolgen', () => {
     expect(follow(short(), bars([flat, [100, 105, 91, 91]])).hit?.how).toBe('stop');
   });
   it('beides in einer Kerze: Stop, mit Hinweis', () => expect(follow(make(), bars([flat, [100, 111, 94, 100]])).hit).toMatchObject({ how: 'stop', both: true }));
-  it('läuft noch', () => expect(follow(make(), bars([flat, flat]))).toEqual({ watch: { filled: (T + 30) * 1000, until: (T + 60) * 1000 }, hit: null, unclear: false }));
+  it('läuft noch', () => expect(follow(make(), bars([flat, flat]))).toEqual({ watch: { filled: (T + 30) * 1000, until: (T + 60) * 1000, seen: [99, 101] }, hit: null, unclear: false }));
   it('Einstieg nie erreicht: weder Gewinn noch Verlust', () => {
     const f = follow(make(), bars([[104, 105, 103, 104], [104, 112, 103, 111]]));
     expect(f).toMatchObject({ hit: null, unclear: false, watch: { filled: null } });
@@ -67,5 +67,34 @@ describe('Journal mit automatischem Ergebnis', () => {
     expect(fromFile(toFile(6, [auto])).trades).toEqual([auto]);
     expect(isTrade({ ...auto, watch: { filled: 'x', until: 6 } })).toBe(false);
     expect(isTrade({ ...auto, exit: { ...auto.exit!, auto: { minutes: 0, both: false } } })).toBe(false);
+  });
+});
+
+describe('Wie weit ging es unterwegs?', () => {
+  const at = (i: number) => (T + i * 60) * 1000;
+  it('zählt nur Kerzen zwischen Einstieg und Ausstieg', () => {
+    const f = follow(make({ createdAt: at(0) }), bars([[104, 109, 103, 104], [104, 108, 99, 100], [100, 106, 97, 104], [104, 105, 98, 99], [99, 109, 94, 95]]));
+    expect(f).toMatchObject({ hit: { how: 'stop', at: at(4) }, watch: { filled: at(1), seen: [97, 106] } });
+  });
+  it('sammelt über mehrere Prüfungen, auch mit gröberen Kerzen', () => {
+    const t = make({ createdAt: at(0) }), first = follow(t, bars([flat, [100, 103, 98, 102]])).watch;
+    expect(first.seen).toEqual([98, 103]);
+    const next = follow({ ...t, watch: first }, bars([[100, 107, 96, 100], [100, 104, 99, 100]], 5));
+    expect(next.watch.seen).toEqual([98, 104]); // die erste grobe Kerze enthält den Einstieg
+  });
+  it('noch keine ganze Kerze: null, ohne Einstieg nichts', () => {
+    expect(follow(make(), bars([flat])).watch.seen).toBeNull();
+    expect(follow(make(), bars([[104, 105, 103, 104]])).watch).not.toHaveProperty('seen');
+  });
+  it('erst später beobachtet: bleibt unbekannt', () => expect(follow(make({ watch: { filled: at(0), until: at(1) } }), bars([flat, flat, flat])).watch).not.toHaveProperty('seen'));
+  it('nachholen: nur ganze Kerzen dazwischen', () => {
+    const steps = bars([[100, 120, 80, 100], [100, 104, 99, 103], [103, 106, 98, 99], [99, 130, 70, 95]]);
+    expect(seenBetween(steps, at(0), at(3))).toEqual([98, 106]);
+    expect(seenBetween(steps, at(0), at(1))).toBeNull();
+    expect(seenBetween(steps, at(0) - 1000, at(3))).toBeUndefined(); // reicht nicht so weit zurück
+  });
+  it('Sicherung: beschädigte Werte werden abgelehnt', () => {
+    const w = (seen: unknown) => isTrade(make({ watch: { filled: at(0), until: at(1), seen } as Trade['watch'] }));
+    expect([w([98, 104]), w(null), w(undefined), w([104, 98]), w([1]), w('x'), w([-1, 5])]).toEqual([true, true, true, false, false, false, false]);
   });
 });

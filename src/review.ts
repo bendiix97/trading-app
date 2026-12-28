@@ -1,7 +1,7 @@
 // Auswertung fertiger Trades: Verlauf, Aufteilung, Monate, fehlende Sicherung und der Ausschnitt für den Chart. Kein Zugriff auf Anzeige oder Speicher.
 import { FRAMES, type Frame } from './chartTools';
 import { COINS } from './coins';
-import { berlinDay, coinOf, keptRules, resultOf, stats, type Stats, type Trade } from './journal';
+import { berlinDay, coinOf, keptRules, resultAt, resultOf, stats, type Stats, type Trade } from './journal';
 
 const byEnd = (a: Trade, b: Trade) => a.exit!.date.localeCompare(b.exit!.date) || a.exit!.at - b.exit!.at;
 const broke = (t: Trade) => t.ruleBreak || t.exit?.rulesKept === false;
@@ -41,6 +41,27 @@ export function months(trades: Trade[]): Month[] {
   }
   return [...all].map(([month, list]) => ({ month, trades: list, sum: stats(list).sum, breaks: list.filter(broke).length }));
 }
+
+/** Schlechtester und bester Stand unterwegs in R, als ob der Trade dort geendet hätte, samt Einstieg und Ausstieg. price: Kurs von jetzt, solange der Trade läuft. null: nicht bekannt. */
+export function journey(t: Trade, price?: number): { low: number; high: number } | null {
+  if (!t.watch?.filled || !t.watch.seen) return null;
+  const at = (p: number) => resultAt(t, p, 'market').r, end = resultOf(t)?.r ?? (price === undefined ? [] : at(price));
+  const all = [...t.watch.seen, t.entry].map(at).concat(end);
+  return { low: Math.min(...all), high: Math.max(...all) };
+}
+/** Wie viele Verluste vorher schon bei mindestens +1R standen. known: Verluste, bei denen der Weg bekannt ist. */
+export function turned(trades: Trade[]): { known: number; count: number } {
+  const lost = trades.filter((t) => t.exit && resultOf(t)!.r < 0).flatMap((t) => journey(t) ?? []);
+  return { known: lost.length, count: lost.filter((w) => w.high >= 1).length };
+}
+const NEAR = 0.002;
+/** Beendet der Nutzer eine Übung selbst, passt „seen“ nur, wenn sie gerade eben endete: heute und nahe am Kurs von jetzt (live). Trägt er ein früheres Ende nach, stecken Kurse von danach darin. */
+export const seenUntil = (t: Trade, date: string, price: number, live: number | null, now: number): Trade['watch'] => {
+  const same = t.exit ? !t.exit.auto && date === t.exit.date && price === t.exit.price : date === berlinDay(now) && live !== null && Math.abs(price / live - 1) <= NEAR;
+  if (!t.watch || same) return t.watch;
+  const { seen: _, ...rest } = t.watch;
+  return rest;
+};
 
 const MANY = 5, LONG = 14 * 86_400_000;
 /** Neue oder geänderte Einträge seit der letzten Sicherung. due: Es sind viele, oder sie warten schon zwei Wochen. */

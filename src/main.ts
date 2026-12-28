@@ -21,7 +21,8 @@ const view = (id: string) => document.getElementById(id)!;
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
 const { show: showJournal, toTests, toTrade, watch: watchJournal, changed: journalChanged } = mountJournal(view('v-journal'), (t) => { review = t; location.hash = 'chart'; });
-let review: Trade | null = null; // diese Übung zeigt der Chart beim Öffnen
+let review: Trade | null = null, coin: Coin | null = null; // diesen Trade oder Coin zeigt der Chart beim Öffnen
+document.addEventListener('click', (e) => { coin = ((e.target as Element).closest<HTMLElement>('a[data-coin]')?.dataset.coin as Coin | undefined) ?? null; });
 const { update: updateCalculator, take, trend: openTrend, setAccount } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
 declare global { interface Window { theme: { readonly choice: string; set(next: string): void } } } // public/theme.js
@@ -54,7 +55,13 @@ const drawn = new Map<string, string>(); // zuletzt gezeichnete Kurskarten
 function paintPrices(): void {
   for (const coin of Object.keys(COINS) as Coin[]) {
     const old = view('v-markt').querySelector(`[data-price=${coin}]`), html = priceCard(coin, Date.now());
-    if (old && drawn.get(coin) !== html) { old.outerHTML = html; drawn.set(coin, html); }
+    if (!old || drawn.get(coin) === html) continue;
+    // Die Karte selbst bleibt stehen, sonst geht ein Tipp verloren
+    const next = document.createElement('template');
+    next.innerHTML = html;
+    old.className = next.content.firstElementChild!.className;
+    old.innerHTML = next.content.firstElementChild!.innerHTML;
+    drawn.set(coin, html);
   }
 }
 function paint(): void {
@@ -114,7 +121,9 @@ async function showChart(open: boolean): Promise<void> {
       });
       return c;
     }));
-    if (open && review) { m.showTrade(review); review = null; }
+    if (open && coin) m.showCoin(coin);
+    if (open && review) m.showTrade(review);
+    if (open) review = coin = null;
     m.setOpen(!root.hidden && document.visibilityState === 'visible');
   } catch (e) {
     console.warn('Chart', e);

@@ -2,13 +2,14 @@
 import { init, registerLocale, type Chart, type Overlay, type OverlayCreate, type Period, type YAxisOverride } from 'klinecharts';
 import { parseNumber, targetForRule, type Side } from './calc';
 import { chartTrade, savedAccount, type Idea } from './calculator';
+import { chartMarks } from './calendar';
 import { practice, toolTrade, type Practice } from './practice';
 import { drawings as store, followJournal, keepDrawings } from './drawings';
 import { openFeed, type FeedState } from './chartFeed';
 import { footprintHelp, openFootprint } from './footprintView';
 import { openFutures, type FuturesFeed } from './futuresFeed';
 import { formName, gaps, linesNow, type Gap, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
-import { context, type Dot, plus, register, roundTick, type Extra, type Level, type Reviewed, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
+import { context, type Dot, plus, register, roundTick, type Extra, type Level, type NewsDrawing, type Reviewed, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
 import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, magnet, MAX_BELOW, position, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
 import { COINS, type Coin, type Currency } from './coins';
 import { inR } from './balance';
@@ -41,10 +42,12 @@ type Point = { timestamp: number; value: number };
 const SIGNS = { list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18' };
 const round = (id: string, name: string, d: string, more = '') => `<button type="button" class="round" id="${id}" aria-label="${name}" ${more}>${svg(d)}</button>`;
 
-let shown: ((open: boolean) => void) | null = null, reviewed: ((t: Trade) => void) | null = null;
+let shown: ((open: boolean) => void) | null = null, reviewed: ((t: Trade) => void) | null = null, wanted: ((c: Coin) => void) | null = null;
 export const setOpen = (open: boolean) => shown?.(open);
-/** Eine Übung aus dem Journal im Chart zeigen. Vor setOpen aufrufen. */
+/** Eine Übung oder einen offenen echten Trade aus dem Journal im Chart zeigen. Vor setOpen aufrufen. */
 export const showTrade = (t: Trade) => reviewed?.(t);
+/** Den Chart mit diesem Coin öffnen. Vor setOpen aufrufen. */
+export const showCoin = (c: Coin) => wanted?.(c);
 
 /** Wege aus dem Chart in die anderen Bereiche. account merkt den Kontostand im Rechner, trade zeigt einen Eintrag im Journal. */
 export interface Ways { check: (idea: Idea) => void; tests: () => void; journal: () => void; account: (c: Currency, text: string) => void; trade: (id: string) => void }
@@ -57,7 +60,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     <div class="chart-row"><div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div>
     <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${svg('M6 9l6 6 6-6')}</button><div id="view-menu" role="menu" aria-label="Anzeige im Chart" hidden></div><span id="lines-short" role="status"></span><button type="button" id="foot-jump">Footprint ↓</button></div>
     <p class="chart-info"><b id="chart-price"></b><span id="chart-pair"></span><span id="chart-state"></span></p>
-    <div id="review" hidden><button type="button" id="review-back">Journal</button><span></span>${round('review-close', 'Übung ausblenden', SIGNS.close)}</div>
+    <div id="review" hidden><button type="button" id="review-back">Journal</button><span></span>${round('review-close', 'Trade ausblenden', SIGNS.close)}</div>
     <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div><div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}<button type="button" id="chart-auto" aria-label="Höhe wieder automatisch anpassen" hidden><span>Auto</span></button></div>
     <div class="chart-row"><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}<button type="button" id="chart-tools" class="round" aria-label="Alle Werkzeuge">${svg('M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3')}</button></div>
     <section class="card" id="foot-card" hidden><h2>Footprint<small><span class="down">links verkauft</span><br><span class="up">rechts gekauft</span></small><button type="button" class="round" id="foot-help" aria-label="So liest du den Footprint">?</button></h2><div id="foot-body"></div></section>
@@ -138,6 +141,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   function applyIndicators(): void {
     chart.removeIndicator();
     press('#chart-eye', () => !settings.hidden);
+    drawNews();
     if (settings.hidden || viewOn()) return; // Mit Linien nur 190 Kerzen und mögliche Lücken: Durchschnitte wären falsch
     const lines = (list: number[]) => ({ lines: list.map((n) => ({ style: 'solid' as const, smooth: false, size: 1.5, dashedValue: [2, 2], color: LINES[n]! })) });
     for (const [name, chosen] of [['EMA', settings.ema], ['MA', settings.sma]] as const) {
@@ -438,7 +442,18 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     Object.assign(mask.style, { left: `${main.left}px`, top: `${main.top}px`, width: `${main.width}px`, height: `${main.height}px` });
     hint.querySelector('span')!.textContent = drawing.aim ? need > 1 ? `Punkt ${n + 1}/${need}: schieben, tippen` : 'Kreuz schieben, tippen' : isPosition(drawing.tool) ? 'Einstieg antippen' : need === 0 ? 'Mit dem Finger zeichnen' : need === 1 ? 'Stelle antippen' : `Punkt ${n + 1} von ${need} antippen`;
   }
+  let drawnNews = '';
+  /** Große Termine, nur auf Zeiteinheiten bis 1 Stunde: Auf gröberen Kerzen stünde an fast jeder etwas. Bei Linien und Trendfolge ist der Platz unten belegt. */
+  function drawNews(): void {
+    const now = Date.now(), minutes = FRAMES[settings.frame], last = bars.at(-1), marks = last && !settings.hidden && !viewOn() && minutes <= 60 ? chartMarks(get('calendar', now).data, bars[0]!.timestamp, now) : [];
+    const drawing: NewsDrawing = { marks, step: minutes * 60_000 }, next = marks.length ? JSON.stringify([drawing, bars[0]!.timestamp]) : '';
+    if (next === drawnNews) return;
+    drawnNews = next;
+    chart.removeOverlay({ groupId: 'news' });
+    if (next) chart.createOverlay({ name: 'news', groupId: 'news', lock: true, zLevel: -1, points: [{ timestamp: last!.timestamp, value: last!.close }], extendData: drawing });
+  }
   function paintInfo(): void {
+    drawNews();
     const last = bars.at(-1), now = Date.now(), el = $('#chart-state');
     $('#chart-price').textContent = last ? moneyIn(cur())(last.close, context.tick) : DASH;
     $('#chart-pair').textContent = futuresOn() ? COINS[settings.coin].future : `${COINS[settings.coin].symbol}/${cur().toUpperCase()}`;
@@ -618,12 +633,13 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (back) { settings.view = back; keep(); }
     return !!back;
   }
-  const reaches = () => !!review && !!bars.length && bars[0]!.timestamp <= spanOf(review).from;
+  const real = () => review?.kind === 'echt'; // Uhrzeit nicht bekannt: nur Preise als Linien, solange der Trade offen ist
+  const reaches = () => !!review && !!bars.length && (real() || bars[0]!.timestamp <= spanOf(review).from);
   /** Preise der gezeigten Übung, solange sie im Bild ist: Dann passen Stop und Ziel ganz hinein. */
   function reviewRange(): [number, number] | null {
     if (!review || !reaches()) return null;
     const { from, to } = seen(chart, FRAMES[settings.frame] * 60_000), span = spanOf(review), all = [review.entry, review.stop, review.target!, ...(review.exit ? [review.exit.price] : [])];
-    return span.from <= to && (span.to ?? Infinity) >= from ? [Math.min(...all), Math.max(...all)] : null;
+    return real() || (span.from <= to && (span.to ?? Infinity) >= from) ? [Math.min(...all), Math.max(...all)] : null;
   }
   /** Der Chart zeigt die Übung fest an, verschieben lässt sie sich hier nicht. */
   function drawReview(): void {
@@ -635,11 +651,11 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     hideTwin();
     if (!touch.manual()) chart.overrideYAxis(axis);
     if (!review) return;
-    const name = `${review.side === 'long' ? 'Long' : 'Short'} ${day(review.date).slice(0, 6)}, ${res ? inR(res.r) : review.watch?.filled ? 'läuft' : 'wartet'}`;
+    const name = `${review.side === 'long' ? 'Long' : 'Short'} ${day(review.date).slice(0, 6)}, ${res ? inR(res.r) : real() ? `${review.mode === 'futures' ? 'K-Perp ' : ''}offen` : review.watch?.filled ? 'läuft' : 'wartet'}`;
     box.querySelector('span')!.textContent = bars.length && !reaches() ? `Für ${settings.frame} zu lange her` : name;
     if (!reaches()) return;
-    const { from, to, exact } = spanOf(review), last = bars.at(-1)!.timestamp;
-    chart.createOverlay({ name: 'review', groupId: 'review', lock: true, points: [{ timestamp: from, value: review.entry }, { timestamp: Math.min(to ?? last, last), value: review.exit?.price ?? review.entry }], extendData: { stop: review.stop, target: review.target!, filled: !!review.watch?.filled, end: !review.exit ? 'offen' : exact ? 'genau' : 'ungefähr' } satisfies Reviewed });
+    const last = bars.at(-1)!.timestamp, { from, to, exact } = real() ? { from: last, to: null, exact: false } : spanOf(review);
+    chart.createOverlay({ name: 'review', groupId: 'review', lock: true, points: [{ timestamp: from, value: review.entry }, { timestamp: Math.min(to ?? last, last), value: review.exit?.price ?? review.entry }], extendData: { stop: review.stop, target: review.target!, filled: !!review.watch?.filled, end: real() ? 'linien' : !review.exit ? 'offen' : exact ? 'genau' : 'ungefähr' } satisfies Reviewed });
   }
   /** Das Werkzeug, aus dem die Übung entstand, ruht so lange. Sonst lägen zwei Kästen übereinander. */
   function hideTwin(): void {
@@ -655,7 +671,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   /** Schiebt die Übung in die Mitte des Bildes. */
   function aimReview(): void {
     const width = chart.getSize('candle_pane', 'main')?.width ?? 0;
-    if (!review || !reaches() || width < 60) return;
+    if (!review || real() || !reaches() || width < 60) return;
     const { from, to } = spanOf(review), at = (t: number) => { const i = bars.findIndex((c) => c.timestamp > t); return (i < 0 ? bars.length : i) - 1; }, first = at(from), last = to === null ? bars.length - 1 : at(to), count = last - first + 1;
     spaceBefore ??= chart.getBarSpace().bar;
     const bar = Math.max(2, Math.min(10, width / Math.max(40, count * 1.8))), end = last + Math.round((width / bar - count) / 2);
@@ -666,10 +682,17 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     const { from, to } = spanOf(t);
     review = t;
     settings.coin = t.coin ?? 'btc';
-    settings.frame = frameFor(from, to, Date.now());
+    if (!real()) settings.frame = frameFor(from, to, Date.now());
     keep();
     if (cur() !== (t.currency ?? 'eur')) currency.set(t.currency ?? 'eur');
     key = ''; // beim Öffnen neu laden
+  };
+  wanted = (coin) => {
+    if (coin === settings.coin && !review) return;
+    endReview();
+    settings.coin = coin;
+    keep();
+    key = '';
   };
   $('#review-close').onclick = () => { if (endReview()) load(); else drawReview(); };
   $('#review-back').onclick = () => { if (review) go.trade(review.id); };
@@ -860,7 +883,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     chart.setMaxOffsetRightDistance(empty);
   }).observe(canvas);
   new MutationObserver(() => { paintTheme(); applyIndicators(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  onChange(() => { if (open && key !== spotKey()) load(); else if (open) { updateLines(); updateTrend(); } });
+  onChange(() => { if (open && key !== spotKey()) load(); else if (open) { updateLines(); updateTrend(); drawNews(); } });
   needTrend(() => open && trendOn() && !euro());
   needCandles(() => open && trendOn() && euro() && `${settings.coin}1d`);
   paintTheme();
@@ -870,7 +893,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (next === open) return;
     open = next;
     if (open) {
-      if (review) review = journal.trades.find((t) => t.id === review!.id) ?? null; // inzwischen beendet oder gelöscht
+      if (review) review = journal.trades.find((t) => t.id === review!.id && !(real() && t.exit)) ?? null; // inzwischen beendet oder gelöscht
       const back = !review && endReview();
       if (back || key !== spotKey() || !bars.length) { load(); return; }
       drawReview();

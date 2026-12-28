@@ -4,6 +4,7 @@ import { age, dec, moneyIn } from './format';
 import type { Candle } from './chartTools';
 import { coinOf, positionOf, resultAt, type Trade } from './journal';
 import { startNow, type Start } from './practice';
+import { journey } from './review';
 import { DAY, follow, fundingOf, nextExit, type How, type Trend, type TrendCoin } from './trend';
 import type { Look } from './watch';
 
@@ -72,9 +73,9 @@ export function openHtml(t: Trade, look: Look, live: Live | undefined, now: numb
   return balanceHtml(t, price, source);
 }
 function balanceHtml(t: Trade, price: number, source: string): string {
-  const b = balance(t, price), color = cls(b.r), money = moneyOf(t), digits = coinOf(t).digits, cash = (n: number) => `${sign(n)}${money(Math.abs(n))}`;
+  const b = balance(t, price), way = journey(t, price), color = cls(b.r), money = moneyOf(t), digits = coinOf(t).digits, cash = (n: number) => `${sign(n)}${money(Math.abs(n))}`;
   return `<div class="balance"><small>Bilanz jetzt</small><div class="big ${color}">${inR(b.r)} <span>${cash(b.money)}</span></div>${wayHtml(b, color)}<div class="ends"><span>Stop ${cash(b.atStop)}</span><span>Ziel ${cash(b.atTarget)}</span></div></div>
-    <p>Kurs ${money(price, digits)}, ${sign(b.move)}${dec(Math.abs(b.move))}\u00a0% seit dem Einstieg.</p>
+    <p>Kurs ${money(price, digits)}, ${sign(b.move)}${dec(Math.abs(b.move))}\u00a0% seit dem Einstieg.${way ? ` Bisher ging es von ${inR(way.low)} bis ${inR(way.high)}.` : ''}</p>
     <small>Wenn der Trade jetzt endet: ${COSTS[t.mode]}. ${source}</small>`;
 }
 

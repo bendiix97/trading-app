@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { around, course, frameFor, groups, months, spanOf, unsaved } from '../src/review';
+import { around, course, frameFor, groups, journey, months, seenUntil, spanOf, turned, unsaved } from '../src/review';
 import type { Trade } from '../src/journal';
 
 const DAY = 86_400_000, now = Date.UTC(2026, 11, 28, 12);
@@ -90,5 +90,39 @@ describe('Ausschnitt für den Chart', () => {
     expect(d - c).toBeCloseTo(4, 9); // Kerzen behalten ein Viertel
     expect(c).toBeLessThan(100);
     expect(d).toBeGreaterThan(101);
+  });
+});
+
+describe('Unterwegs', () => {
+  const seen = (low: number, high: number) => ({ watch: { filled: 1, until: 2, seen: [low, high] as [number, number] } });
+  it('Einstieg und Ausstieg zählen mit, Short dreht sich um', () => {
+    expect(journey(withR(-1, '2026-12-01', seen(49400, 51500)))).toEqual({ low: -1, high: 1.5 });
+    expect(journey(withR(2, '2026-12-01', seen(50200, 51500)))).toEqual({ low: 0, high: 2 });
+    expect(journey(withR(-1, '2026-12-01', { ...short, ...seen(48800, 50400) }))).toEqual({ low: -1, high: 1.2 });
+  });
+  it('offen: bis zum Kurs von jetzt', () => expect(journey(make(seen(49500, 50500)), 51000)).toEqual({ low: -0.5, high: 1 }));
+  it('nach Gebühren', () => {
+    const fees = { entry: 0.05, stop: 0.05, target: 0.02, open: 0 }, w = journey(make({ fees, ...seen(49500, 51000) }), 50000)!;
+    expect(w.high).toBeCloseTo((1000 - 25 - 25.5) / (1000 + 25 + 24.5), 9);
+  });
+  it('unbekannt: nichts statt geraten', () => {
+    expect(journey(make())).toBeNull();
+    expect(journey(make({ watch: { filled: 1, until: 2 } }), 50500)).toBeNull();
+    expect(journey(make({ watch: { filled: 1, until: 2, seen: null } }), 50500)).toBeNull();
+  });
+  it('Verluste, die vorher bei +1R standen', () => {
+    const list = [withR(-1, '2026-12-01', seen(49400, 51000)), withR(-1, '2026-12-01', seen(49400, 50900)), withR(-1, '2026-12-01', { watch: { filled: 1, until: 2, seen: null } }), withR(-1, '2026-12-01'), withR(2, '2026-12-01', seen(49900, 51900))];
+    expect(turned(list)).toEqual({ known: 2, count: 1 }); // ohne ganze Kerze weiß es die App nicht
+  });
+  it('selbst beendet: nur, wenn es gerade eben war', () => {
+    const at = Date.UTC(2026, 11, 1, 12), t = make(seen(49500, 50500)), done = withR(1, '2026-12-01', seen(49500, 51000));
+    const without = { filled: 1, until: 2 };
+    expect(seenUntil(t, '2026-12-01', 50000, 50090, at)).toEqual(t.watch);
+    expect(seenUntil(t, '2026-12-01', 50000, 50200, at)).toEqual(without); // schon länger her
+    expect(seenUntil(t, '2026-12-01', 50000, null, at)).toEqual(without);
+    expect(seenUntil(t, '2026-11-30', 50000, 50000, at)).toEqual(without);
+    expect(seenUntil(done, '2026-12-01', 51000, null, at + DAY)).toEqual(done.watch); // nur Gefühl oder Regeln geändert
+    expect(seenUntil(done, '2026-12-01', 50500, null, at)).toEqual(without);
+    expect(seenUntil({ ...done, exit: { ...done.exit!, auto: { minutes: 1, both: false } } }, '2026-12-01', 51000, 51000, at)).toEqual(without);
   });
 });

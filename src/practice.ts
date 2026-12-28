@@ -68,5 +68,5 @@ export function startNow(t: Trade, price: number, trades: readonly Trade[], now:
   breaks.push(...journalLocks(trades.filter((x) => x.exit), 'uebung', berlinDay(now))); // offene Trades zählten schon beim Eintragen
   const step = 10 ** (perp ? info.perpLot : 8), volume = Math.floor(t.volume * Math.min(1, perCoin(t.entry, t.stop, t.fees).loss / loss, t.entry / price) * step + 1e-9) / step;
   if (volume <= 0) return { trade: null, net, breaks };
-  return { net, breaks, trade: { ...t, entry: price, volume, fees, ruleBreak: t.ruleBreak || breaks.length > 0, manual: { at: now, planned: t.entry }, watch: { filled: now, until: now }, updatedAt: now } };
+  return { net, breaks, trade: { ...t, entry: price, volume, fees, ruleBreak: t.ruleBreak || breaks.length > 0, manual: { at: now, planned: t.entry }, watch: { filled: now, until: now, seen: null }, updatedAt: now } };
 }

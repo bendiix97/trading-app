@@ -2,7 +2,7 @@
 import { cls, inR } from './balance';
 import { DASH, dec } from './format';
 import { stats, type Kind, type Trade } from './journal';
-import { course, groups, type Step } from './review';
+import { course, groups, turned, type Step } from './review';
 
 export const day = (d: string) => d.split('-').reverse().join('.');
 export const statRow = (name: string, value: string, help: string, c = '') => `<div class="row"><div><b>${name}</b><small>${help}</small></div><strong class="${c}">${value}</strong></div>`;
@@ -36,7 +36,7 @@ export function bindCurve(root: HTMLElement, own: () => Trade[]): void {
 
 /** fold: gemerkter Zustand aufklappbarer Bereiche. */
 export function statsHtml(own: Trade[], kept: Trade[], kind: Kind, fold: (key: string) => string): string {
-  const all = stats(own), rules = stats(kept), { steps, drop } = course(own), parts = groups(own);
+  const all = stats(own), rules = stats(kept), { steps, drop } = course(own), parts = groups(own), lost = turned(own);
   const body = all.count ? `
     ${steps.length > 1 ? curve(steps) : ''}
     ${statRow('Abgeschlossene Trades', String(all.count), `${all.wins} Gewinner`)}
@@ -45,6 +45,7 @@ export function statsHtml(own: Trade[], kept: Trade[], kind: Kind, fold: (key: s
     ${statRow('Erwartung pro Trade', inR(all.expectancy!), 'So viel bringt dir ein Trade im Schnitt', cls(all.expectancy!))}
     ${statRow('Längste Verlustserie', String(all.losingStreak), 'So viele Verluste gab es höchstens hintereinander')}
     ${statRow('Größter Rückgang', inR(-drop), 'So weit ging es höchstens vom besten Stand nach unten')}
+    ${lost.known ? statRow('Erst im Plus, dann Verlust', `${lost.count} von ${lost.known}`, 'Verluste, die vorher schon bei +1R oder mehr standen') : ''}
     ${statRow('Nur mit Regeln', rules.count ? inR(rules.sum) : DASH, `${trades(rules.count)}, bei denen du alle Regeln eingehalten hast`, cls(rules.sum))}
     ${parts.length ? `<details ${fold('teile')}><summary>Aufgeteilt</summary>${parts.map((g) => `<table class="parts"><thead><tr><th scope="col">${g.name}</th><th scope="col">Trades</th><th scope="col">Treffer</th><th scope="col">Im Schnitt</th></tr></thead><tbody>${g.rows.map((r) => `<tr><th scope="row">${r.label}</th><td>${r.count}</td><td>${share(r.hitRate)}</td><td class="${cls(r.expectancy!)}">${inR(r.expectancy!)}</td></tr>`).join('')}</tbody></table>`).join('')}</details>` : ''}
     ${all.count < 30 ? '<p class="fine">Unter 30 Trades sagen diese Zahlen noch wenig aus. Glück und Pech spielen da eine große Rolle.</p>' : parts.some((g) => g.rows.some((r) => r.count < 30)) ? '<p class="fine">Beim Aufteilen gilt: Unter 30 Trades in einer Zeile sagen die Zahlen noch wenig aus.</p>' : ''}`
