@@ -209,3 +209,10 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Nur zur Information: Zahl der Wochenformen, Trades ohne Filter je Wochenform und Richtung, Test A mit Einstieg ab 17 Uhr und Schluss um 23 Uhr deutscher Zeit.
   - Ergebnis: A und B nicht bestanden. Zahlen in CLAUDE.md.
 - Umzug in eine private Ablage (27.12.2026): vom Nutzer abgesagt, das Projekt bleibt öffentlich.
+- Freie Hand für Verbesserungen (28.12.2026, Auftrag des Nutzers). Gebaut wurde:
+  - Journal: Fertige Trades stehen als Zeile nach dem Monat ihres Endes, neuester Monat offen, antippen zeigt den Rest. Offene Trades und Trades mit offener Regelfrage bleiben ganze Karten oben. Reihenfolge: offen, Ziel, Statistik, Abgeschlossen, Trendfolge, Retest-Tests, Sicherung. Fertige Trendfolge-Übungen stehen nur in ihrem eigenen Bereich, damit die Monatssumme zum Monatsziel passt.
+  - Statistik: Verlauf der Summe in R (antippen zeigt den einzelnen Trade), „Größter Rückgang“ vom besten Stand, der Start bei 0R zählt mit. „Aufgeteilt“ nach Coin, Richtung und Regeln, nur wenn es etwas zu vergleichen gibt, mit dem Hinweis auf unter 30 Trades. Eine offene Regelfrage zählt weder als eingehalten noch als gebrochen.
+  - Sicherung: Ab 5 neuen oder geänderten Einträgen, oder wenn einer 2 Wochen wartet, steht im Journal eine Zeile mit „Jetzt sichern“. Keine Mitteilung.
+  - „Im Chart zeigen“ bei jeder Übung außer der Trendfolge: fester Kasten mit Einstieg, Stop, Ziel und Ende auf Spotmarkt-Kerzen, in der Währung des Trades. Nicht bei „Echt“, dort kennt die App die Uhrzeit nicht. Hat die App das Ende nicht selbst gefunden, fehlt der Punkt am Ausstieg.
+  - Markt: Solana mit eigenem Kurs, wie Bitcoin und Ethereum.
+  - Verworfen: Kursalarme (wären Mitteilungen), automatische Hinweise auf Einstiege (Finanzberatung), Fotos im Journal (Speicher auf dem Gerät reicht nicht), Rückgängig nach dem Löschen (die Rückfrage gibt es schon).

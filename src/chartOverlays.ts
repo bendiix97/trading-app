@@ -130,6 +130,29 @@ custom.push({
   },
 });
 
+/** Übung aus dem Journal, fest eingezeichnet: Punkte sind Einstieg und Ausstieg. end: genau, wenn die App das Ende in den Kerzen gefunden hat. */
+export interface Reviewed { stop: number; target: number; filled: boolean; end: 'offen' | 'genau' | 'ungefähr' }
+custom.push({
+  name: 'review', totalStep: 2,
+  createPointFigures: ({ chart, coordinates: [a, b], overlay, bounding, yAxis }) => {
+    if (!a || !b) return [];
+    const { stop, target, filled, end } = overlay.extendData as Reviewed, y = (v: number) => yAxis!.convertToPixel(v), wide = Math.max(6, chart.getBarSpace().bar);
+    const x = a.x, right = end === 'offen' ? Math.max(b.x + 40, x + wide) : Math.max(b.x, x + wide), [goal, loss] = [y(target), y(stop)], up = goal < a.y;
+    if (right < 0 || x > bounding.width) return [];
+    const line = (from: { x: number; y: number }, to: { x: number; y: number }, more = {}): OverlayFigure => ({ type: 'line', ignoreEvent: true, attrs: { coordinates: [from, to] }, styles: { color: context.text, size: 1.5, ...more } });
+    const dot = (at: { x: number; y: number }): OverlayFigure => ({ type: 'circle', ignoreEvent: true, attrs: { x: at.x, y: at.y, r: 5 }, styles: { style: 'stroke_fill', color: context.text, borderColor: context.back, borderSize: 2 } });
+    const quiet = (f: OverlayFigure): OverlayFigure => ({ ...f, ignoreEvent: true }), place = (v: number, away: number) => Math.min(Math.max(v + away, legendHeight(chart) + 11), bounding.height - 11);
+    const mid = Math.max(30, Math.min((Math.max(x, 0) + Math.min(right, bounding.width)) / 2, bounding.width - 30)), name = (text: string, at: number, color: string) => label(mid, at, text, color, { align: 'center' }, { color, backgroundColor: `${context.back}99` });
+    const out = [quiet(rect(x, a.y, right, goal, context.up, '1f')), quiet(rect(x, a.y, right, loss, context.down, '1f')), line({ x, y: a.y }, { x: right, y: a.y })];
+    if (end !== 'offen') out.push(line({ x, y: a.y }, { x: b.x, y: b.y }, { style: 'dashed', dashedValue: [4, 3] }));
+    const away = (v: number) => (v < 0 ? ' ↑' : v > bounding.height ? ' ↓' : ''); // liegt außerhalb des Bildes
+    out.push(name(`Ziel${away(goal)}`, place(goal, up ? -11 : 11), context.up), name(`Stop${away(loss)}`, place(loss, up ? 11 : -11), context.down));
+    if (filled) out.push(dot({ x, y: a.y }));
+    if (end === 'genau') out.push(dot(b));
+    return out;
+  },
+});
+
 /** Marken der Trendfolge, alle als Treppe: Jeder Tag zeigt den Wert, der damals galt. */
 export interface TrendMark { name: string; color: string; steps: Steps; below?: boolean }
 export interface TrendDrawing { marks: TrendMark[]; step: number; digits: number; running: { t: number; text: string } | null; last: number | null }

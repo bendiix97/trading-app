@@ -1,7 +1,7 @@
 // Live-Kurse über Krakens öffentliche WebSockets: für „Markt“ und für offene Trades im Journal. Läuft nur, solange der Bereich sichtbar ist. Fällt er aus, übernimmt der normale Abruf (store.ts, watch.ts).
 import { pairOf, type Currency } from './coins';
+import type { Prices as Coins } from './sources';
 
-export interface Pair { btc: number; eth: number }
 type Prices = Record<string, number>; // Handelspaar wie „BTC/USD“ oder Kontrakt wie „PF_XBTUSD“ und letzter Kurs
 const SILENT = 10_000; // Kraken meldet sich jede Sekunde. So lange still heißt: Verbindung weg.
 
@@ -57,7 +57,7 @@ export function openTickers(feed: Feed, labels: string[], onSecond: (prices: Pri
   connect();
   return () => { clearInterval(timer); const s = socket; socket = null; s?.close(); };
 }
-export function openPrices(cur: Currency, onSecond: (prices: Pair | null, time: number) => void): () => void {
-  const btc = pairOf('btc', cur).label, eth = pairOf('eth', cur).label;
-  return openTickers(SPOT, [btc, eth], (p, time) => onSecond(p && { btc: p[btc]!, eth: p[eth]! }, time));
+export function openPrices(cur: Currency, onSecond: (prices: Coins | null, time: number) => void): () => void {
+  const btc = pairOf('btc', cur).label, eth = pairOf('eth', cur).label, sol = pairOf('sol', cur).label;
+  return openTickers(SPOT, [btc, eth, sol], (p, time) => onSecond(p && { btc: p[btc]!, eth: p[eth]!, sol: p[sol]! }, time));
 }

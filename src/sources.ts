@@ -9,7 +9,7 @@ export interface FuturesData { funding: number; openInterest: number; price?: nu
 type Json = any; // eslint-disable-line -- fremde Antworten, werden unten geprüft
 
 export type Candle = [time: number, open: number]; // Sekunden, Eröffnungskurs
-export interface Prices { btc: number; eth: number }
+export type Prices = Record<Coin, number>;
 export interface Timed { time: number }
 export interface Global extends Timed { marketCap: number; dominance: number }
 export interface FearGreed extends Timed { value: number; label: string }
@@ -33,15 +33,11 @@ function kraken(j: Json): Json {
 }
 
 export const parsers = {
-  ticker: (j: Json): Prices => {
-    const r = kraken(j);
-    return { btc: price(r.XXBTZEUR.c[0]), eth: price(r.XETHZEUR.c[0]) };
+  /** Alle drei Coins in einem Abruf. Fehlt ein Paar, gilt der ganze Abruf als fehlgeschlagen. */
+  ticker: (cur: Currency) => (j: Json): Prices => {
+    const r = kraken(j), one = (c: Coin) => price(r[COINS[c].keys[cur]].c[0]);
+    return { btc: one('btc'), eth: one('eth'), sol: one('sol') };
   },
-  tickerUsd: (j: Json): Prices => {
-    const r = kraken(j);
-    return { btc: price(r.XXBTZUSD.c[0]), eth: price(r.XETHZUSD.c[0]) };
-  },
-  tickerSol: (cur: Currency) => (j: Json): { sol: number } => ({ sol: price(kraken(j)[COINS.sol.keys[cur]].c[0]) }),
   candles: (j: Json): Candle[] => {
     const list = Object.entries(kraken(j)).find(([k]) => k !== 'last')?.[1];
     if (!Array.isArray(list)) throw new Error('Kerzen fehlen');
@@ -162,16 +158,16 @@ export const isCandles = (id: string) => /^(btc|eth|sol)1[hd](Usd)?$/.test(id) |
 export const onDemand = (id: string) => isCandles(id) || /^(btc|eth|sol)Futures$/.test(id);
 /** every: frühestens so oft neu laden. maxAge: danach gilt der Wert als veraltet. */
 export const SOURCES = {
-  ticker: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=XBTEUR,ETHEUR`, parse: parsers.ticker, every: 25_000, maxAge: 2 * MIN },
+  ticker: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=XBTEUR,ETHEUR,SOLEUR`, parse: parsers.ticker('eur'), every: 25_000, maxAge: 2 * MIN },
   btcCandles: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTEUR&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
   ethCandles: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=ETHEUR&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
+  solCandles: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=SOLEUR&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
   // Dollar: eigene Handelspaare bei Kraken, nicht umgerechnet. Geladen nur, wenn $ gewählt ist.
-  tickerUsd: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=XBTUSD,ETHUSD`, parse: parsers.tickerUsd, every: 25_000, maxAge: 2 * MIN },
+  tickerUsd: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=XBTUSD,ETHUSD,SOLUSD`, parse: parsers.ticker('usd'), every: 25_000, maxAge: 2 * MIN },
   btcCandlesUsd: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=XBTUSD&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
   ethCandlesUsd: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=ETHUSD&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
+  solCandlesUsd: { name: 'Kraken', url: `${KRAKEN}/OHLC?pair=SOLUSD&interval=5`, parse: parsers.candles, every: 5 * MIN, maxAge: 60 * MIN },
   ...signalSources('btc'), ...signalSources('eth'), ...signalSources('sol'),
-  tickerSol: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=SOLEUR`, parse: parsers.tickerSol('eur'), every: 25_000, maxAge: 2 * MIN },
-  tickerSolUsd: { name: 'Kraken', url: `${KRAKEN}/Ticker?pair=SOLUSD`, parse: parsers.tickerSol('usd'), every: 25_000, maxAge: 2 * MIN },
   global: { name: 'CoinMarketCap', url: `${CMC}/v1/global-metrics/quotes/latest`, parse: parsers.global, every: 5 * MIN, maxAge: 60 * MIN },
   fearGreed: { name: 'CoinMarketCap', url: `${CMC}/v3/fear-and-greed/latest`, parse: parsers.fearGreed, every: 5 * MIN, maxAge: 60 * MIN },
   altSeason: { name: 'CoinMarketCap', url: `${CMC}/v1/altcoin-season-index/latest`, parse: parsers.altSeason, every: 5 * MIN, maxAge: 60 * MIN },

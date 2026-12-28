@@ -8,10 +8,14 @@ import { openFeed, type FeedState } from './chartFeed';
 import { footprintHelp, openFootprint } from './footprintView';
 import { openFutures, type FuturesFeed } from './futuresFeed';
 import { formName, gaps, linesNow, type Gap, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
-import { context, type Dot, plus, register, roundTick, type Extra, type Level, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
+import { context, type Dot, plus, register, roundTick, type Extra, type Level, type Reviewed, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
 import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, magnet, MAX_BELOW, position, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
 import { COINS, type Coin, type Currency } from './coins';
+import { inR } from './balance';
+import { resultOf, type Trade } from './journal';
 import { journal } from './journalStore';
+import { around, frameFor, spanOf } from './review';
+import { day } from './statsView';
 import { create as createTest, type Retest } from './retest';
 import { age, clock, DASH, dec, esc, moneyIn } from './format';
 import { stoppedHtml } from './market';
@@ -37,20 +41,23 @@ type Point = { timestamp: number; value: number };
 const SIGNS = { list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18' };
 const round = (id: string, name: string, d: string, more = '') => `<button type="button" class="round" id="${id}" aria-label="${name}" ${more}>${svg(d)}</button>`;
 
-let shown: ((open: boolean) => void) | null = null;
+let shown: ((open: boolean) => void) | null = null, reviewed: ((t: Trade) => void) | null = null;
 export const setOpen = (open: boolean) => shown?.(open);
+/** Eine Übung aus dem Journal im Chart zeigen. Vor setOpen aufrufen. */
+export const showTrade = (t: Trade) => reviewed?.(t);
 
-/** Wege aus dem Chart in die anderen Bereiche. account merkt den Kontostand im Rechner. */
-export interface Ways { check: (idea: Idea) => void; tests: () => void; journal: () => void; account: (c: Currency, text: string) => void }
+/** Wege aus dem Chart in die anderen Bereiche. account merkt den Kontostand im Rechner, trade zeigt einen Eintrag im Journal. */
+export interface Ways { check: (idea: Idea) => void; tests: () => void; journal: () => void; account: (c: Currency, text: string) => void; trade: (id: string) => void }
 export function mountChart(root: HTMLElement, go: Ways): void {
   const settings = readSettings(readLocal<unknown>(SETTINGS, null));
   const undo: Record<string, string[]> = {};
 
-  root.innerHTML = `<div class="chart-row"><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.name}">${c.symbol}</button>`).join('')}</div>
+  root.innerHTML = `<div class="chart-row"><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.symbol}, ${c.name}">${c.symbol}</button>`).join('')}</div>
       ${round('chart-indicators', 'Indikatoren wählen', SIGNS.list)}${round('chart-eye', 'Indikatoren zeigen', EYE)}${round('chart-full', 'Großansicht', SIGNS.full)}</div>
     <div class="chart-row"><div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div>
     <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${svg('M6 9l6 6 6-6')}</button><div id="view-menu" role="menu" aria-label="Anzeige im Chart" hidden></div><span id="lines-short" role="status"></span><button type="button" id="foot-jump">Footprint ↓</button></div>
     <p class="chart-info"><b id="chart-price"></b><span id="chart-pair"></span><span id="chart-state"></span></p>
+    <div id="review" hidden><button type="button" id="review-back">Journal</button><span></span>${round('review-close', 'Übung ausblenden', SIGNS.close)}</div>
     <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div><div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}<button type="button" id="chart-auto" aria-label="Höhe wieder automatisch anpassen" hidden><span>Auto</span></button></div>
     <div class="chart-row"><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}<button type="button" id="chart-tools" class="round" aria-label="Alle Werkzeuge">${svg('M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3')}</button></div>
     <section class="card" id="foot-card" hidden><h2>Footprint<small><span class="down">links verkauft</span><br><span class="up">rechts gekauft</span></small><button type="button" class="round" id="foot-help" aria-label="So liest du den Footprint">?</button></h2><div id="foot-body"></div></section>
@@ -183,6 +190,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     chart.removeOverlay({ groupId: 'mine' });
     // Gesperrt, bis man sie antippt: So verschiebt man beim Wischen den Chart und nicht aus Versehen eine Zeichnung.
     for (const d of store[key] ?? []) chart.createOverlay({ ...events, name: d.tool, id: d.id, groupId: 'mine', lock: true, points: d.points.map((p) => ({ timestamp: p.t, value: p.v })), extendData: { color: d.color, text: d.text }, styles: styleOf(d.color) } as OverlayCreate);
+    hideTwin();
   }
   /* Beim Zeichnen liegt eine eigene Fläche über den Kerzen, damit kein Tipp bei einer vorhandenen Zeichnung landet.
      Finger: Ein Kreuz lässt sich von überall aus schieben, ein Tipp setzt den Punkt dort. Der Finger verdeckt ihn also nie.
@@ -443,6 +451,8 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   // ---- Laden ----
   function load(): void {
     stop?.();
+    if (review && ((review.coin ?? 'btc') !== settings.coin || (review.currency ?? 'eur') !== cur())) endReview();
+    if (review && (linesOn() || trendDay())) { viewBefore = settings.view; settings.view = 'aus'; } // dort stehen andere Kerzen
     const coin = COINS[settings.coin], was = special, mode = `${viewOn()} ${trendDay()}`, view = viewOn(), on = futuresOn(), fits = linesOn() || trendDay();
     special = fits;
     key = spotKey();
@@ -476,6 +486,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     context.edge = { top: 0, bottom: 0 };
     onAxis = null;
     showDrawings();
+    drawReview();
     listen();
   }
   /** Holt fehlende Kerzen und hört dann live zu. Die Ansicht bleibt, wie sie ist. */
@@ -490,7 +501,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (futuresOn()) { futures = openFutures(updateLines); stop = () => { futures?.close(); futures = null; }; updateLines(); return; }
     const feed = openFeed({
       coin: settings.coin, currency: cur(), minutes: FRAMES[settings.frame], last: () => bars.at(-1)?.timestamp,
-      onAll: (list) => { bars = list; chart.resetData(); chart.scrollToRealTime(); updateLines(); updateTrend(); },
+      onAll: (list) => { bars = list; chart.resetData(); chart.scrollToRealTime(); updateLines(); updateTrend(); drawReview(); aimReview(); },
       onNew: (list) => { for (const c of list) { if (c.timestamp === bars.at(-1)?.timestamp) bars[bars.length - 1] = c; else bars.push(c); push?.(c); } paintInfo(); updateLines(); updateTrend(); },
       onState: (s) => { state = s; paintInfo(); },
     });
@@ -580,16 +591,88 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   let onAxis: TrendDrawing | null = null;
   /** Nahe Marken der Trendfolge kommen mit ins Bild, ferne stehen mit Pfeil am Rand. */
   const axis: YAxisOverride = { paneId: 'candle_pane', createRange: ({ defaultRange: d }) => {
-    if (!onAxis || !trendOn() || !bars.length) return d;
-    const { from, to } = seen(chart, onAxis.step);
-    const groups = onAxis.marks.flatMap((m): [number, number][] => {
-      const v = m.steps.filter(([t], i, all) => t < to && (all[i + 1]?.[0] ?? Infinity) > from).map((x) => x[1]);
-      return v.length ? [[Math.min(...v), Math.max(...v)]] : [];
-    });
-    const [a, b] = widen(d.from, d.to, groups), range = b - a;
+    if (!bars.length) return d;
+    let a = d.from, b = d.to;
+    if (onAxis && trendOn()) {
+      const { from, to } = seen(chart, onAxis.step);
+      const groups = onAxis.marks.flatMap((m): [number, number][] => {
+        const v = m.steps.filter(([t], i, all) => t < to && (all[i + 1]?.[0] ?? Infinity) > from).map((x) => x[1]);
+        return v.length ? [[Math.min(...v), Math.max(...v)]] : [];
+      });
+      [a, b] = widen(a, b, groups);
+    }
+    const trade = reviewRange();
+    if (trade) [a, b] = around(a, b, trade, chart.getSize('candle_pane', 'main')?.height ?? 200);
+    if (a === d.from && b === d.to) return d;
+    const range = b - a;
     return { from: a, to: b, range, realFrom: a, realTo: b, realRange: range, displayFrom: a, displayTo: b, displayRange: range };
   } };
   let wasMode = '', drawnTrend = '';
+
+  // ---- Übung aus dem Journal ----
+  let review: Trade | null = null, spaceBefore: number | null = null, viewBefore: View | null = null;
+  /** true: Die gemerkte Anzeige ist wieder an, der Chart muss neu laden. */
+  function endReview(): boolean {
+    const back = viewBefore;
+    review = viewBefore = null;
+    if (back) { settings.view = back; keep(); }
+    return !!back;
+  }
+  const reaches = () => !!review && !!bars.length && bars[0]!.timestamp <= spanOf(review).from;
+  /** Preise der gezeigten Übung, solange sie im Bild ist: Dann passen Stop und Ziel ganz hinein. */
+  function reviewRange(): [number, number] | null {
+    if (!review || !reaches()) return null;
+    const { from, to } = seen(chart, FRAMES[settings.frame] * 60_000), span = spanOf(review), all = [review.entry, review.stop, review.target!, ...(review.exit ? [review.exit.price] : [])];
+    return span.from <= to && (span.to ?? Infinity) >= from ? [Math.min(...all), Math.max(...all)] : null;
+  }
+  /** Der Chart zeigt die Übung fest an, verschieben lässt sie sich hier nicht. */
+  function drawReview(): void {
+    chart.removeOverlay({ groupId: 'review' });
+    if (!review && spaceBefore !== null) { chart.setBarSpace(spaceBefore); spaceBefore = null; }
+    const box = $('#review'), res = review && resultOf(review);
+    box.hidden = !review;
+    $('#lines-row').hidden = !!review; // sonst bleibt zu wenig Platz für die Kerzen
+    hideTwin();
+    if (!touch.manual()) chart.overrideYAxis(axis);
+    if (!review) return;
+    const name = `${review.side === 'long' ? 'Long' : 'Short'} ${day(review.date).slice(0, 6)}, ${res ? inR(res.r) : review.watch?.filled ? 'läuft' : 'wartet'}`;
+    box.querySelector('span')!.textContent = bars.length && !reaches() ? `Für ${settings.frame} zu lange her` : name;
+    if (!reaches()) return;
+    const { from, to, exact } = spanOf(review), last = bars.at(-1)!.timestamp;
+    chart.createOverlay({ name: 'review', groupId: 'review', lock: true, points: [{ timestamp: from, value: review.entry }, { timestamp: Math.min(to ?? last, last), value: review.exit?.price ?? review.entry }], extendData: { stop: review.stop, target: review.target!, filled: !!review.watch?.filled, end: !review.exit ? 'offen' : exact ? 'genau' : 'ungefähr' } satisfies Reviewed });
+  }
+  /** Das Werkzeug, aus dem die Übung entstand, ruht so lange. Sonst lägen zwei Kästen übereinander. */
+  function hideTwin(): void {
+    const t = review && reaches() ? { ...review, exit: null } : null;
+    for (const o of mine()) {
+      if (!isPosition(o.name)) continue;
+      const visible = !(t && toolTrade([t], settings.coin, cur(), o.name, o.points.map((p) => p.value!)));
+      if (o.visible === visible) continue;
+      if (!visible && selected?.id === o.id) select(null);
+      chart.overrideOverlay({ id: o.id, visible });
+    }
+  }
+  /** Schiebt die Übung in die Mitte des Bildes. */
+  function aimReview(): void {
+    const width = chart.getSize('candle_pane', 'main')?.width ?? 0;
+    if (!review || !reaches() || width < 60) return;
+    const { from, to } = spanOf(review), at = (t: number) => { const i = bars.findIndex((c) => c.timestamp > t); return (i < 0 ? bars.length : i) - 1; }, first = at(from), last = to === null ? bars.length - 1 : at(to), count = last - first + 1;
+    spaceBefore ??= chart.getBarSpace().bar;
+    const bar = Math.max(2, Math.min(10, width / Math.max(40, count * 1.8))), end = last + Math.round((width / bar - count) / 2);
+    chart.setBarSpace(bar);
+    if (end < bars.length) chart.scrollToDataIndex(end); else chart.scrollToRealTime();
+  }
+  reviewed = (t) => {
+    const { from, to } = spanOf(t);
+    review = t;
+    settings.coin = t.coin ?? 'btc';
+    settings.frame = frameFor(from, to, Date.now());
+    keep();
+    if (cur() !== (t.currency ?? 'eur')) currency.set(t.currency ?? 'eur');
+    key = ''; // beim Öffnen neu laden
+  };
+  $('#review-close').onclick = () => { if (endReview()) load(); else drawReview(); };
+  $('#review-back').onclick = () => { if (review) go.trade(review.id); };
   /** Alles neu aus Tageskerzen und laufender Kerze. Die Marken hängen nur an abgeschlossenen Tagen, nie am Zoom. */
   function updateTrend(): void {
     if (!trendOn()) return;
@@ -787,7 +870,10 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (next === open) return;
     open = next;
     if (open) {
-      if (key !== spotKey() || !bars.length) { load(); return; }
+      if (review) review = journal.trades.find((t) => t.id === review!.id) ?? null; // inzwischen beendet oder gelöscht
+      const back = !review && endReview();
+      if (back || key !== spotKey() || !bars.length) { load(); return; }
+      drawReview();
       if (followJournal() || JSON.stringify(current()) !== JSON.stringify(store[key] ?? [])) showDrawings();
       else paintPanel(); // die Übung kann inzwischen beendet oder gelöscht sein
       listen();

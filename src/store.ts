@@ -1,6 +1,6 @@
 // Hält je Quelle den letzten echten Wert samt Uhrzeit. Merkt ihn sich auf dem Gerät, damit er offline als „veraltet“ sichtbar bleibt.
 import type { Coin, Currency } from './coins';
-import { fetchFutures, fetchPatiently, freshness, isCandles, isDue, onDemand, SOURCES, unused, type DataOf, type Freshness, type SourceId } from './sources';
+import { fetchFutures, fetchPatiently, freshness, isCandles, isDue, onDemand, SOURCES, unused, type DataOf, type Freshness, type Prices, type SourceId } from './sources';
 
 interface Entry { data: unknown; time: number; fetched: number; fromSource: boolean }
 interface State { entry: Entry | null; failed: boolean; loading: boolean; lastTry: number }
@@ -32,9 +32,8 @@ const users: (() => SourceId | false)[] = [];
 export const needTrend = (f: () => boolean) => void users.push(() => f() && 'trend');
 export const needCandles = (f: () => SourceId | false) => void users.push(f);
 
-let solInCalculator = false;
 let perpCoin: Coin | null = null, calculatorOpen = false;
-export const calculatorCoin = (c: Coin, perp: boolean) => { solInCalculator = c === 'sol'; perpCoin = perp ? c : null; if (solInCalculator || perp) void refresh(); };
+export const calculatorCoin = (c: Coin, perp: boolean) => { perpCoin = perp ? c : null; if (perp) void refresh(); };
 export const showCalculator = (open: boolean) => { calculatorOpen = open; if (open) void refresh(); };
 const PERP_EVERY = 30_000, PERP_MAX_AGE = 2 * 60_000; // als Einstiegskurs muss der Wert frischer sein als fürs Funding
 const perpNeeds = (id: string) => calculatorOpen && perpCoin !== null && id === `${perpCoin}Futures`;
@@ -45,9 +44,8 @@ export function perpQuote(c: Coin, now = Date.now()) {
 }
 /** Aktueller Kurs eines Coins in der gewählten Währung samt Quelle und Alter. */
 export function quote(c: Coin, now = Date.now()) {
-  const dollar = chosen === 'usd';
-  const source: 'ticker' | 'tickerUsd' | 'tickerSol' | 'tickerSolUsd' = c === 'sol' ? (dollar ? 'tickerSolUsd' : 'tickerSol') : dollar ? 'tickerUsd' : 'ticker', view = get(source, now);
-  return { source, view, price: (view.data as Partial<Record<Coin, number>> | null)?.[c] ?? null };
+  const source = chosen === 'usd' ? 'tickerUsd' as const : 'ticker' as const, view = get(source, now);
+  return { source, view, price: view.data?.[c] ?? null }; // vor dem 28.12.2026 gespeicherte Kurse sind noch ohne Solana
 }
 
 export const onChange = (f: () => void) => void listeners.add(f);
@@ -70,7 +68,7 @@ function keep(): void {
 }
 let liveAt = 0;
 /** Kurse aus der Live-Verbindung (livePrices.ts). Solange sie kommen, ruht der normale Abruf. */
-export function putPrices(cur: Currency, data: { btc: number; eth: number }, time: number): void {
+export function putPrices(cur: Currency, data: Prices, time: number): void {
   const s = state[cur === 'usd' ? 'tickerUsd' : 'ticker'];
   s.entry = { data, time, fetched: time, fromSource: false };
   s.failed = false;
@@ -85,7 +83,7 @@ async function load(id: SourceId): Promise<void> {
   try {
     const { url, parse } = SOURCES[id];
     const data = parse(await (url.startsWith('wss:') ? fetchFutures(url) : fetchPatiently(url)));
-    if (id.startsWith('ticker') && !id.startsWith('tickerSol') && isLive(Date.now())) { s.loading = false; return; } // inzwischen kam Neueres live
+    if (id.startsWith('ticker') && isLive(Date.now())) { s.loading = false; return; } // inzwischen kam Neueres live
     const own = (data as { time?: number }).time;
     s.entry = { data, time: own ?? Date.now(), fetched: Date.now(), fromSource: own !== undefined };
     s.failed = false;
@@ -103,7 +101,6 @@ export async function refresh(force = false): Promise<void> {
   const now = Date.now();
   const due = ids.filter((id) => {
     const s = state[id];
-    if (id.startsWith('tickerSol') && !solInCalculator && !lageOpen) return false;
     if (onDemand(id) && !perpNeeds(id) && !(lageOpen && isCandles(id)) && !users.some((f) => f() === id)) return false;
     return (!unused(chosen, id) || perpNeeds(id)) && !s.loading && isDue({ lastTry: s.lastTry, fetched: s.entry?.fetched ?? 0, failed: s.failed }, perpNeeds(id) ? PERP_EVERY : SOURCES[id].every, force, now);
   });

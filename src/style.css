@@ -198,7 +198,8 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 .lage{padding:13px 16px 4px;margin-bottom:10px}
 .lage .row span{min-width:0}
 .lage .row strong{font-size:17px}
-.trend{border-top:1px solid var(--line)}
+.trend{border-top:1px solid var(--line);margin-bottom:6px}
+.trend>summary{padding:8px 0}
 .trend h3{margin:14px 0 0;font-size:14px;color:var(--dim)}
 .trend .row{padding:8px 0}
 .trend button{margin:10px 0 4px}
@@ -335,7 +336,7 @@ body.full .with-lines .chart-box{height:max(260px,calc(100dvh - 260px - env(safe
 .picker{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;gap:8px;text-align:center}
 .picker button{font-size:24px;padding:0}.picker p{color:var(--text);font-variant-numeric:tabular-nums}
 /* Retest-Tests im Journal */
-#retests{scroll-margin-top:calc(84px + env(safe-area-inset-top))}
+#retests,[data-trade]{scroll-margin-top:calc(84px + env(safe-area-inset-top))}
 .retest{padding:12px 0;border-top:1px solid var(--line)}
 .retest h3{display:flex;align-items:center;gap:8px;margin:0}
 .retest p{margin:6px 0}
@@ -344,3 +345,29 @@ body.full .with-lines .chart-box{height:max(260px,calc(100dvh - 260px - env(safe
 #p-saved{margin:8px 0 0}
 /* Sehr kleine Handys: Chart nicht unter 230 px, dann lässt sich die Seite etwas schieben. */
 @media (max-height:600px){body:not(.full) #v-chart{height:auto}body:not(.full) #v-chart:not(.with-lines,.with-foot) .chart-box{flex:none;height:230px}}
+/* Journal: fertige Trades als Zeilen, Verlauf und Aufteilung */
+details>summary>strong{margin-left:auto;margin-right:10px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+details>summary>strong.up{color:var(--up)}details>summary>strong.down{color:var(--down)}
+.month{padding-block:6px}
+.month>summary{color:var(--text);font-size:17px}
+.done{border-top:1px solid var(--line)}
+.done>summary{min-height:56px;padding:6px 0;color:var(--text)}
+.done>summary small b{font-weight:600}
+.done[open]{padding-bottom:12px}
+.actions .wide{grid-column:1/-1;color:var(--accent)}
+.save{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:10px}
+.save p{margin:0}.save button{flex:none;color:var(--accent)}
+.curve svg{display:block;width:100%;height:110px;margin:6px 0;overflow:visible;touch-action:pan-y;cursor:crosshair}
+.curve path{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.curve .zero{stroke:var(--dim);stroke-width:1;opacity:.5}
+.curve .line{stroke:var(--accent);stroke-width:2}
+.curve .dot{stroke:var(--accent);stroke-width:10}.curve .ring{stroke:var(--bg);stroke-width:14}
+.curve small{display:block;min-height:1.5em}
+.parts{width:100%;table-layout:fixed;font-size:15px;border-collapse:collapse;margin:4px 0 14px;font-variant-numeric:tabular-nums}
+.parts th,.parts td{padding:8px 0 8px 8px;text-align:right;border-bottom:1px solid var(--line);font-weight:500;white-space:nowrap}
+.parts th:first-child{width:35%;padding-left:0;text-align:left}.parts th:last-child{width:27%}
+.parts thead th{font-size:13px;color:var(--dim)}.parts td.up,.parts td.down{font-weight:650}
+/* Übung aus dem Journal über dem Chart */
+#review{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+#review span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+#review button{min-height:40px;padding:4px 14px;font-size:14px}#review .round{width:40px;height:40px;padding:0}

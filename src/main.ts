@@ -1,11 +1,12 @@
 import './style.css';
 import { mountCalculator } from './calculator';
+import type { Trade } from './journal';
 import { mountJournal } from './journalView';
 import { openPrices } from './livePrices';
 import { priceCard, renderMarket } from './market';
 import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
-import type { Currency } from './coins';
+import { COINS, type Coin, type Currency } from './coins';
 import { forgetOld, showSchool } from './schoolView';
 import { renderLage } from './lageView';
 import { currency, needTrend, onChange, putPrices, refresh, showCalculator, showLage } from './store';
@@ -16,7 +17,8 @@ const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', lage: '
 const view = (id: string) => document.getElementById(id)!;
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
-const { show: showJournal, toTests, watch: watchJournal, changed: journalChanged } = mountJournal(view('v-journal'));
+const { show: showJournal, toTests, toTrade, watch: watchJournal, changed: journalChanged } = mountJournal(view('v-journal'), (t) => { review = t; location.hash = 'chart'; });
+let review: Trade | null = null; // diese Übung zeigt der Chart beim Öffnen
 const { update: updateCalculator, take, trend: openTrend, setAccount } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
 declare global { interface Window { theme: { readonly choice: string; set(next: string): void } } } // public/theme.js
@@ -47,8 +49,8 @@ function watchPrices(): void {
 }
 const drawn = new Map<string, string>(); // zuletzt gezeichnete Kurskarten
 function paintPrices(): void {
-  for (const [name, coin] of [['Bitcoin', 'btc'], ['Ethereum', 'eth']] as const) {
-    const old = view('v-markt').querySelector(`[data-price=${coin}]`), html = priceCard(name, coin, Date.now());
+  for (const coin of Object.keys(COINS) as Coin[]) {
+    const old = view('v-markt').querySelector(`[data-price=${coin}]`), html = priceCard(coin, Date.now());
     if (old && drawn.get(coin) !== html) { old.outerHTML = html; drawn.set(coin, html); }
   }
 }
@@ -105,9 +107,11 @@ async function showChart(open: boolean): Promise<void> {
         tests: () => { addEventListener('hashchange', toTests, { once: true }); location.hash = 'journal'; },
         journal: () => { showJournal('uebung'); location.hash = 'journal'; },
         account: setAccount,
+        trade: (id) => { addEventListener('hashchange', () => toTrade(id), { once: true }); location.hash = 'journal'; },
       });
       return c;
     }));
+    if (open && review) { m.showTrade(review); review = null; }
     m.setOpen(!root.hidden && document.visibilityState === 'visible');
   } catch (e) {
     console.warn('Chart', e);
