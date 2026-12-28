@@ -216,3 +216,4 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - „Im Chart zeigen“ bei jeder Übung außer der Trendfolge: fester Kasten mit Einstieg, Stop, Ziel und Ende auf Spotmarkt-Kerzen, in der Währung des Trades. Nicht bei „Echt“, dort kennt die App die Uhrzeit nicht. Hat die App das Ende nicht selbst gefunden, fehlt der Punkt am Ausstieg.
   - Markt: Solana mit eigenem Kurs, wie Bitcoin und Ethereum.
   - Verworfen: Kursalarme (wären Mitteilungen), automatische Hinweise auf Einstiege (Finanzberatung), Fotos im Journal (Speicher auf dem Gerät reicht nicht), Rückgängig nach dem Löschen (die Rückfrage gibt es schon).
+- Neue Version der App (28.12.2026): Beim Öffnen lädt sich die App selbst neu, wenn es eine neue Version gibt. Ist sie schon in Benutzung, erscheint nur „Neue Version da. Jetzt laden“, der Knopf bleibt beim Scrollen sichtbar. Unter „Mehr“ steht, von wann die Version ist, mit einem Knopf zum Suchen.
