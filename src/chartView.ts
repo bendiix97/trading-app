@@ -40,7 +40,7 @@ const ICONS: Record<Tool, string> = {
 };
 const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6';
 type Point = { timestamp: number; value: number };
-const SIGNS = { pen: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01', back: 'M15 5l-7 7 7 7', list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18' };
+const SIGNS = { down: 'M12 5v14M6 13l6 6 6-6', pen: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01', back: 'M15 5l-7 7 7 7', list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18' };
 const round = (id: string, name: string, d: string, more = '') => `<button type="button" class="round" id="${id}" aria-label="${name}" ${more}>${svg(d)}</button>`;
 
 let shown: ((open: boolean) => void) | null = null, reviewed: ((t: Trade) => void) | null = null, wanted: ((c: Coin) => void) | null = null;
@@ -61,7 +61,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
         <p class="chart-info"><b id="chart-price"></b> <span id="chart-pair"></span><span id="chart-state"></span></p>${round('chart-full', 'Großansicht', SIGNS.full)}
         <div id="pick-menu" class="menu" hidden><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.symbol}, ${c.name}">${c.symbol}</button>`).join('')}</div>
           <div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div></div>
-      <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" class="drop" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${more}</button><div id="view-menu" class="menu" role="menu" aria-label="Anzeige im Chart" hidden></div><span id="lines-short" role="status"></span><button type="button" id="foot-jump">Footprint ↓</button>
+      <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" class="drop" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${more}</button><div id="view-menu" class="menu" role="menu" aria-label="Anzeige im Chart" hidden></div><span id="lines-short" role="status"></span>${round('lines-jump', 'Einzelheiten unter dem Chart', SIGNS.down, 'hidden')}<button type="button" id="foot-jump">Footprint ↓</button>
         <div id="review" hidden>${round('review-back', 'Zurück zum Journal', SIGNS.back)}<span></span></div>
         <div id="chart-marks">${round('chart-indicators', 'Indikatoren wählen', SIGNS.list)}${round('chart-eye', 'Indikatoren zeigen', EYE)}</div>${round('review-close', 'Trade ausblenden', SIGNS.close, 'hidden')}</div></div>
     <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}<button type="button" id="chart-auto" aria-label="Höhe wieder automatisch anpassen" hidden><span>Auto</span></button>
@@ -501,7 +501,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     touch.reset();
     touch.auto();
     paintChoice();
-    $('#lines-card').hidden = !view;
+    $('#lines-card').hidden = $('#lines-jump').hidden = !view;
     const foot = footOn();
     $('#foot-card').hidden = $('#foot-jump').hidden = !foot;
     root.classList.toggle('with-foot', foot);
@@ -868,7 +868,9 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   }
   const openSheet = (draw: () => void) => { select(null); cancel(); draw(); sheet.showModal(); sheet.scrollTop = 0; };
 
-  $('#foot-jump').onclick = () => $('#foot-card').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'end' });
+  const jump = (to: string, block: 'start' | 'end') => () => $(to).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block });
+  $('#foot-jump').onclick = jump('#foot-card', 'end');
+  $('#lines-jump').onclick = jump('#lines-card', 'start');
   $('#foot-help').onclick = () => openSheet(() => {
     sheet.innerHTML = `<h2>Footprint lesen${round('sheet-close', 'Schließen', SIGNS.close)}</h2>${footprintHelp(footStep, cur(), futuresOn())}`;
     sheet.onchange = null;

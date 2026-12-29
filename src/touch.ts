@@ -65,7 +65,7 @@ export function openTouch(chart: Chart, canvas: HTMLElement, { mask, grab, snap 
   let mode: 'none' | 'down' | 'pan' | 'cross' | 'price' | 'time' | 'pinch' | 'drawing' = 'none';
   let zone: Zone | null = null, start: Spot = { x: 0, y: 0 }, last = start, moved = false;
   let track: Sample[] = [], pinched = -Infinity, caught = false;
-  let hold = 0, frame = 0, cross: Spot | null = null, tapped = -Infinity;
+  let hold = 0, frame = 0, later = 0, cross: Spot | null = null, tapped = -Infinity;
   let two = { x: 0, y: 0, gap: 1 };
   let aiming: Aim | null = null, raw: Spot = { x: 0, y: 0 }; // raw: Kreuz ohne Einrasten
   let handle: Spot | null = null; // Ziehpunkt, der gerade am Finger hängt
@@ -104,6 +104,8 @@ export function openTouch(chart: Chart, canvas: HTMLElement, { mask, grab, snap 
   const candles = (): Zone => ({ x: 0, y: 0, part: 'main', pane: 'candle_pane', ...size('candle_pane') });
   const size = (pane: string) => { const { width, height } = chart.getSize(pane, 'main')!; return { width, height }; };
   function paintAim(): void { if (aiming) showCross(aiming.move(raw)); }
+  /** Nach dem Zoomen passt der Baukasten die Höhe erst im nächsten Bild an. Ohne zweites Mal säße das Kreuz daneben. */
+  function followAim(): void { paintAim(); if (aiming) { cancelAnimationFrame(later); later = requestAnimationFrame(paintAim); } }
   function aim(next: Aim | null): void {
     if (!next && !aiming) return;
     stop();
@@ -176,7 +178,7 @@ export function openTouch(chart: Chart, canvas: HTMLElement, { mask, grab, snap 
       movePrice(now.y - two.y);
       chart.scrollByDistance(now.x - two.x);
       two = now;
-      paintAim();
+      followAim();
       return;
     }
     if (!zone || !list.length) return;
@@ -216,7 +218,7 @@ export function openTouch(chart: Chart, canvas: HTMLElement, { mask, grab, snap 
       for (const a of axes(zone.pane)) { const { from, to } = a.getRange(); setRange(a, ...stretch(from, to, dy, zone.height)); }
       refresh();
     }
-    if (mode === 'time' || mode === 'price') paintAim();
+    if (mode === 'time' || mode === 'price') followAim();
   }
   function up(e: TouchEvent): void {
     if (mode === 'none' && e.currentTarget === mask && !aiming) return;
