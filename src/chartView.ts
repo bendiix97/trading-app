@@ -59,7 +59,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   const more = svg('M6 9l6 6 6-6');
   root.innerHTML = `<div id="chart-top"><div class="chart-row"><button type="button" id="chart-pick" class="drop" aria-expanded="false" aria-controls="pick-menu"><span></span>${more}</button>
         <p class="chart-info"><b id="chart-price"></b> <span id="chart-pair"></span><span id="chart-state"></span></p>${round('chart-full', 'Großansicht', SIGNS.full)}
-        <div id="pick-menu" class="menu" hidden><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.symbol}, ${c.name}">${c.symbol}</button>`).join('')}</div>
+        <div id="pick-menu" class="menu" hidden><div class="chart-row"><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.symbol}, ${c.name}">${c.symbol}</button>`).join('')}</div><div class="switch money" role="group" aria-label="Währung"><button type="button" data-chart-money="eur" aria-label="Euro">€</button><button type="button" data-chart-money="usd" aria-label="US-Dollar">$</button></div></div>
           <div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div></div>
       <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" class="drop" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${more}</button><div id="view-menu" class="menu" role="menu" aria-label="Anzeige im Chart" hidden></div><span id="lines-short" role="status"></span>${round('lines-jump', 'Einzelheiten unter dem Chart', SIGNS.down, 'hidden')}<button type="button" id="foot-jump">Footprint ↓</button>
         <div id="review" hidden>${round('review-back', 'Zurück zum Journal', SIGNS.back)}<span></span></div>
@@ -332,13 +332,17 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (!o) { panel.innerHTML = ''; return; }
     const tool = o.name as Tool, input = (id: string, name: string) => `<label>${name}<div class="input"><input id="p-${id}" inputmode="decimal" autocomplete="off"></div></label>`;
     const also = !isPosition(tool) || trendOn() ? '' : testOn() ? '<button type="button" id="p-test" class="also">Als Test ins Journal</button>' : '<button type="button" id="p-check" class="also">Im Rechner prüfen</button>';
-    panel.innerHTML = `<h2>${TOOLS[tool].name}${also}${round('p-bin', 'Löschen', SIGNS.bin)}${round('p-close', 'Schließen', SIGNS.close)}</h2>${isPosition(tool)
+    panel.innerHTML = `<h2>${isPosition(tool) ? `<button type="button" id="p-more" class="drop">${TOOLS[tool].name}${more}</button>` : TOOLS[tool].name}${also}${round('p-bin', 'Löschen', SIGNS.bin)}${round('p-close', 'Schließen', SIGNS.close)}</h2>${isPosition(tool)
       ? `<div class="three-in">${input('entry', 'Einstieg')}${input('stop', 'Stop')}${input('target', 'Ziel')}</div><p id="p-text" role="status"></p><div class="actions"><button type="button" id="p-rule"></button><button type="button" id="p-log" class="button main"></button></div><div id="p-info" role="status"></div><p id="p-saved" role="status"></p>`
       : `${tool === 'note' ? '<div class="input"><input id="p-note" maxlength="60" placeholder="Text" aria-label="Text"></div>' : ''}${tool === 'measure' ? '' : `<div class="colors" role="group" aria-label="Farbe">${PALETTE.slice(0, COLORS).map((_, i) => `<button type="button" data-color="${i}" aria-label="Farbe ${i + 1}"></button>`).join('')}</div>`}`}`;
     const p = <T extends HTMLElement = HTMLElement>(id: string) => panel.querySelector<T>(`#p-${id}`)!;
     p('close').onclick = () => select(null);
     p('bin').onclick = () => { select(null); chart.removeOverlay({ id: o.id }); saveDrawings(); };
+    panel.classList.remove('compact');
     if (isPosition(tool)) {
+      const fold = () => { panel.classList.toggle('compact', !settings.details); p('more').setAttribute('aria-expanded', String(settings.details)); };
+      fold();
+      p('more').onclick = () => { settings.details = !settings.details; keep(); fold(); paintPanel(); };
       for (const id of ['entry', 'stop', 'target']) {
         p<HTMLInputElement>(id).onchange = () => {
           const v = ['entry', 'stop', 'target'].map((i) => parseNumber(p<HTMLInputElement>(i).value)) as [number, number, number];
@@ -401,13 +405,14 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (p.trade && !journal.put({ ...p.trade, id: crypto.randomUUID(), createdAt: now, updatedAt: now })) { info.innerHTML = `<p class="warnt">${esc(journal.problem)}</p>`; return; }
     paintPanel();
   }
-  function paintPractice(o: Overlay<Extra>): void {
-    const p = practiceOf(o), log = panel.querySelector<HTMLButtonElement>('#p-log')!, info = panel.querySelector('#p-info')!;
+  /** short: schmales Feld, der Regelbruch wegen 1 : 2 steht dann schon in der Zeile darüber */
+  function paintPractice(p: Practice, short: boolean): void {
+    const log = panel.querySelector<HTMLButtonElement>('#p-log')!, info = panel.querySelector('#p-info')!;
     for (const el of panel.querySelectorAll<HTMLInputElement>('.three-in input')) el.disabled = p.known;
     log.textContent = p.known ? 'Im Journal ansehen' : 'Als Übung ins Journal';
     log.disabled = !p.known && !!p.problem;
     if (info.querySelector('#p-account')) return; // gerade wird der Kontostand eingetippt
-    info.innerHTML = p.known ? '<p>Als Übung eingetragen. Solange sie offen ist, bleibt die Zeichnung fest. Zum Ändern die Übung im Journal löschen.</p>' : p.problem ? `<p class="warnt">${esc(p.problem)}</p>` : breakText(p);
+    info.innerHTML = p.known && short ? '<p>Als Übung eingetragen, die Zeichnung ist jetzt fest.</p>' : p.known ? '<p>Als Übung eingetragen. Solange sie offen ist, bleibt die Zeichnung fest. Zum Ändern die Übung im Journal löschen.</p>' : p.problem ? `<p class="warnt">${esc(p.problem)}</p>` : short && !p.breaks.length ? '' : breakText(p);
   }
   function move(o: Overlay<Extra>, v: [number, number, number]): void {
     chart.overrideOverlay({ id: o.id, points: o.points.map((p, i) => ({ timestamp: p.timestamp, value: roundTick(v[i]!) })) });
@@ -426,13 +431,15 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (!isPosition(tool)) { press('[data-color]', (b) => Number(b.dataset.color) === o.extendData.color); return; }
     const v = prices(o), money = moneyIn(cur()), { mode, fees } = chartTrade(settings.coin, cur(), tool, futuresOn()), q = position(tool, ...v, fees), t = ruleTarget(o);
     ['entry', 'stop', 'target'].forEach((id, i) => { const el = panel.querySelector<HTMLInputElement>(`#p-${id}`)!; if (el !== document.activeElement || !panel.contains(document.activeElement)) el.value = dec(v[i]!, context.tick); });
-    panel.querySelector('#p-text')!.innerHTML = q
-      ? `Stop ${plus(q.stopPct)}, Ziel ${plus(q.targetPct)}. CRV ${ratio(q.crv)}, nach Gebühren <b class="${q.ok ? 'up' : 'down'}">${ratio(q.net)}</b> (${TRADED[mode]}). ${q.ok ? 'Regel 1 : 2 erfüllt.' : 'Regel 1 : 2 nicht erfüllt.'}${mode === 'margin' && tool === 'short' ? ' Short geht nur mit Margin.' : ''}`
+    const p = practiceOf(o), short = !settings.details;
+    panel.querySelector('#p-text')!.innerHTML = q && short
+      ? `Nach Gebühren <b class="${q.ok ? 'up' : 'down'}">${ratio(q.net)}</b>${q.ok ? ', Regel 1 : 2 erfüllt.' : `, unter 1 : 2.${p.known || p.problem || p.breaks.length ? '' : ' Regelbruch.'}`}`
+      : q ? `Stop ${plus(q.stopPct)}, Ziel ${plus(q.targetPct)}. CRV ${ratio(q.crv)}, nach Gebühren <b class="${q.ok ? 'up' : 'down'}">${ratio(q.net)}</b> (${TRADED[mode]}). ${q.ok ? 'Regel 1 : 2 erfüllt.' : 'Regel 1 : 2 nicht erfüllt.'}${mode === 'margin' && tool === 'short' ? ' Short geht nur mit Margin.' : ''}`
       : 'Die Gebühren im Rechner fehlen oder sind ungültig.';
     const rule = panel.querySelector<HTMLButtonElement>('#p-rule')!;
     rule.disabled = fixed || !t || t === v[2];
     rule.textContent = t ? `1 : 2 bei ${money(t, context.tick)}` : '1 : 2 nicht möglich';
-    paintPractice(o);
+    paintPractice(p, short);
   }
 
   // ---- Anzeige rundherum ----
@@ -494,8 +501,9 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     Object.assign(context, { tick: on ? coin.perpDigits : coin.tick, sign: cur() === 'usd' ? '$' : '€' });
     press('[data-chart-coin]', (b) => b.dataset.chartCoin === settings.coin);
     press('[data-frame]', (b) => b.dataset.frame === settings.frame);
+    press('[data-chart-money]', (b) => b.dataset.chartMoney === cur());
     pick.querySelector('span')!.textContent = `${coin.symbol} ${settings.frame}`;
-    pick.setAttribute('aria-label', `${coin.name}, ${settings.frame}. Coin und Zeiteinheit wählen`);
+    pick.setAttribute('aria-label', `${coin.symbol} ${settings.frame}, Coin, Zeiteinheit und Währung wählen`);
     chart.setSymbol({ ticker: on ? coin.future : coin.symbol, pricePrecision: on ? coin.perpDigits : coin.tick, volumePrecision: 2 });
     chart.setPeriod(PERIODS[settings.frame]);
     touch.reset();
@@ -674,7 +682,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     hideTwin();
     if (!touch.manual()) chart.overrideYAxis(axis);
     if (!review) return;
-    const name = `${review.side === 'long' ? 'Long' : 'Short'} ${day(review.date).slice(0, 6)}, ${res ? inR(res.r) : real() ? `${review.mode === 'futures' ? 'K-Perp ' : ''}offen` : review.watch?.filled ? 'läuft' : 'wartet'}`;
+    const name = `${review.side === 'long' ? 'Long' : 'Short'} ${day(review.date).slice(0, 6)}, ${res ? inR(res.r) : real() ? `${review.mode === 'futures' ? 'K\u2011Perp ' : ''}offen` : review.watch?.filled ? 'läuft' : 'wartet'}`;
     box.querySelector('span')!.textContent = bars.length && !reaches() ? `Für ${settings.frame} zu lange her` : name;
     if (!reaches()) return;
     const last = bars.at(-1)!.timestamp, { from, to, exact } = real() ? { from: last, to: null, exact: false } : spanOf(review);
@@ -900,6 +908,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (t) { if (drawing?.tool === t) cancel(); else start(t); }
   };
   root.querySelectorAll<HTMLElement>('[data-chart-coin]').forEach((b) => { b.onclick = () => { settings.coin = b.dataset.chartCoin as Coin; keep(); closePick(true); load(); }; });
+  root.querySelectorAll<HTMLElement>('[data-chart-money]').forEach((b) => { b.onclick = () => { closePick(true); currency.set(b.dataset.chartMoney as Currency); }; });
   root.querySelectorAll<HTMLElement>('[data-frame]').forEach((b) => { b.onclick = () => { settings.frame = b.dataset.frame as Frame; keep(); closePick(true); load(); }; });
   chart.subscribeAction('onVisibleRangeChange', () => { now.hidden = !bars.length || chart.getVisibleRange().to >= bars.length; });
 

@@ -1,7 +1,7 @@
 // Auswertung fertiger Trades: Verlauf, Aufteilung, Monate, fehlende Sicherung und der Ausschnitt für den Chart. Kein Zugriff auf Anzeige oder Speicher.
 import { FRAMES, type Frame } from './chartTools';
 import { COINS } from './coins';
-import { berlinDay, coinOf, keptRules, resultAt, resultOf, stats, type Stats, type Trade } from './journal';
+import { berlinDay, coinOf, keptRules, resultAt, resultOf, stats, tagsOf, type Stats, type Trade } from './journal';
 
 const byEnd = (a: Trade, b: Trade) => a.exit!.date.localeCompare(b.exit!.date) || a.exit!.at - b.exit!.at;
 const broke = (t: Trade) => t.ruleBreak || t.exit?.rulesKept === false;
@@ -21,13 +21,14 @@ export function course(trades: Trade[]): { steps: Step[]; drop: number } {
 }
 
 export interface Group { name: string; rows: (Stats & { label: string })[] }
-/** Aufteilung nach Coin, Richtung und Regeln. Eine Gruppe steht nur da, wenn es etwas zu vergleichen gibt. */
+/** Aufteilung nach Coin, Richtung, Regeln und eigenem Stichwort, das häufigste zuerst. Eine Gruppe steht nur da, wenn es etwas zu vergleichen gibt. */
 export function groups(trades: Trade[]): Group[] {
   const done = trades.filter((t) => t.exit), of = (label: string, fits: (t: Trade) => boolean) => ({ label, ...stats(done.filter(fits)) });
   return [
     { name: 'Coin', rows: Object.values(COINS).map((c) => of(c.name, (t) => coinOf(t) === c)) },
     { name: 'Richtung', rows: [of('Long', (t) => t.side === 'long'), of('Short', (t) => t.side === 'short')] },
     { name: 'Regeln', rows: [of('Eingehalten', keptRules), of('Gebrochen', broke)] },
+    { name: 'Stichwort', rows: [...tagsOf(done).map((tag) => of(tag, (t) => t.tag === tag)).sort((a, b) => b.count - a.count), of('Ohne Stichwort', (t) => !t.tag)] },
   ].map((g) => ({ ...g, rows: g.rows.filter((r) => r.count) })).filter((g) => g.rows.length > 1);
 }
 

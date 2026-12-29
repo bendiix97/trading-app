@@ -1,7 +1,7 @@
 import { parseNumber } from './calc';
 import { cls, inR, isFresh, moneyOf, openHtml, pairName, perpOf, priceKey, reached, realHtml, sign, startOffer, trendNow, type Live } from './balance';
 import { age, clock as when, DASH, dec, esc, usd } from './format';
-import { berlinDay, coinOf, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, toFile, type Exit, type Kind, type Trade } from './journal';
+import { berlinDay, cleanTag, coinOf, fromFile, isDay, keptRules, monthGoal, resultAt, resultOf, stats, TAG_MAX, tagsOf, toFile, type Exit, type Kind, type Trade } from './journal';
 import { journey, months, seenUntil } from './review';
 import { bindCurve, day, statRow, statsHtml, trades as count } from './statsView';
 import { followJournal } from './drawings';
@@ -21,6 +21,7 @@ const monthName = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numer
 interface Draft { id: string; how: 'stop' | 'target' | 'own' | null; price: string; date: string; rulesKept: boolean | null; feeling: string }
 let kind: Kind = 'uebung';
 let draft: Draft | null = null;
+let tagging: string | null = null; // Trade, dessen Stichwort gerade eingetragen wird
 let message = '';
 
 const draftPrice = (t: Trade, d: Draft) => (d.how === 'stop' ? t.stop : d.how === 'target' ? t.target! : parseNumber(d.price));
@@ -109,6 +110,14 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
       <div class="actions"><button type="button" data-act="delete">Löschen</button></div>`;
   }
 
+  /** Eigenes Stichwort, das die Statistik aufteilt. Schon benutzte gibt es zum Antippen. */
+  function tagHtml(t: Trade): string {
+    if (tagging !== t.id) return `<div class="tag">${t.tag ? `<span>Stichwort: <b>${esc(t.tag)}</b></span>` : ''}<button type="button" class="link" data-act="tag">${t.tag ? 'Ändern' : 'Stichwort hinzufügen'}</button></div>`;
+    const known = tagsOf(journal.trades).filter((k) => k !== t.tag).slice(0, 8);
+    return `<div class="field tagging"><label><span>Stichwort</span><div class="input"><input data-tag maxlength="${TAG_MAX}" autocomplete="off" enterkeyhint="done" value="${esc(t.tag ?? '')}" placeholder="Dein eigenes Wort"></div></label>
+      ${known.length ? `<div class="chips" role="group" aria-label="Schon benutzt">${known.map((k) => `<button type="button" data-use="${esc(k)}">${esc(k)}</button>`).join('')}</div>` : ''}
+      <small>Die Statistik zeigt dann unter „Aufgeteilt“, wie Trades mit diesem Stichwort laufen.</small></div>`;
+  }
   function tradeBody(t: Trade): string {
     if (t.trend) return trendBody(t);
     const res = resultOf(t), way = res && journey(t), coin = coinOf(t), money = moneyOf(t), editing = draft?.id === t.id;
@@ -122,6 +131,7 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
       ${!res && !editing ? `<div data-live>${liveHtml(t)}</div>${t.kind === 'echt' || t.watch?.filled ? '' : `<button type="button" class="button main" data-act="start" ${offerOf(t)?.trade ? '' : 'disabled'}>Jetzt selbst starten</button>`}` : ''}
       ${t.manual ? `<small>Selbst gestartet: ${when(t.manual.at, Date.now())}. Geplant war der Einstieg bei ${money(t.manual.planned, coin.digits)}.</small>` : ''}
       ${t.reason ? `<p>Grund: ${esc(t.reason)}</p>` : ''}
+      ${editing ? '' : tagHtml(t)}
       ${editing ? form(t, draft!) : `<div class="actions">${t.kind === 'uebung' || !t.exit ? '<button type="button" class="wide" data-act="chart">Im Chart zeigen</button>' : ''}<button type="button" data-act="edit">${res ? 'Bearbeiten' : t.kind === 'uebung' ? 'Selbst beenden' : 'Abschließen'}</button><button type="button" data-act="delete">Löschen</button></div>`}`;
   }
   /** Offen oder Regelfrage noch nicht beantwortet: ganze Karte. */
@@ -132,7 +142,7 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
   /** Fertig: eine Zeile, antippen zeigt den Rest. Unter einem Monat reicht das Datum ohne Jahr. */
   function doneRow(t: Trade, year = false): string {
     const { r } = resultOf(t)!;
-    return `<details class="done" data-trade="${t.id}" ${fold(t.id, draft?.id === t.id)}><summary><span>${coinOf(t).name} ${sideOf(t)}<small>${day(t.exit!.date).slice(0, year ? 10 : 6)}, ${modeOf(t)}${keptRules(t) ? '' : ', <b class="down">Regelbruch</b>'}</small></span><strong class="${cls(r)}">${inR(r)}</strong></summary>${tradeBody(t)}</details>`;
+    return `<details class="done" data-trade="${t.id}" ${fold(t.id, draft?.id === t.id)}><summary><span>${coinOf(t).name} ${sideOf(t)}<small>${day(t.exit!.date).slice(0, year ? 10 : 6)}, ${modeOf(t)}${t.tag ? `, ${esc(t.tag)}` : ''}${keptRules(t) ? '' : ', <b class="down">Regelbruch</b>'}</small></span><strong class="${cls(r)}">${inR(r)}</strong></summary>${tradeBody(t)}</details>`;
   }
 
   function preview(): void {
@@ -210,7 +220,7 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
     waiting = false;
     drawn.clear();
     keepOpen(root);
-    if (showKind) { kind = showKind; draft = null; message = ''; }
+    if (showKind) { kind = showKind; draft = tagging = null; message = ''; }
     const now = Date.now();
     const mine = journal.trades.filter((t) => t.kind === kind);
     const own = mine.filter((t) => !t.trend), four = stats(mine.filter((t) => t.trend)); // Trendfolge zählt getrennt
@@ -280,6 +290,18 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
     scrollTo(0, 0);
   }
 
+  const setTag = (t: Trade, text: string): void => {
+    const tag = cleanTag(text, tagsOf(journal.trades.filter((x) => x.id !== t.id))), { tag: old, ...rest } = t;
+    if (tag !== old) journal.put({ ...rest, ...(tag ? { tag } : {}), updatedAt: Date.now() });
+  };
+  root.addEventListener('keydown', (e) => { const el = e.target as HTMLElement; if (e.key === 'Enter' && el.dataset.tag !== undefined) el.blur(); });
+  root.addEventListener('focusout', (e) => {
+    const el = e.target as HTMLInputElement, t = journal.trades.find((x) => x.id === tagging);
+    if (el.dataset.tag === undefined || !t || !el.isConnected) return;
+    setTag(t, el.value);
+    // Erst danach neu zeichnen: Der Tipp, der das Feld verlässt, gilt oft einem Knopf
+    setTimeout(() => { if (tagging === t.id && !typing()) { tagging = null; if (root.hidden) return; render(); } }, 400);
+  });
   root.addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!b) return;
@@ -295,6 +317,16 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
     }
     if (!t) return;
     if (act === 'chart') return toChart(t);
+    if (act === 'tag') {
+      tagging = t.id;
+      render();
+      const box = root.querySelector('.tagging');
+      box?.scrollIntoView({ block: 'nearest' }); // nicht hinter der Leiste
+      if (box && !box.querySelector('.chips')) box.querySelector('input')!.focus(); // sonst verdeckt die Tastatur die Vorschläge
+      return;
+    }
+    tagging = null;
+    if (b.dataset.use !== undefined) { setTag(t, b.dataset.use); return render(); }
     if (answer && t.exit) journal.put({ ...t, updatedAt: Date.now(), exit: { ...t.exit, rulesKept: answer === '1' } });
     else if (act === 'start') {
       const s = offerOf(t)?.trade;

@@ -24,6 +24,11 @@ describe('Verlauf', () => {
 });
 
 describe('Aufteilung', () => {
+  it('nach eigenem Stichwort, häufigstes zuerst, der Rest als „Ohne Stichwort“', () => {
+    const g = groups([withR(2, '2026-12-01', { tag: 'Ausbruch' }), withR(-1, '2026-12-02', { tag: 'Rücklauf' }), withR(1, '2026-12-03', { tag: 'Rücklauf' }), withR(-1, '2026-12-04'), make({ tag: 'Offen' })]).find((x) => x.name === 'Stichwort')!;
+    expect(g.rows.map((r) => [r.label, r.count, +r.expectancy!.toFixed(9)])).toEqual([['Rücklauf', 2, 0], ['Ausbruch', 1, 2], ['Ohne Stichwort', 1, -1]]);
+  });
+  it('nur ein Stichwort und nichts daneben: nichts zu vergleichen', () => expect(groups([withR(2, '2026-12-01', { tag: 'A' }), withR(1, '2026-12-02', { tag: 'A' })])).toEqual([]));
   it('ohne Vergleich keine Gruppe', () => {
     expect(groups([])).toEqual([]);
     expect(groups([withR(1, '2026-12-01'), withR(-1, '2026-12-02')])).toEqual([]);

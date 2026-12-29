@@ -209,8 +209,13 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 .plain{display:block;color:inherit;text-decoration:none}
 #v-rechner>.coins{margin:0 0 14px}
 
-/* Chart: füllt den Platz zwischen Kopfzeile und Leiste */
-#v-chart{display:flex;flex-direction:column;gap:6px;min-height:380px;height:calc(100dvh - 152px - env(safe-area-inset-top) - env(safe-area-inset-bottom));margin-bottom:-28px} /* reicht bis knapp über die Leiste, ohne dass die Seite rutscht */
+/* Chart: füllt den Platz über der Leiste. Die Kopfzeile ist nur noch für das Vorlesen da und schützt oben die Statusleiste. */
+.on-chart header{min-height:0}
+.on-chart header>*{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+.on-chart header::before{bottom:0}
+.on-chart:has(#update:not([hidden]),#offline:not([hidden])){--note:76px} /* Meldung oben: der Chart macht Platz */
+.on-chart #update{top:calc(6px + env(safe-area-inset-top));margin-top:6px}
+#v-chart{display:flex;flex-direction:column;gap:6px;min-height:380px;height:calc(100dvh - 92px - var(--note,0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom));margin:4px 0 -28px} /* reicht bis knapp über die Leiste, ohne dass die Seite rutscht */
 #chart-top{display:flex;flex-wrap:wrap;gap:6px 14px}
 .chart-row{position:relative;flex:1 1 330px;min-width:0;display:flex;gap:6px;align-items:center}
 .chart-row .switch{flex:1;min-width:0;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;margin:0;padding:3px;border-radius:22px}
@@ -249,7 +254,7 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 .favs p{margin:0 6px;font-size:13px;align-self:center}
 body.full{padding-bottom:0}
 body.full header,body.full nav{display:none}
-body.full #v-chart{height:calc(100dvh - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;margin:env(safe-area-inset-top) 0 0}
+body.full #v-chart{height:calc(100dvh - 8px - var(--note,0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;margin:env(safe-area-inset-top) 0 0}
 body.full main{max-width:none}
 #chart-mask{position:absolute;z-index:1;overflow:hidden;touch-action:none;cursor:crosshair;box-shadow:inset 0 0 0 1.5px var(--accent)}
 #selected{position:fixed;left:8px;right:8px;top:calc(6px + env(safe-area-inset-top));z-index:3;max-width:604px;margin:auto;padding:6px 12px 10px;border-radius:26px;background:var(--bar);-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);box-shadow:0 14px 34px -8px var(--shadow),inset 0 0 0 1px var(--line)}
@@ -266,6 +271,17 @@ body.full main{max-width:none}
 #selected input{min-height:44px;font-size:16px;padding:6px 8px}
 #selected p{font-size:14px;line-height:1.35;margin:6px 0;min-height:38px}
 #selected .actions{margin:0}
+#selected #p-more{min-height:44px;margin-left:-6px;padding:4px 10px;font-size:16px;font-weight:650;background:none}
+/* Schmal: nur Name, Journal, Löschen, Schließen und das Ergebnis, damit die Kerzen frei bleiben */
+#selected.compact{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}
+.compact h2,.compact .actions{display:contents}
+.compact .three-in,.compact #p-rule,.compact #p-check{display:none!important}
+.compact #p-log{order:1;flex:1}
+.compact .round{order:2}
+#selected.compact .round{margin-left:0}
+.compact #p-test{order:3;flex:1 1 100%;margin-top:6px!important}
+.compact #p-text,.compact #p-info,.compact #p-saved{order:4;flex:1 1 100%}
+#selected.compact p{min-height:0;margin:3px 0 0}
 #selected .actions button{min-height:44px;margin:0;font-size:14px;padding:4px 6px}
 .colors{display:flex;gap:4px}
 .colors button{width:44px;height:44px;min-height:44px;padding:0;background:none;display:grid;place-items:center}
@@ -298,6 +314,7 @@ dialog h3{font-size:16px;margin:16px 0 2px}
 .drop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .drop[aria-expanded=true] svg{transform:rotate(180deg)}
 .menu{position:absolute;z-index:3;top:calc(100% + 6px);left:0;width:min(290px,100%);overflow:hidden;border-radius:20px;border:1px solid var(--line);background:linear-gradient(var(--glass2),var(--glass2)),var(--bg);box-shadow:0 14px 40px var(--shadow)}
+#pick-menu .money{flex:0 0 96px}
 #pick-menu{display:grid;gap:8px;width:100%;padding:9px;border-radius:22px}
 #view-menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:9px 16px;border-radius:0;background:none;text-align:left;font-weight:600}
 #view-menu button+button{border-top:1px solid var(--line)}
@@ -316,7 +333,7 @@ dialog h3{font-size:16px;margin:16px 0 2px}
 #lines-short.bad{color:var(--warn);font-weight:600;font-size:11.5px}
 #v-chart.with-lines,body.full #v-chart.with-lines,#v-chart.with-foot{height:auto;margin-bottom:0}
 /* Der Chart ist immer höher als der Footprint, der darunter liegt. In der Großansicht ist nur der Chart da. */
-.with-foot .chart-box{flex:none;height:max(290px,calc(100dvh - 240px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))} /* so hoch wie ohne Karten darunter */
+.with-foot .chart-box{flex:none;height:max(290px,calc(100dvh - 180px - var(--note,0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)))} /* so hoch wie ohne Karten darunter */
 body.full .with-foot:not(.with-lines) .chart-box{flex:1;height:auto}
 body.full #foot-card,body.full #foot-jump{display:none}
 #foot-card{margin:6px 0 0;padding:10px 12px 12px;scroll-margin-bottom:calc(96px + env(safe-area-inset-bottom))}
@@ -334,11 +351,10 @@ body.full #foot-card,body.full #foot-jump{display:none}
 #foot-body p{margin:4px 2px 0}
 .f-help{display:grid;grid-template-columns:88px 1fr;gap:12px 14px;align-items:center;margin:12px 0;text-align:center}
 .f-help p{margin:0;text-align:left}
-.with-lines .chart-box{flex:none;height:max(290px,calc(100dvh - 240px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
-body.full .with-lines .chart-box{height:max(260px,calc(100dvh - 96px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+.with-lines .chart-box{flex:none;height:max(290px,calc(100dvh - 180px - var(--note,0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
+body.full .with-lines .chart-box{height:max(260px,calc(100dvh - 96px - var(--note,0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
 .round:disabled{opacity:.4}
-#lines-card{margin:6px 0 0;scroll-margin-top:calc(76px + env(safe-area-inset-top))}
-body.full #lines-card{scroll-margin-top:calc(8px + env(safe-area-inset-top))}
+#lines-card{margin:6px 0 0;scroll-margin-top:calc(8px + env(safe-area-inset-top))}
 body:not(.full) .with-foot #lines-jump{display:none} /* dort führt „Footprint ↓“ nach unten */
 .with-lines:not(.with-foot) #lines-card,.with-foot #foot-card{margin-top:74px} /* erst unter der Leiste, sonst scheint die Karte durch */
 #lines-card .line{display:inline-block;width:18px;height:3px;margin-right:10px;border-radius:2px;vertical-align:middle;background:#a26bff}
@@ -380,6 +396,11 @@ details>summary>strong{margin-left:auto;margin-right:10px;color:var(--text);font
 details>summary>strong.up{color:var(--up)}details>summary>strong.down{color:var(--down)}
 .month{padding-block:6px}
 .month>summary{color:var(--text);font-size:17px}
+.tag{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;color:var(--dim)}
+.tag b{color:var(--text)}
+.tag .link{min-height:44px;font-size:15px}
+.field .chips{margin:10px 0}
+.tagging{scroll-margin:calc(84px + env(safe-area-inset-top)) 0 calc(96px + env(safe-area-inset-bottom))}
 .done{border-top:1px solid var(--line)}
 .done>summary{min-height:56px;padding:6px 0;color:var(--text)}
 .done>summary small b{font-weight:600}
@@ -396,7 +417,7 @@ details>summary>strong.up{color:var(--up)}details>summary>strong.down{color:var(
 .parts{width:100%;table-layout:fixed;font-size:15px;border-collapse:collapse;margin:4px 0 14px;font-variant-numeric:tabular-nums}
 .parts th,.parts td{padding:8px 0 8px 8px;text-align:right;border-bottom:1px solid var(--line);font-weight:500;white-space:nowrap}
 .parts th:first-child{width:35%;padding-left:0;text-align:left}.parts th:last-child{width:27%}
-.parts thead th{font-size:13px;color:var(--dim)}.parts td.up,.parts td.down{font-weight:650}
+.parts tbody th{white-space:normal;overflow-wrap:anywhere}.parts thead th{font-size:13px;color:var(--dim)}.parts td.up,.parts td.down{font-weight:650}
 /* Übung aus dem Journal über dem Chart */
 #review{flex:1;min-width:0;display:flex;align-items:center;gap:10px;font-size:13px;line-height:15px;font-weight:600}
 #review span{flex:1;min-width:0}

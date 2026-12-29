@@ -1,6 +1,6 @@
 // Statistik im Journal: Zahlen, Verlauf zum Antippen und Aufteilung. Gerechnet wird in journal.ts und review.ts.
 import { cls, inR } from './balance';
-import { DASH, dec } from './format';
+import { DASH, dec, esc } from './format';
 import { stats, type Kind, type Trade } from './journal';
 import { course, groups, turned, type Step } from './review';
 
@@ -47,7 +47,7 @@ export function statsHtml(own: Trade[], kept: Trade[], kind: Kind, fold: (key: s
     ${statRow('Größter Rückgang', inR(-drop), 'So weit ging es höchstens vom besten Stand nach unten')}
     ${lost.known ? statRow('Erst im Plus, dann Verlust', `${lost.count} von ${lost.known}`, 'Verluste, die vorher schon bei +1R oder mehr standen') : ''}
     ${statRow('Nur mit Regeln', rules.count ? inR(rules.sum) : DASH, `${trades(rules.count)}, bei denen du alle Regeln eingehalten hast`, cls(rules.sum))}
-    ${parts.length ? `<details ${fold('teile')}><summary>Aufgeteilt</summary>${parts.map((g) => `<table class="parts"><thead><tr><th scope="col">${g.name}</th><th scope="col">Trades</th><th scope="col">Treffer</th><th scope="col">Im Schnitt</th></tr></thead><tbody>${g.rows.map((r) => `<tr><th scope="row">${r.label}</th><td>${r.count}</td><td>${share(r.hitRate)}</td><td class="${cls(r.expectancy!)}">${inR(r.expectancy!)}</td></tr>`).join('')}</tbody></table>`).join('')}</details>` : ''}
+    ${parts.length ? `<details ${fold('teile')}><summary>Aufgeteilt</summary>${parts.map((g) => `<table class="parts"><thead><tr><th scope="col">${g.name}</th><th scope="col">Trades</th><th scope="col">Treffer</th><th scope="col">Im Schnitt</th></tr></thead><tbody>${g.rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>${r.count}</td><td>${share(r.hitRate)}</td><td class="${cls(r.expectancy!)}">${inR(r.expectancy!)}</td></tr>`).join('')}</tbody></table>`).join('')}</details>` : ''}
     ${all.count < 30 ? '<p class="fine">Unter 30 Trades sagen diese Zahlen noch wenig aus. Glück und Pech spielen da eine große Rolle.</p>' : parts.some((g) => g.rows.some((r) => r.count < 30)) ? '<p class="fine">Beim Aufteilen gilt: Unter 30 Trades in einer Zeile sagen die Zahlen noch wenig aus.</p>' : ''}`
     : `<div class="big">${DASH}</div><p>Noch keine abgeschlossenen Trades. Prüf einen Trade im Rechner und tippe dort auf „Ins Journal übernehmen“.</p><a class="button ghost" href="#rechner">Zum Rechner</a>`;
   return `<section class="card"><h2>Statistik (${kind === 'uebung' ? 'Übung' : 'Echt'})</h2>${body}

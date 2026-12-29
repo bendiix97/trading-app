@@ -35,6 +35,7 @@ const currencyButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-
 const paintCurrency = () => currencyButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.currency === currency.value)));
 currencyButtons.forEach((b) => { b.onclick = () => { currency.set(b.dataset.currency as Currency); paintCurrency(); }; });
 paintCurrency();
+onChange(paintCurrency); // auch der Chart stellt um
 
 const button = view('refresh') as HTMLButtonElement;
 /** Neu zeichnen, ohne aufgeklappte Bereiche zuzuklappen. */
@@ -87,7 +88,8 @@ function route(): void {
   for (const key of Object.keys(TITLES)) view(`v-${key}`).hidden = key !== id;
   view('title').textContent = TITLES[id]!;
   button.hidden = id !== 'markt';
-  view('currency').hidden = !['markt', 'chart', 'lage', 'rechner'].includes(id);
+  view('currency').hidden = !['markt', 'lage', 'rechner'].includes(id); // im Chart steht sie bei Coin und Zeiteinheit
+  document.body.classList.toggle('on-chart', id === 'chart'); // dort ohne Kopfzeile, der Platz gehört den Kerzen
   const tab = ['regelwerk', 'news', 'schule'].includes(id) ? 'mehr' : id;
   document.querySelectorAll('nav a').forEach((a, i) => {
     if (a.getAttribute('href') !== `#${tab}`) return a.removeAttribute('aria-current');
