@@ -45,6 +45,7 @@ describe('Live-Kerzen', () => {
   const d = { symbol: 'BTC/EUR', open: 46001.1, high: 46210, low: 46000.1, close: 46106.6, volume: 5.6, interval_begin: '2026-12-26T13:00:00.000000000Z', interval: 60 };
   const m = (x: object) => ({ channel: 'ohlc', type: 'update', data: [{ ...d, ...x }] });
   it('echte Nachricht', () => expect(readLive(m({}), 'BTC/EUR', 60)).toEqual([{ timestamp: Date.UTC(2026, 11, 26, 13), open: 46001.1, high: 46210, low: 46000.1, close: 46106.6, volume: 5.6 }]));
+  it('Durchschnittspreis nur, wenn er in der Kerze liegt', () => expect([46050, 46000.1, 45999, 0, 'x', undefined].map((vwap) => readLive(m({ vwap }), 'BTC/EUR', 60)[0]!.vwap)).toEqual([46050, 46000.1, undefined, undefined, undefined, undefined]));
   it.each([{ symbol: 'BTC/USD' }, { interval: 5 }, { close: 'abc' }, { close: 0 }, { high: 46000.5 }, { volume: -1 }, { interval_begin: '2026-12-26T13:07:00Z' }, { interval_begin: 'x' }])('verwirft %o', (x) => expect(readLive(m(x), 'BTC/EUR', 60)).toEqual([]));
   it('verwirft andere Kanäle und Unsinn', () => { for (const x of [null, 'x', { channel: 'heartbeat' }, { channel: 'ohlc' }, { channel: 'ohlc', data: [null] }]) expect(readLive(x, 'BTC/EUR', 60)).toEqual([]); });
   it('fügt nur hinten an und erkennt Lücken', () => {
@@ -83,6 +84,7 @@ describe('Gespeichertes', () => {
     const r = readSettings({ coin: 'sol', ema: [9, 9, 7], indicators: ['RSI', 'MACD', 'BOLL', 'ATR', 'CCI', 'X'], favorites: ['short', 'short', 'hammer'] });
     expect(r).toMatchObject({ coin: 'sol', ema: [9], indicators: ['RSI', 'MACD', 'BOLL', 'ATR'], favorites: ['short'] });
   });
+  it('das Volumen-Profil liegt im Chart und nimmt unten keinen Platz weg', () => expect(readSettings({ indicators: ['RSI', 'MACD', 'ATR', 'VP'] }).indicators).toEqual(['RSI', 'MACD', 'ATR', 'VP']));
   it('alles abgewählt bleibt abgewählt', () => expect(readSettings({ ema: [], indicators: [], favorites: [] })).toMatchObject({ ema: [], indicators: [], favorites: [] }));
   it('Zeichnungen', () => {
     const p = (...v: number[]) => v.map((x, i) => ({ t: T + i, v: x })), d = { id: 'a', tool: 'segment', points: p(1, 2), color: 0, text: '' };

@@ -5,13 +5,14 @@ import { COINS, type Coin } from './coins';
 import { ema, type Bar } from './signals';
 import { dec } from './format';
 
-export type Candle = { timestamp: number; open: number; high: number; low: number; close: number; volume: number }; // Beginn in Millisekunden
-export const toCandle = (b: Bar): Candle => ({ timestamp: b.t * 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
+export type Candle = { timestamp: number; open: number; high: number; low: number; close: number; volume: number; vwap?: number }; // Beginn in Millisekunden, vwap: Durchschnittspreis, falls bekannt
+export const toCandle = (b: Bar): Candle => ({ timestamp: b.t * 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v, ...(b.a === undefined ? {} : { vwap: b.a }) });
 
 export const FRAMES = { '1m': 1, '5m': 5, '15m': 15, '1h': 60, '4h': 240, '1T': 1440, '1W': 10080 } as const; // Minuten
 export type Frame = keyof typeof FRAMES;
 export const AVERAGES = [9, 20, 50, 100, 200];
 export const INDICATORS = {
+  VP: { name: 'Volumen-Profil', params: [], below: false },
   BOLL: { name: 'Bollinger-Bänder', params: [20, 2], below: false },
   VOL: { name: 'Volumen', params: [20], below: true },
   RSI: { name: 'RSI', params: [14], below: true },
@@ -124,10 +125,10 @@ export function readLive(message: unknown, pair: string, minutes: number): Candl
   return m.data.flatMap((d) => {
     if (d?.symbol !== pair || d.interval !== minutes || typeof d.interval_begin !== 'string') return [];
     const timestamp = Date.parse(`${d.interval_begin.slice(0, 19)}Z`); // Nanosekunden kann nicht jeder Browser lesen
-    const { open, high, low, close, volume } = d as unknown as Candle;
+    const { open, high, low, close, volume, vwap } = d as unknown as Candle;
     const ok = [timestamp, open, high, low, close].every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0) && Number.isFinite(volume) && volume >= 0;
     if (!ok || timestamp % (minutes * 60_000) || high < Math.max(open, close, low) || low > Math.min(open, close)) return [];
-    return [{ timestamp, open, high, low, close, volume }];
+    return [{ timestamp, open, high, low, close, volume, ...(typeof vwap === 'number' && vwap >= low && vwap <= high ? { vwap } : {}) }];
   });
 }
 /** Welche Kerzen hinten anzufügen sind. null: Dazwischen fehlt etwas, dann neu laden. */

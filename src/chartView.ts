@@ -10,8 +10,10 @@ import { openFeed, type FeedState } from './chartFeed';
 import { footprintHelp, openFootprint } from './footprintView';
 import { openFutures, type FuturesFeed } from './futuresFeed';
 import { extension, include, retracement } from './fib';
+import { finer } from './profile';
+import { fineCandles } from './profileFeed';
 import { formName, gaps, linesNow, type Gap, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
-import { context, type Dot, plus, register, roundTick, type Extra, type Level, type NewsDrawing, type Reviewed, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
+import { context, type Dot, inView, plus, register, roundTick, type Extra, type Level, type NewsDrawing, type Reviewed, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
 import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, GROUPS, isPosition, MAX_BELOW, MAX_PATH, position, pull, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
 import { COINS, type Coin, type Currency } from './coins';
 import { inR } from './balance';
@@ -121,7 +123,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   function paintTheme(): void {
     const css = getComputedStyle(document.documentElement), c = (n: string) => css.getPropertyValue(`--${n}`).trim();
     const [text, dim, up, down, back, accent] = ['text', 'dim', 'up', 'down', 'bg', 'accent'].map(c) as [string, string, string, string, string, string];
-    Object.assign(context, { up, down, text, back, accent });
+    Object.assign(context, { up, down, text, dim, back, accent });
     const line = `${dim}2b`, font = { family: '-apple-system, system-ui, sans-serif', color: dim, size: 11 };
     const legend = { ...font, marginLeft: 6, marginTop: 3, marginRight: 4, marginBottom: 0 };
     const axis = { axisLine: { color: line }, tickLine: { show: false }, tickText: font };
@@ -160,7 +162,17 @@ export function mountChart(root: HTMLElement, go: Ways): void {
       if (!below) { chart.createIndicator({ name: id, paneId: 'candle_pane', shortName: '', calcParams: [...params] }, true); continue; }
       chart.createIndicator({ name: id, calcParams: [...params], paneId: `pane-${id}`, ...(id === 'VOL' ? {} : { precision: 2 }) }, true);
     }
+    feedProfile();
     fitPanes();
+  }
+  /** Volumen-Profil: feinere Kerzen für das, was gerade zu sehen ist. Bis sie da sind, rechnet es mit den Kerzen im Chart. */
+  function feedProfile(): void {
+    if (!open || !bars.length || settings.hidden || viewOn() || !settings.indicators.includes('VP')) return;
+    const now = Date.now(), minutes = FRAMES[settings.frame], first = inView(chart)[0], step = first ? finer(minutes, first.timestamp, now) : null;
+    const next = step && fineCandles(settings.coin, cur(), step, now, feedProfile);
+    if (!next || next === context.fine) return;
+    context.fine = next;
+    chart.overrideIndicator({ name: 'VP', calcParams: [now] }); // neu zeichnen
   }
   /** Die Kerzen behalten immer mehr als die halbe Höhe. */
   function fitPanes(): void {
@@ -535,7 +547,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     key = spotKey();
     bars = [];
     state = { live: false, failed: false, time: null };
-    Object.assign(context, { tick: on ? coin.perpDigits : coin.tick, sign: cur() === 'usd' ? '$' : '€' });
+    Object.assign(context, { fine: [], minutes: FRAMES[settings.frame], tick: on ? coin.perpDigits : coin.tick, sign: cur() === 'usd' ? '$' : '€' });
     press('[data-chart-coin]', (b) => b.dataset.chartCoin === settings.coin);
     press('[data-frame]', (b) => b.dataset.frame === settings.frame);
     press('[data-chart-money]', (b) => b.dataset.chartMoney === cur());
@@ -581,9 +593,9 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (futuresOn()) { futures = openFutures(updateLines); stop = () => { futures?.close(); futures = null; }; updateLines(); return; }
     const feed = openFeed({
       coin: settings.coin, currency: cur(), minutes: FRAMES[settings.frame], last: () => bars.at(-1)?.timestamp,
-      onAll: (list) => { bars = list; chart.resetData(); chart.scrollToRealTime(); updateLines(); updateTrend(); drawReview(); aimReview(); },
+      onAll: (list) => { bars = list; chart.resetData(); chart.scrollToRealTime(); feedProfile(); updateLines(); updateTrend(); drawReview(); aimReview(); },
       onNew: (list) => { for (const c of list) { if (c.timestamp === bars.at(-1)?.timestamp) bars[bars.length - 1] = c; else bars.push(c); push?.(c); } paintInfo(); updateLines(); updateTrend(); },
-      onState: (s) => { state = s; paintInfo(); },
+      onState: (s) => { state = s; paintInfo(); feedProfile(); }, // kommt alle 2 Sekunden
     });
     stop = () => { feed(); end(); };
     if (viewOn()) { void refresh(); updateLines(); updateTrend(); }
@@ -859,8 +871,9 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     const chips = (kind: 'ema' | 'sma') => `<div class="chips">${AVERAGES.map((n) => `<button type="button" data-${kind}="${n}" ${pressed(settings[kind].includes(n))}>${n}</button>`).join('')}</div>`;
     sheet.innerHTML = `<h2>Indikatoren${round('sheet-close', 'Schließen', SIGNS.close)}</h2>
       <h3>EMA</h3>${chips('ema')}<h3>SMA, gestrichelt</h3>${chips('sma')}<h3>Weitere</h3>
-      ${(Object.entries(INDICATORS) as [IndicatorId, (typeof INDICATORS)[IndicatorId]][]).map(([id, x]) => `<label class="check"><input type="checkbox" data-ind="${id}" ${settings.indicators.includes(id) ? 'checked' : ''} ${x.below && below >= MAX_BELOW && !settings.indicators.includes(id) ? 'disabled' : ''}><span>${x.name} <small>${x.params.join(', ')}</small></span></label>`).join('')}
-      <p class="fine">Unter dem Chart ist Platz für ${MAX_BELOW} Indikatoren.</p>`;
+      ${(Object.entries(INDICATORS) as [IndicatorId, (typeof INDICATORS)[IndicatorId]][]).map(([id, x]) => `<label class="check"><input type="checkbox" data-ind="${id}" ${settings.indicators.includes(id) ? 'checked' : ''} ${x.below && below >= MAX_BELOW && !settings.indicators.includes(id) ? 'disabled' : ''}><span>${x.name} <small>${id === 'VP' ? 'im sichtbaren Bereich' : x.params.join(', ')}</small></span></label>`).join('')}
+      <p class="fine">Unter dem Chart ist Platz für ${MAX_BELOW} Indikatoren.</p>
+      <p class="fine">Volumen-Profil: Je länger der Balken, desto mehr wurde zu diesem Preis gehandelt. Gezählt wird, was gerade zu sehen ist. Geschätzt aus den Kerzen von Kraken, weiter zurück gröber.</p>`;
     sheet.onchange = (e) => {
       const id = (e.target as HTMLElement).dataset.ind as IndicatorId | undefined;
       if (id) changeIndicators(() => { settings.indicators = toggle(settings.indicators, id); });
@@ -951,7 +964,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   root.querySelectorAll<HTMLElement>('[data-chart-coin]').forEach((b) => { b.onclick = () => { settings.coin = b.dataset.chartCoin as Coin; keep(); closePick(true); load(); }; });
   root.querySelectorAll<HTMLElement>('[data-chart-money]').forEach((b) => { b.onclick = () => { closePick(true); currency.set(b.dataset.chartMoney as Currency); }; });
   root.querySelectorAll<HTMLElement>('[data-frame]').forEach((b) => { b.onclick = () => { settings.frame = b.dataset.frame as Frame; keep(); closePick(true); load(); }; });
-  chart.subscribeAction('onVisibleRangeChange', () => { now.hidden = !bars.length || chart.getVisibleRange().to >= bars.length; });
+  chart.subscribeAction('onVisibleRangeChange', () => { now.hidden = !bars.length || chart.getVisibleRange().to >= bars.length; feedProfile(); });
 
   // Fast ohne Breite (anderer Tab, kurz beim Umbauen der Seite) verliert der Chart seine rechte Kante, deshalb dann nichts tun. Der Baukasten misst auch von sich aus nach.
   const tiny = () => !canvas.clientHeight || canvas.clientWidth < 100, resize = chart.resize.bind(chart);
