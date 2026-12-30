@@ -46,6 +46,7 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
   root.innerHTML = `
   <div class="switch" role="group" aria-label="Art der Prüfung"><button type="button" id="plan-trend">Trendfolge (Übung)</button><button type="button" id="plan-own">Eigener Trade</button></div>
   <div class="switch three coins" role="group" aria-label="Coin wählen">${Object.entries(COINS).map(([id, c]) => `<button type="button" id="coin-${id}">${c.name}</button>`).join('')}</div>
+  <div class="cols"><div>
   <section class="card" data-own><details id="checklist" open><summary><span>1. Checkliste<small id="check-count"></small></span></summary><div class="checks">${CHECKS.map((c, i) => `<label class="check"><input type="checkbox" id="check${i}"><span>${c}</span></label>`).join('')}</div></details>
     <label class="field"><span>Warum dieser Trade?</span><textarea id="reason" rows="2" maxlength="300" placeholder="Was siehst du im Chart?"></textarea><em id="reason-echo"></em></label></section>
   <section class="card"><h2 id="pair"></h2>
@@ -66,10 +67,11 @@ export function mountCalculator(root: HTMLElement, onSaved: (kind: Kind) => void
       <button type="button" class="button ghost" id="kraken-fees"></button><button type="button" class="button ghost" id="app-fees">Normale Kraken-App: ${PERP_APP_FEE} %</button>
       ${field('feeMaker', 'Limit-Order (bei Kraken „Maker“)', '%')}${field('feeTaker', 'Sofort-Order (bei Kraken „Taker“)', '%')}${field('feeOpen', 'Zuschlag für Margin', '%', 'Fällt einmal beim Eröffnen an. Ohne Hebel: 0.')}
       <small>Der Stop ist eine Sofort-Order, das Ziel eine Limit-Order.</small></details></section>
+  </div><div>
   <div id="verdict" aria-live="polite"></div><div id="result"></div>
   <section class="card"><h2><span data-own>4. </span>Ins Journal</h2><div class="switch" data-own role="group" aria-label="Art des Trades"><button type="button" id="uebung">Übung</button><button type="button" id="echt">Echt</button></div>
     <button type="button" class="button main" id="to-journal"></button><p id="journal-note"></p></section>
-  <button type="button" class="button ghost" id="reset" data-own>Neuer Trade (Eingaben leeren)</button>`;
+  <button type="button" class="button ghost" id="reset" data-own>Neuer Trade (Eingaben leeren)</button></div></div>`;
 
   const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => root.querySelector<T>(`#${id}`)!;
   const saved = readLocal<Record<string, string>>(KEY, {});

@@ -37,17 +37,17 @@ function overview(): string {
   const lessons = (course?: 'trend') => ids.filter((id) => LESSONS[id].course === course).map((id) => row(id, LESSONS[id].title, LESSONS[id].short)).join('');
   const tasks = (Object.entries(PRACTICE) as [TrendId, [string, string]][]).map(([id, [t, x]]) => row(`uebung-${id}`, t, s[id] ? `${s[id][0]} von ${s[id][1]} Antworten richtig` : x)).join('');
   return `${back('mehr', 'Mehr')}
-    <section class="card"><h2>Trendfolge (Übung)</h2>${tasks}${lessons('trend')}<p class="fine">Übung. Backtest kein Beweis.</p></section>
-    <section class="card"><h2>Charts lesen</h2>${lessons()}</section>`;
+    <div class="cols"><section class="card"><h2>Trendfolge (Übung)</h2>${tasks}${lessons('trend')}<p class="fine">Übung. Backtest kein Beweis.</p></section>
+    <section class="card"><h2>Charts lesen</h2>${lessons()}</section></div>`;
 }
 function lesson(id: LessonId): string {
   const l = LESSONS[id], group = ids.filter((x) => LESSONS[x].course === l.course), next = group[group.indexOf(id) + 1];
   return `${back('schule', 'Chart-Schule')}<h3>${l.title}</h3>
-    <section class="card">${l.pictures.map(draw).join('')}<small>Gezeichnetes Beispiel, keine echten Kurse</small></section>
-    <section class="card"><ul>${l.points.map((p) => `<li>${p}</li>`).join('')}</ul></section>
+    <div class="cols"><section class="card">${l.pictures.map(draw).join('')}<small>Gezeichnetes Beispiel, keine echten Kurse</small></section>
+    <div><section class="card"><ul>${l.points.map((p) => `<li>${p}</li>`).join('')}</ul></section>
     <section class="card rule"><h2>${l.course ? 'Regel' : 'Merke'}</h2><p>${l.rule}</p></section>
     ${l.practice ? `<a class="button main" href="#schule-uebung-${l.practice}">Üben: ${PRACTICE[l.practice][0]}</a>` : ''}
-    ${next ? `<a class="button" href="#schule-${next}">Weiter: ${LESSONS[next].title}</a>` : ''}`;
+    ${next ? `<a class="button" href="#schule-${next}">Weiter: ${LESSONS[next].title}</a>` : ''}</div></div>`;
 }
 
 // ---- Trendfolge: Tageskerzen ----
@@ -134,7 +134,7 @@ function practice(root: HTMLElement, id: TrendId): void {
     const lines = [...t.averages, ...(answer !== null || done ? s.lines ?? [] : [])];
     const chart = draw({ bars, ...marks, price: money, pick: picking ? pick : null, future: t.from + bars.length - t.cut, averages: lines.map((a) => ({ ...a, values: a.values.slice(0, bars.length) })), label: `${name}, ${bars.length} Kerzen${done ? ' mit Verlauf danach' : ''}` });
     root.innerHTML = `${back('schule', 'Chart-Schule')}<h3>${PRACTICE[id][0]}</h3>
-      <section class="card practice ${picking ? 'picking' : ''}"><p>${t.intro}</p>${chart}
+      <div class="cols"><section class="card practice ${picking ? 'picking' : ''}"><p>${t.intro}</p>${chart}
         <small>${esc(name)}, echte Kerzen von Kraken Futures in Dollar${done ? `. Gefragt war der Tagesschluss vom ${dayOf(t.bars[t.cut - 1]!.t)}` : ''}</small>
       </section>
       <section class="card" id="s-ask">
@@ -146,7 +146,7 @@ function practice(root: HTMLElement, id: TrendId): void {
             ${answer ? '' : `<a class="button" href="#schule-${s.lesson}">Lektion: ${LESSONS[s.lesson].title}</a>`}<button type="button" class="button main" id="s-go">${last ? 'Zeigen, wie es weiterging' : 'Weiter'}</button>`
             : s.kind === 'choice' ? `<div class="answers">${s.options.map(([o, x]) => `<button type="button" data-answer="${o}">${x}</button>`).join('')}</div>`
               : `<div class="picker"><button type="button" id="s-left" aria-label="Eine Kerze zurück">‹</button><p role="status">${b ? `${dayOf(b.t)}<br>Schluss ${esc(money(b.c))}` : 'Tippe im Chart auf eine Kerze'}</p><button type="button" id="s-right" aria-label="Eine Kerze weiter">›</button></div><button type="button" class="button main" id="s-take" ${b ? '' : 'disabled'}>Diese Kerze</button>`}
-      </section>`;
+      </section></div>`;
     const on = (q: string, f: () => void) => { const e = root.querySelector<HTMLElement>(q); if (e) e.onclick = f; };
     root.querySelectorAll<HTMLElement>('[data-answer]').forEach((x) => { x.onclick = () => reply(s.kind === 'choice' && x.dataset.answer === s.right); });
     if (picking) {
