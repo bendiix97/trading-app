@@ -1,7 +1,7 @@
 import { netText } from '../src/chartTools';
 import { describe, expect, it } from 'vitest';
 import { computeTrade, targetForRule, type Fees, type Side } from '../src/calc';
-import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle, magnet } from '../src/chartTools';
+import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle, magnet, pull, GROUPS, TOOLS, MAX_PATH } from '../src/chartTools';
 import { atr, ema } from '../src/signals';
 
 // Zweite Rechnung zum Vergleich: Abstand des MACD (12/26) zu seiner Signallinie (9)
@@ -126,4 +126,35 @@ describe('Magnet beim Zeichnen', () => {
     expect(magnet(y(129), c, y, 8)).toBeNull();
     expect(magnet(y(100), undefined, y, 8)).toBeNull(); // rechts neben der letzten Kerze
   });
+});
+
+describe('Magnet zieht zu Hochs und Tiefs daneben', () => {
+  // Kerzen alle 10 Bildpunkte, 1 Bildpunkt je 1 $. Bei 3 das Hoch 150, bei 6 das Tief 60.
+  const bar = (high: number, low: number) => ({ open: (high + low) / 2, high, low, close: (high + low) / 2 });
+  const bars = [bar(120, 100), bar(125, 100), bar(130, 100), bar(150, 100), bar(128, 95), bar(120, 80), bar(118, 60), bar(119, 85), bar(121, 90)];
+  const x = (i: number) => i * 10, y = (v: number) => 200 - v;
+  const at = (px: number, price: number, reach = 24) => pull({ x: px, y: y(price) }, Math.round(px / 10), bars, x, y, reach);
+  it('trifft das Hoch, auch wenn das Kreuz zwei Kerzen daneben steht', () => expect(at(48, 144)).toEqual({ index: 3, price: 150 }));
+  it('trifft das Tief', () => expect(at(72, 55)).toEqual({ index: 6, price: 60 }));
+  it('nahe an der Kerze unter dem Kreuz gewinnt sie', () => expect(at(40, 112)).toEqual({ index: 4, price: 111.5 }));
+  it('nichts in der Nähe', () => { expect(at(48, 190)).toBeNull(); expect(at(110, 140)).toBeNull(); });
+  it('ohne Reichweite nur die Kerze unter dem Kreuz, wie bei Long und Short', () => {
+    expect(at(48, 144, 0)).toBeNull();
+    expect(at(30, 146, 0)).toEqual({ index: 3, price: 150 });
+  });
+  it('letzte Kerze zählt, wenn sie das Hoch ist', () => expect(pull({ x: 45, y: y(145) }, 5, bars.slice(0, 4), x, y, 24)).toEqual({ index: 3, price: 150 }));
+});
+
+describe('Werkzeuge', () => {
+  it('jedes steht genau einmal in einer Gruppe', () => expect(GROUPS.flatMap((g) => g.tools).sort()).toEqual(Object.keys(TOOLS).sort()));
+  it('Pfad hat so viele Punkte, wie man setzt, aber mindestens zwei', () => {
+    const d = (n: number, tool = 'path') => ({ id: 'a', tool, color: 0, text: '', points: Array.from({ length: n }, (_, i) => ({ t: T + i, v: 1 + i })) });
+    expect([0, 1, 2, 3, MAX_PATH, MAX_PATH + 1].map((n) => isDrawing(d(n)))).toEqual([false, false, true, true, true, false]);
+    expect([2, 3, 4].map((n) => isDrawing(d(n, 'fibExtension')))).toEqual([false, true, false]);
+  });
+  it('verlängert ist freiwillig und nur ja oder nein', () => {
+    const d = { id: 'a', tool: 'fib', color: 0, text: '', points: [{ t: T, v: 1 }, { t: T, v: 2 }] };
+    expect([d, { ...d, wide: true }, { ...d, wide: 'ja' }].map(isDrawing)).toEqual([true, true, false]);
+  });
+  it('Magnet ist an, bis man ihn ausschaltet', () => expect([null, { magnet: false }, { magnet: 'x' }].map((r) => readSettings(r).magnet)).toEqual([true, false, true]));
 });

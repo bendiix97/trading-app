@@ -3,6 +3,7 @@ import { getFigureClass, registerFigure, registerIndicator, registerOverlay, uti
 import type { Fees, Side } from './calc';
 import type { Mark } from './calendar';
 import { atrLine, macd, netText, position, stochastic, type Candle } from './chartTools';
+import { extension, levelText, retracement, roomy, type Priced } from './fib';
 import { dec } from './format';
 import { valueAt, type Steps } from './trendChart';
 
@@ -10,7 +11,7 @@ import { valueAt, type Steps } from './trendChart';
 export const context = { tick: 1, sign: '€', fees: (_: Side): Fees => ({ entry: null, stop: null, target: null, open: null }), up: '#3fe3a4', down: '#ff9498', text: '#fff', back: '#000', accent: '#8fd8ff', edge: { top: 0, bottom: 0 }, floor: Infinity }; // edge: Platz für die Schilder der Trendfolge am Rand, floor: Oberkante der Werkzeugleiste, wenn sie unten liegt
 export const roundTick = (v: number) => Number(v.toFixed(context.tick));
 export const plus = (n: number) => `${n < 0 ? '−' : '+'}${dec(Math.abs(n))} %`;
-export interface Extra { color: number; text: string }
+export interface Extra { color: number; text: string; wide?: boolean }
 
 const label = (x: number, y: number, text: string, color: string, more = {}, look = {}): OverlayFigure => ({
   type: 'text', ignoreEvent: true, attrs: { x, y, text, align: 'left', baseline: 'middle', ...more },
@@ -62,19 +63,62 @@ const positionTool = (side: Side): OverlayTemplate => ({
   },
 });
 
+type Spot = { x: number; y: number };
+const colorOf = (o: { styles?: unknown }) => (o.styles as { line?: { color?: string } } | undefined)?.line?.color ?? context.text;
+const dashed = (coordinates: Spot[]): OverlayFigure => ({ type: 'line', attrs: { coordinates }, styles: { style: 'dashed', dashedValue: [5, 4], size: 1.5, color: '#868b98' } });
+/** Linie durch alle Punkte mit einer Spitze am letzten. */
+function arrow(points: Spot[], color: string): OverlayFigure[] {
+  const end = points.at(-1)!, from = [...points].reverse().find((p) => Math.hypot(p.x - end.x, p.y - end.y) > 1);
+  const line: OverlayFigure = { type: 'line', attrs: { coordinates: points }, styles: { color, size: 2 } };
+  if (!from) return [line];
+  const way = Math.atan2(end.y - from.y, end.x - from.x), wing = (turn: number) => ({ x: end.x - 13 * Math.cos(way + turn), y: end.y - 13 * Math.sin(way + turn) });
+  return [line, { type: 'line', ignoreEvent: true, attrs: { coordinates: [wing(0.5), end, wing(-0.5)] }, styles: { color, size: 2.5 } }];
+}
+/** Rechtes Ende der Stufen: so breit wie die Bewegung oder auf Wunsch bis zum Rand. */
+const reachOf = (extra: Extra | undefined, x: number, wide: number, width: number) => (extra?.wide ? Math.max(width, x + 1) : x + Math.max(wide, 40));
+/** Fibonacci-Stufen als Farbflächen. Die Flächen lassen sich antippen, aber nicht ziehen: Sonst verschiebt Wischen die Zeichnung statt den Chart. */
+function bands(levels: Priced[], x: number, right: number, toY: (price: number) => number, bounding: { width: number; height: number }, way: Spot[]): OverlayFigure[] {
+  if (right < 0 || x > bounding.width) return [dashed(way)];
+  const rows = levels.map((l) => ({ ...l, y: toY(l.price) })), flat = (y: number) => [{ x, y }, { x: right, y }];
+  const fills = rows.slice(1).map((l, i): OverlayFigure => ({ type: 'rect', ignoreEvent: ['onPressedMoveStart'], attrs: { x, y: Math.min(l.y, rows[i]!.y), width: right - x, height: Math.abs(l.y - rows[i]!.y) }, styles: { style: 'fill', color: `${l.fill}2e` } }));
+  const lines = rows.map((l): OverlayFigure => ({ type: 'line', attrs: { coordinates: flat(l.y) }, styles: { color: l.color, size: 1.5 } }));
+  const free = roomy(rows.filter((l) => l.y > 8 && l.y < bounding.height - 8), 15), texts = rows.filter((l) => free.includes(l.r)).map((l) => ({ ...l, text: levelText(l.r, l.price, context.tick) }));
+  // Links neben der Fläche, sonst rechts daneben, sonst innen über der Linie
+  const wide = Math.max(0, ...texts.map((t) => t.text.length)) * 6.6 + 8, side = x >= wide ? 'left' : right + wide <= bounding.width ? 'right' : 'in';
+  const spot = { left: { x: x - 3, align: 'right' }, right: { x: right + 3 }, in: { x: Math.max(x, 0) + 3, baseline: 'bottom' } }[side];
+  const names = texts.map((l) => label(0, l.y - (side === 'in' ? 2 : 0), l.text, l.color, spot, { color: l.color, backgroundColor: `${context.back}a6`, paddingLeft: 3, paddingRight: 3, paddingTop: 1, paddingBottom: 1 }));
+  return [...fills, dashed(way), ...lines, ...names];
+}
+
 const custom: OverlayTemplate[] = [
   positionTool('long'), positionTool('short'),
   {
     name: 'fib', totalStep: 3, needDefaultPointFigure: true, needDefaultYAxisFigure: true,
-    createPointFigures: ({ coordinates: [a, b], overlay: { points }, bounding }) => {
+    createPointFigures: ({ coordinates: [a, b], overlay, bounding, yAxis }) => {
       if (!a || !b) return [];
-      const from = points[0]!.value!, to = points[1]!.value!, x = Math.min(a.x, b.x);
-      const levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1].map((r) => ({ r, y: b.y + (a.y - b.y) * r }));
-      return [
-        { type: 'line', attrs: levels.map(({ y }) => ({ coordinates: [{ x, y }, { x: bounding.width, y }] })) },
-        { type: 'line', attrs: { coordinates: [a, b] }, styles: { style: 'dashed' } },
-        { type: 'text', ignoreEvent: true, attrs: levels.map(({ r, y }) => ({ x: x + 2, y, text: `${dec(r * 100, 1, 0)} %  ${dec(to + (from - to) * r, context.tick)}`, baseline: 'bottom' })), styles: { color: context.text, backgroundColor: 'transparent', borderSize: 0, size: 11, paddingLeft: 0, paddingBottom: 1 } },
-      ];
+      const x = Math.min(a.x, b.x), levels = retracement(overlay.points[0]!.value!, overlay.points[1]!.value!);
+      return bands(levels, x, reachOf(overlay.extendData as Extra, x, Math.abs(b.x - a.x), bounding.width), (v) => yAxis!.convertToPixel(v), bounding, [a, b]);
+    },
+  },
+  {
+    // Drei Punkte: Anfang und Ende der Bewegung, dann die Stelle, ab der sie noch einmal läuft
+    name: 'fibExtension', totalStep: 4, needDefaultPointFigure: true, needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates: [a, b, c], overlay, bounding, yAxis }) => {
+      if (!a || !b) return [];
+      if (!c) return [dashed([a, b])];
+      const [from, to, start] = overlay.points.map((p) => p.value!) as [number, number, number];
+      return bands(extension(from, to, start), c.x, reachOf(overlay.extendData as Extra, c.x, Math.abs(b.x - a.x), bounding.width), (v) => yAxis!.convertToPixel(v), bounding, [a, b, c]);
+    },
+  },
+  { name: 'arrow', totalStep: 3, needDefaultPointFigure: true, createPointFigures: ({ coordinates: [a, b], overlay }) => (a && b ? arrow([a, b], colorOf(overlay)) : []) },
+  { name: 'path', totalStep: 3, needDefaultPointFigure: true, createPointFigures: ({ coordinates, overlay }) => (coordinates.length > 1 ? arrow(coordinates, colorOf(overlay)) : []) },
+  {
+    name: 'circle', totalStep: 3, needDefaultPointFigure: true,
+    createPointFigures: ({ coordinates: [a, b], overlay }) => {
+      if (!a || !b) return [];
+      const [x, y, rx, ry] = [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2], color = colorOf(overlay);
+      const coordinates = Array.from({ length: 48 }, (_, i) => ({ x: x + rx * Math.cos((i * Math.PI) / 24), y: y + ry * Math.sin((i * Math.PI) / 24) }));
+      return { type: 'polygon', attrs: { coordinates }, styles: { style: 'stroke_fill', color: `${color}26`, borderColor: color, borderSize: 1.5 } };
     },
   },
   { name: 'box', totalStep: 3, needDefaultPointFigure: true, createPointFigures: ({ coordinates: [a, b], overlay }) => (a && b ? rect(a.x, a.y, b.x, b.y, overlay.styles?.line?.color ?? context.text, '26') : []) },

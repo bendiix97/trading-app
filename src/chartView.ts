@@ -9,9 +9,10 @@ import { drawings as store, followJournal, keepDrawings } from './drawings';
 import { openFeed, type FeedState } from './chartFeed';
 import { footprintHelp, openFootprint } from './footprintView';
 import { openFutures, type FuturesFeed } from './futuresFeed';
+import { extension, include, retracement } from './fib';
 import { formName, gaps, linesNow, type Gap, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
 import { context, type Dot, plus, register, roundTick, type Extra, type Level, type NewsDrawing, type Reviewed, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
-import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, isPosition, magnet, MAX_BELOW, position, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
+import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, GROUPS, isPosition, MAX_BELOW, MAX_PATH, position, pull, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
 import { COINS, type Coin, type Currency } from './coins';
 import { inR } from './balance';
 import { resultOf, type Trade } from './journal';
@@ -35,12 +36,14 @@ const ICONS: Record<Tool, string> = {
   long: 'M4 14h16M4 19h16V5H4zM12 11V7M10 9l2-2 2 2', short: 'M4 10h16M4 19h16V5H4zM12 13v4M10 15l2 2 2-2',
   segment: 'M5 19 19 5M4 20h.01M20 4h.01', rayLine: 'M5 19 21 3M4 20h.01', straightLine: 'M3 21 21 3M9 15h.01M15 9h.01',
   horizontalStraightLine: 'M2 12h20', horizontalRayLine: 'M5 12h17M4 12h.01', verticalStraightLine: 'M12 2v20', parallelStraightLine: 'M3 15 17 3M7 21 21 9',
-  fib: 'M3 4h18M3 9h18M3 14h18M3 20h18', box: 'M4 6h16v12H4z', measure: 'M3 16 16 3l5 5L8 21zM9 10l2 2M12 7l2 2M6 13l2 2',
+  arrow: 'M5 19 19 5M10 5h9v9', path: 'M3 17l5-8 5 5 7-9M15 5h5v5',
+  fib: 'M3 4h18M3 9h18M3 14h18M3 20h18', fibExtension: 'M3 20 8 11l4 5M12 16h9M12 10h9M12 4h9', circle: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14', box: 'M4 6h16v12H4z', measure: 'M3 16 16 3l5 5L8 21zM9 10l2 2M12 7l2 2M6 13l2 2',
   brush: 'M4 20c3 0 3-4 6-6L19 5l-3-1-7 8c-3 2-4 4-5 8z', note: 'M5 6V4h14v2M12 4v16M9 20h6',
 };
 const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6';
+const POINTS: Partial<Record<Tool, string[]>> = { fib: ['Anfang', 'Ende'], fibExtension: ['Anfang', 'Ende', 'Ansatz'] }; // so heißen die Punkte beim Setzen
 type Point = { timestamp: number; value: number };
-const SIGNS = { down: 'M12 5v14M6 13l6 6 6-6', pen: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01', back: 'M15 5l-7 7 7 7', list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18' };
+const SIGNS = { down: 'M12 5v14M6 13l6 6 6-6', pen: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01', back: 'M15 5l-7 7 7 7', list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18', magnet: 'M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4' };
 const round = (id: string, name: string, d: string, more = '') => `<button type="button" class="round" id="${id}" aria-label="${name}" ${more}>${svg(d)}</button>`;
 
 let shown: ((open: boolean) => void) | null = null, reviewed: ((t: Trade) => void) | null = null, wanted: ((c: Coin) => void) | null = null;
@@ -65,7 +68,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
         <div id="review" hidden>${round('review-back', 'Zurück zum Journal', SIGNS.back)}<span></span></div>
         <div id="chart-marks">${round('chart-indicators', 'Indikatoren wählen', SIGNS.list)}${round('chart-eye', 'Indikatoren zeigen', EYE)}</div>${round('review-close', 'Trade ausblenden', SIGNS.close, 'hidden')}</div></div>
     <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}<button type="button" id="chart-auto" aria-label="Höhe wieder automatisch anpassen" hidden><span>Auto</span></button>
-      <div id="chart-bar"><button type="button" id="bar-grip"></button><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}${round('chart-tools', 'Alle Werkzeuge', SIGNS.pen)}<div id="chart-hint" hidden><span></span><button type="button">Abbrechen</button></div></div></div>
+      <div id="chart-bar"><button type="button" id="bar-grip"></button><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}${round('chart-tools', 'Alle Werkzeuge', SIGNS.pen)}<div id="chart-hint" hidden><span role="status"></span>${round('hint-magnet', 'Magnet', SIGNS.magnet)}${round('hint-back', 'Letzten Punkt zurück', SIGNS.undo)}<button type="button" id="hint-done">Fertig</button>${round('hint-stop', 'Abbrechen', SIGNS.close)}</div></div></div>
     <section class="card" id="foot-card" hidden><h2>Footprint<small><span class="down">links verkauft</span><br><span class="up">rechts gekauft</span></small><button type="button" class="round" id="foot-help" aria-label="So liest du den Footprint">?</button></h2><div id="foot-body"></div></section>
     <section class="card" id="lines-card" hidden></section>
     <div id="selected" hidden></div><dialog id="sheet"></dialog>`;
@@ -89,14 +92,14 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   let bars: Candle[] = [], push: ((c: Candle) => void) | null = null;
   chart.setDataLoader({ getBars: ({ type, callback }) => callback(type === 'init' ? [...bars] : [], false), subscribeBar: ({ callback }) => { push = callback; }, unsubscribeBar: () => { push = null; } });
   chart.setOffsetRightDistance(48);
-  const touch = openTouch(chart, canvas, { mask: $('#chart-mask'), grab: (at) => grab(at), snap: (at) => snap(at).spot });
+  const touch = openTouch(chart, canvas, { mask: $('#chart-mask'), grab: (at) => grab(at), snap: (at) => { const next = snap(at); if (pulled) pulled.price = next.hit ? next.point.value : null; return next.spot; } });
   /** „Auto“ steht nur da, solange die Preisachse von Hand gedehnt ist. */
   const paintAuto = () => { $('#chart-auto').hidden = !touch.manual(); };
 
   let stopFoot: (() => void) | null = null, footStep = 50;
   let open = false, stop: (() => void) | null = null, key = '', state: FeedState = { live: false, failed: false, time: null };
-  let drawing: { tool: Tool; points: Point[]; aim: boolean } | null = null, // aim: mit dem Finger über das Kreuz
-     selected: Overlay<Extra> | null = null;
+  let drawing: { tool: Tool; points: Point[]; aim: boolean; at?: { spot: Spot; point: Point; hit: boolean } } | null = null, // aim: mit dem Finger über das Kreuz, at: wo es steht
+     selected: Overlay<Extra> | null = null, pulled: { index: number; price: number | null } | null = null; // pulled: Ziehpunkt am Finger und der Preis, an dem er eingerastet ist
   const keep = () => writeLocal(SETTINGS, settings);
   const press = (q: string, on: (b: HTMLElement) => boolean) => root.querySelectorAll<HTMLElement>(q).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
   /** Gewählt sind immer echte Handelspaare. In Dollar kommen die Anzeigen von Kraken Futures. Euro gibt es dort nicht, dann kommt alles vom Spotmarkt. */
@@ -136,7 +139,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
         tooltip: { title: { ...legend, showParams: false }, legend: { ...legend, defaultValue: DASH } },
       },
       xAxis: axis, yAxis: axis, separator: { color: line, activeBackgroundColor: line }, crosshair: { horizontal: cross, vertical: cross },
-      overlay: { point: { radius: 6, borderSize: 11, activeRadius: 7, activeBorderSize: 12, color: text }, text: { ...font, size: 12 } },
+      overlay: { point: { radius: 6, borderSize: 11, activeRadius: 7, activeBorderSize: 12, color: text }, text: { ...font, size: 12, color: '#fff' } },
     });
   }
 
@@ -171,13 +174,15 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     onSelected: ({ overlay }) => select(overlay),
     onDeselected: ({ overlay }) => { chart.overrideOverlay({ id: overlay.id, lock: true }); if (selected?.id === overlay.id) select(null); },
     onPressedMoving: () => paintPanel(),
-    onPressedMoveEnd: () => { saveDrawings(); paintPanel(); },
+    onPressedMoveEnd: ({ overlay }) => { settle(overlay); saveDrawings(); paintPanel(); },
     onRightClick: (e) => (e as { preventDefault?: () => void }).preventDefault?.(),
   };
+  /** Flächen liegen unter den Linien, sonst ließe sich darin nichts anderes mehr antippen. */
+  const below = (tool: Tool) => (tool === 'fib' || tool === 'fibExtension' || tool === 'box' || tool === 'circle' ? { zLevel: -1 } : {});
   const mine = () => chart.getOverlays({ groupId: 'mine' }).filter((o) => o.currentStep === -1) as Overlay<Extra>[];
   /** Eine eingetragene Übung hält ihr Werkzeug fest, solange sie offen ist. Sonst passt es nicht mehr zum Journal. */
   const held = (tool: Tool, values: number[]) => isPosition(tool) && !!toolTrade(journal.trades, settings.coin, cur(), tool, values);
-  const current = (): Drawing[] => mine().map((o) => ({ id: o.id, tool: o.name as Tool, color: o.extendData.color, text: o.extendData.text, points: o.points.map((p) => ({ t: p.timestamp!, v: p.value! })) })).filter(isDrawing);
+  const current = (): Drawing[] => mine().map((o) => ({ id: o.id, tool: o.name as Tool, color: o.extendData.color, text: o.extendData.text, points: o.points.map((p) => ({ t: p.timestamp!, v: p.value! })), ...(o.extendData.wide ? { wide: true } : {}) })).filter(isDrawing);
   function saveDrawings(remember = true): void {
     const next = current(), before = JSON.stringify(store[key] ?? []);
     if (before === JSON.stringify(next)) return;
@@ -196,31 +201,45 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     cancel();
     chart.removeOverlay({ groupId: 'mine' });
     // Gesperrt, bis man sie antippt: So verschiebt man beim Wischen den Chart und nicht aus Versehen eine Zeichnung.
-    for (const d of store[key] ?? []) chart.createOverlay({ ...events, name: d.tool, id: d.id, groupId: 'mine', lock: true, points: d.points.map((p) => ({ timestamp: p.t, value: p.v })), extendData: { color: d.color, text: d.text }, styles: styleOf(d.color) } as OverlayCreate);
+    for (const d of store[key] ?? []) chart.createOverlay({ ...events, name: d.tool, id: d.id, groupId: 'mine', lock: true, points: d.points.map((p) => ({ timestamp: p.t, value: p.v })), extendData: { color: d.color, text: d.text, wide: !!d.wide }, styles: styleOf(d.color), ...below(d.tool) } as OverlayCreate);
     hideTwin();
   }
   /* Beim Zeichnen liegt eine eigene Fläche über den Kerzen, damit kein Tipp bei einer vorhandenen Zeichnung landet.
      Finger: Ein Kreuz lässt sich von überall aus schieben, ein Tipp setzt den Punkt dort. Der Finger verdeckt ihn also nie.
      Maus: Punkte einzeln anklicken oder die Linie in einem Zug ziehen. Der Stift folgt immer direkt. */
   const PANE = { paneId: 'candle_pane' };
-  const create = (id: string, tool: Tool, points: object[], more = {}) => chart.createOverlay({ ...events, name: tool, id, groupId: 'mine', lock: true, points, extendData: { color: 0, text: '' }, styles: styleOf(0), ...more } as OverlayCreate);
+  const create = (id: string, tool: Tool, points: object[], more = {}) => chart.createOverlay({ ...events, name: tool, id, groupId: 'mine', lock: true, points, extendData: { color: 0, text: '', wide: false }, styles: styleOf(0), ...below(tool), ...more } as OverlayCreate);
   const toSpot = ({ timestamp, value }: Point) => chart.convertToPixel({ timestamp, value }, PANE) as Spot;
   function toPoint({ x, y }: Spot, exact = false): Point {
     const [{ timestamp, value }] = chart.convertFromPixel([{ x, y }], PANE) as [Point];
     return { timestamp: exact ? Math.round(timestamp + ((x - toSpot({ timestamp, value }).x) / chart.getBarSpace().bar) * FRAMES[settings.frame] * 60_000) : timestamp, value };
   }
-  /** Rastet an Eröffnung, Hoch, Tief oder Schluss der Kerze unter dem Kreuz ein, wenn es nah genug ist. */
+  /** Rastet an der Kerze unter dem Kreuz ein oder an einem Hoch oder Tief daneben. Bei Long und Short nur an der Kerze selbst, damit ein Stop auch knapp neben ein Tief passt. */
   function snap({ x, y }: Spot): { spot: Spot; point: Point; hit: boolean } {
-    const [{ dataIndex, timestamp, value }] = chart.convertFromPixel([{ x, y }], PANE) as [Point & { dataIndex: number }];
+    const [{ dataIndex, timestamp, value }] = chart.convertFromPixel([{ x, y }], PANE) as [Point & { dataIndex: number }], free = { spot: { x, y }, point: { timestamp, value }, hit: false };
+    if (!settings.magnet) return free;
     const { from, to } = chart.getYAxes(PANE)[0]!.getRange(), { height } = chart.getSize('candle_pane', 'main')!, toY = (v: number) => (1 - (v - from) / (to - from)) * height; // ohne Runden, sonst stimmt der Preis nicht genau
-    const price = magnet(y, bars[dataIndex], toY);
-    return { spot: { x, y: price === null ? y : toY(price) }, point: { timestamp, value: price ?? value }, hit: price !== null };
+    const first = (chart.convertToPixel({ dataIndex: 0 }, PANE) as Spot).x, step = chart.getBarSpace().bar, toX = (i: number) => first + i * step;
+    const weak = isPosition(drawing?.tool ?? selected?.name ?? ''), best = pull({ x, y }, dataIndex, bars, toX, toY, weak ? 0 : matchMedia('(pointer: coarse)').matches ? 24 : 12);
+    return best ? { spot: { x: weak ? x : toX(best.index), y: toY(best.price) }, point: { timestamp: bars[best.index]!.timestamp, value: best.price }, hit: true } : free;
   }
   /** Greift den nächsten Ziehpunkt der ausgewählten Zeichnung, auch wenn der Finger etwas daneben liegt. */
   function grab(at: Spot): Spot | null {
+    pulled = null;
     if (!selected || selected.name === 'brush') return null;
-    const near = selected.points.map((p) => toSpot(p as Point)).map((p) => ({ p, d: Math.hypot(p.x - at.x, p.y - at.y) })).sort((a, b) => a.d - b.d)[0];
-    return near && near.d <= 30 ? near.p : null;
+    const near = selected.points.map((p) => toSpot(p as Point)).map((p, index) => ({ p, index, d: Math.hypot(p.x - at.x, p.y - at.y) })).sort((a, b) => a.d - b.d)[0];
+    if (!near || near.d > 30) return null;
+    pulled = { index: near.index, price: null };
+    return near.p;
+  }
+  /** Der Baukasten rechnet beim Ziehen über ganze Bildpunkte. Eingerastet zählt der genaue Preis der Kerze. */
+  function settle(o: Overlay<Extra>): void {
+    const points = o.points.map(({ timestamp, value }) => ({ timestamp, value })), at = pulled;
+    pulled = null;
+    if (!at || at.price === null || !points[at.index]) return;
+    points[at.index]!.value = at.price;
+    const v = points.map((p) => p.value!) as [number, number, number];
+    if (!isPosition(o.name) || sidesOk(o.name, ...v)) chart.overrideOverlay({ id: o.id, points });
   }
   /** Zeigt die Zeichnung schon vor dem Setzen. aim: wo das Kreuz gerade steht. */
   function preview(points: Point[], aim?: { point: Point; hit: boolean }): void {
@@ -256,21 +275,22 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   function aim(tool: Tool): void {
     const main = chart.getSize('candle_pane', 'main')!, now = toSpot({ timestamp: bars.at(-1)!.timestamp, value: bars.at(-1)!.close }), middle = { x: main.width / 2, y: main.height / 2 };
     const seen = now.x > 0 && now.x < main.width && now.y > 0 && now.y < main.height;
-    let at = snap(middle);
+    drawing!.at = snap(middle);
     legendWhile(true);
     touch.aim({
       start: isPosition(tool) && seen ? now : middle,
-      move: (raw) => { at = snap(raw); preview(drawing!.points, at); return at.spot; },
+      move: (raw) => { const at = drawing!.at = snap(raw); preview(drawing!.points, at); return at.spot; },
       set: () => {
-        const last = drawing!.points.at(-1);
-        if (last && !far(toSpot(last), at.spot)) return; // noch nicht weitergeschoben
-        drawing!.points.push(at.point);
-        if (drawing!.points.length >= TOOLS[tool].points) { finish(); return; }
-        preview(drawing!.points, at);
+        const { points, at } = drawing!, last = points.at(-1);
+        if (last && !far(toSpot(last), at!.spot)) { if (tool === 'path' && points.length > 1) finish(); return; } // noch nicht weitergeschoben. Beim Pfad heißt der zweite Tipp: fertig
+        points.push(at!.point);
+        if (full(tool, points.length)) { finish(); return; }
+        preview(points, at);
         paintBar();
       },
     });
   }
+  const full = (tool: Tool, n: number) => n >= Math.min(TOOLS[tool].points, MAX_PATH);
   function finish(): void {
     const { tool, points } = drawing!, id = crypto.randomUUID();
     cancel();
@@ -287,6 +307,8 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   mask.onpointerdown = (e) => {
     if (skip(e)) return;
     e.preventDefault();
+    const last = drawing!.points.at(-1);
+    if (drawing!.tool === 'path' && drawing!.points.length > 1 && !far(toSpot(last!), snap(spot(e)).spot)) { finish(); return; } // Doppelklick
     mask.setPointerCapture(e.pointerId);
     down = spot(e);
     drawing!.points.push(point(down));
@@ -305,7 +327,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     down = null;
     if (tool === 'brush') { if (points.length > 1) finish(); else cancel(); return; }
     if (moved) { if (need === 1) points[0] = point(p); else if (points.length < need) points.push(point(p)); }
-    if (points.length >= need) finish(); else paintBar();
+    if (full(tool, points.length)) finish(); else paintBar();
   };
   mask.onpointercancel = (e) => { if (skip(e)) return; down = null; cancel(); };
   /** Long/Short: ein Punkt für den Einstieg, Stop und Ziel stehen erst einmal sichtbar im Verhältnis 1 : 2 daneben. */
@@ -334,6 +356,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     const also = !isPosition(tool) || trendOn() ? '' : testOn() ? '<button type="button" id="p-test" class="also">Als Test ins Journal</button>' : '<button type="button" id="p-check" class="also">Im Rechner prüfen</button>';
     panel.innerHTML = `<h2>${isPosition(tool) ? `<button type="button" id="p-more" class="drop">${TOOLS[tool].name}${more}</button>` : TOOLS[tool].name}${also}${round('p-bin', 'Löschen', SIGNS.bin)}${round('p-close', 'Schließen', SIGNS.close)}</h2>${isPosition(tool)
       ? `<div class="three-in">${input('entry', 'Einstieg')}${input('stop', 'Stop')}${input('target', 'Ziel')}</div><p id="p-text" role="status"></p><div class="actions"><button type="button" id="p-rule"></button><button type="button" id="p-log" class="button main"></button></div><div id="p-info" role="status"></div><p id="p-saved" role="status"></p>`
+      : tool === 'fib' || tool === 'fibExtension' ? `<div class="actions${tool === 'fib' ? ' three' : ''}">${tool === 'fib' ? '<button type="button" id="p-turn">Umdrehen</button>' : ''}<button type="button" id="p-wide">Bis zum Rand</button><button type="button" id="p-fit">Ganz zeigen</button></div>`
       : `${tool === 'note' ? '<div class="input"><input id="p-note" maxlength="60" placeholder="Text" aria-label="Text"></div>' : ''}${tool === 'measure' ? '' : `<div class="colors" role="group" aria-label="Farbe">${PALETTE.slice(0, COLORS).map((_, i) => `<button type="button" data-color="${i}" aria-label="Farbe ${i + 1}"></button>`).join('')}</div>`}`}`;
     const p = <T extends HTMLElement = HTMLElement>(id: string) => panel.querySelector<T>(`#p-${id}`)!;
     p('close').onclick = () => select(null);
@@ -369,6 +392,15 @@ export function mountChart(root: HTMLElement, go: Ways): void {
         b.style.color = PALETTE[i]!;
         b.onclick = () => { chart.overrideOverlay({ id: o.id, extendData: { ...o.extendData, color: i }, styles: styleOf(i) }); saveDrawings(); paintPanel(); };
       });
+      const turn = panel.querySelector<HTMLElement>('#p-turn'), wide = panel.querySelector<HTMLElement>('#p-wide');
+      if (turn) turn.onclick = () => { chart.overrideOverlay({ id: o.id, points: [...o.points].reverse().map(({ timestamp, value }) => ({ timestamp, value })) }); saveDrawings(); };
+      if (wide) wide.onclick = () => { chart.overrideOverlay({ id: o.id, extendData: { ...o.extendData, wide: !o.extendData.wide } }); saveDrawings(); paintPanel(); };
+      const fit = panel.querySelector<HTMLElement>('#p-fit');
+      if (fit) fit.onclick = () => {
+        const [a, b, c] = o.points.map((x) => x.value!) as [number, number, number?], all = c === undefined ? retracement(a, b) : extension(a, b, c);
+        touch.fit((from, to) => include(all.map((l) => l.price), from, to));
+        paintAuto();
+      };
       const text = panel.querySelector<HTMLInputElement>('#p-note');
       if (text) {
         text.value = o.extendData.text;
@@ -428,7 +460,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (!o) return;
     const tool = o.name as Tool, fixed = held(tool, prices(o));
     if (o.lock !== fixed || o.needDefaultPointFigure === fixed) chart.overrideOverlay({ id: o.id, lock: fixed, needDefaultPointFigure: !fixed }); // fest: ohne Griffe
-    if (!isPosition(tool)) { press('[data-color]', (b) => Number(b.dataset.color) === o.extendData.color); return; }
+    if (!isPosition(tool)) { press('[data-color]', (b) => Number(b.dataset.color) === o.extendData.color); press('#p-wide', () => !!o.extendData.wide); return; }
     const v = prices(o), money = moneyIn(cur()), { mode, fees } = chartTrade(settings.coin, cur(), tool, futuresOn()), q = position(tool, ...v, fees), t = ruleTarget(o);
     ['entry', 'stop', 'target'].forEach((id, i) => { const el = panel.querySelector<HTMLInputElement>(`#p-${id}`)!; if (el !== document.activeElement || !panel.contains(document.activeElement)) el.value = dec(v[i]!, context.tick); });
     const p = practiceOf(o), short = !settings.details;
@@ -465,7 +497,12 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (!drawing) return;
     const main = chart.getSize('candle_pane', 'main')!, need = TOOLS[drawing.tool].points, n = drawing.points.length;
     Object.assign(mask.style, { left: `${main.left}px`, top: `${main.top}px`, width: `${main.width}px`, height: `${main.height}px` });
-    hint.querySelector('span')!.textContent = drawing.aim ? need > 1 ? `Punkt ${n + 1}/${need}: schieben, tippen` : 'Kreuz schieben, tippen' : isPosition(drawing.tool) ? 'Einstieg antippen' : need === 0 ? 'Mit dem Finger zeichnen' : need === 1 ? 'Stelle antippen' : `Punkt ${n + 1} von ${need} antippen`;
+    const { tool, aim } = drawing, which = need === Infinity ? `Punkt ${n + 1}` : `${POINTS[tool]?.[n] ?? 'Punkt'} ${n + 1}/${need}`;
+    hint.querySelector('span')!.textContent = need === 0 ? 'Mit dem Finger zeichnen' : aim ? tool === 'path' && n > 1 ? which : need > 1 ? `${which}: schieben, tippen` : 'Kreuz schieben, tippen' : isPosition(tool) ? 'Einstieg antippen' : need === 1 ? 'Stelle antippen' : `${which} antippen`;
+    $('#hint-magnet').hidden = !need;
+    $('#hint-back').hidden = !need || !n;
+    $('#hint-done').hidden = tool !== 'path' || n < 2;
+    press('#hint-magnet', () => settings.magnet);
   }
   let drawnNews = '';
   /** Große Termine, nur auf Zeiteinheiten bis 1 Stunde: Auf gröberen Kerzen stünde an fast jeder etwas. Bei Linien und Trendfolge ist der Platz unten belegt. */
@@ -851,12 +888,13 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   }
   function toolSheet(): void {
     const row = (t: Tool) => `<div class="tool"><button type="button" data-tool="${t}">${svg(ICONS[t])}${TOOLS[t].name}</button><button type="button" class="star" data-star="${t}" ${pressed(settings.favorites.includes(t))} aria-label="${TOOLS[t].name} als Favorit">${settings.favorites.includes(t) ? '★' : '☆'}</button></div>`;
-    const rest = (Object.keys(TOOLS) as Tool[]).filter((t) => !settings.favorites.includes(t)), n = (store[key] ?? []).length;
+    const rest = GROUPS.map((g) => ({ ...g, tools: g.tools.filter((t) => !settings.favorites.includes(t)) })).filter((g) => g.tools.length), n = (store[key] ?? []).length;
     sheet.innerHTML = `<h2>Werkzeuge${round('sheet-close', 'Schließen', SIGNS.close)}</h2>
       <h3>Meine Favoriten</h3>${settings.favorites.map(row).join('') || '<p>Tippe auf einen Stern. Favoriten liegen direkt unter dem Chart.</p>'}
-      ${rest.length ? `<h3>Weitere</h3>${rest.map(row).join('')}` : ''}
+      ${rest.map((g) => `<h3>${g.name}</h3>${g.tools.map(row).join('')}`).join('')}
+      <h3>Zielen</h3><label class="check"><input type="checkbox" id="sheet-magnet" ${settings.magnet ? 'checked' : ''}><span>Magnet <small>rastet an Hochs und Tiefs ein</small></span></label>
       <button type="button" class="button main danger" id="sheet-clear" ${n ? '' : 'disabled'}>Alle Zeichnungen löschen (${esc(COINS[settings.coin].name)}: ${n})</button>`;
-    sheet.onchange = null;
+    sheet.onchange = (e) => { const box = e.target as HTMLInputElement; if (box.id === 'sheet-magnet') { settings.magnet = box.checked; keep(); } };
     sheet.onclick = (e) => {
       const b = (e.target as Element).closest<HTMLElement>('button');
       if (e.target === sheet || b?.id === 'sheet-close') return sheet.close();
@@ -902,7 +940,10 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     }
     paintBar();
   };
-  hint.querySelector('button')!.onclick = cancel;
+  $('#hint-stop').onclick = cancel;
+  $('#hint-done').onclick = finish;
+  $('#hint-back').onclick = () => { if (!drawing) return; drawing.points.pop(); preview(drawing.points, drawing.at); paintBar(); };
+  $('#hint-magnet').onclick = () => { settings.magnet = !settings.magnet; keep(); touch.again(); paintBar(); };
   $('.favs').onclick = (e) => {
     const t = (e.target as Element).closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined;
     if (t) { if (drawing?.tool === t) cancel(); else start(t); }

@@ -42,6 +42,10 @@ export interface Touch {
   manual(): boolean;
   /** Kreuz zum Setzen von Punkten ein, mit null wieder aus. */
   aim(next: Aim | null): void;
+  /** Preisachse der Kerzen dehnen, bis der gewünschte Bereich passt. Danach gilt sie als von Hand gedehnt. */
+  fit(range: (from: number, to: number) => [number, number]): void;
+  /** Dasselbe Kreuz neu einrasten, zum Beispiel nach dem Umschalten des Magneten. */
+  again(): void;
 }
 
 /** Punkte setzen: Das Kreuz lässt sich von überall aus schieben, ein Tipp setzt den Punkt dort, wo es steht. */
@@ -123,6 +127,11 @@ export function openTouch(chart: Chart, canvas: HTMLElement, { mask, grab, snap 
   }
   function auto(): void {
     for (const p of panes()) for (const a of axes(p)) a.setAutoCalcTickFlag(true);
+    refresh();
+  }
+
+  function fit(range: (from: number, to: number) => [number, number]): void {
+    for (const a of axes('candle_pane')) { const { from, to } = a.getRange(); setRange(a, ...range(from, to)); }
     refresh();
   }
 
@@ -251,5 +260,5 @@ export function openTouch(chart: Chart, canvas: HTMLElement, { mask, grab, snap 
   }
   // Auch ein Tipp neben den Chart hält ihn an
   document.addEventListener('touchstart', (e) => { if (!canvas.contains(e.target as Node)) stop(); }, { capture: true, passive: true });
-  return { reset: () => { stop(); showCross(null); }, auto, manual, aim };
+  return { reset: () => { stop(); showCross(null); }, auto, manual, aim, fit, again: paintAim };
 }
