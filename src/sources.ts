@@ -49,7 +49,8 @@ export const parsers = {
     return list.map((c: Json) => {
       const b = { t: num(c[0], 1), o: price(c[1]), h: price(c[2]), l: price(c[3]), c: price(c[4]), v: num(c[6], 0) };
       if (b.h < Math.max(b.o, b.c, b.l) || b.l > Math.min(b.o, b.c)) throw new Error('Kerze unmöglich');
-      return b;
+      const a = Number(c[5]); // Durchschnittspreis, 0 ohne Trades
+      return a >= b.l && a <= b.h ? { ...b, a } : b;
     });
   },
   futures: (coin: Coin) => (j: Json): FuturesData & Timed => {

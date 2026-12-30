@@ -3,12 +3,14 @@ import { getFigureClass, registerFigure, registerIndicator, registerOverlay, uti
 import type { Fees, Side } from './calc';
 import type { Mark } from './calendar';
 import { atrLine, macd, netText, position, stochastic, type Candle } from './chartTools';
+import { profile, slices, stepFor } from './profile';
 import { extension, levelText, retracement, roomy, type Priced } from './fib';
 import { dec } from './format';
 import { valueAt, type Steps } from './trendChart';
 
 /** Vom Chart gesetzt: Nachkommastellen, Geldzeichen und Gebühren des gewählten Coins. */
-export const context = { tick: 1, sign: '€', fees: (_: Side): Fees => ({ entry: null, stop: null, target: null, open: null }), up: '#3fe3a4', down: '#ff9498', text: '#fff', back: '#000', accent: '#8fd8ff', edge: { top: 0, bottom: 0 }, floor: Infinity }; // edge: Platz für die Schilder der Trendfolge am Rand, floor: Oberkante der Werkzeugleiste, wenn sie unten liegt
+export const context = { tick: 1, sign: '€', fees: (_: Side): Fees => ({ entry: null, stop: null, target: null, open: null }), up: '#3fe3a4', down: '#ff9498', text: '#fff', dim: '#999', fine: [] as Candle[], minutes: 60, back: '#000', accent: '#8fd8ff', edge: { top: 0, bottom: 0 }, floor: Infinity }; // edge: Platz für die Schilder der Trendfolge am Rand, floor: Oberkante der Werkzeugleiste, wenn sie unten liegt
+const WIDEST = 0.4; // So breit wird der längste Balken im Volumen-Profil, als Anteil am Chart
 export const roundTick = (v: number) => Number(v.toFixed(context.tick));
 export const plus = (n: number) => `${n < 0 ? '−' : '+'}${dec(Math.abs(n))} %`;
 export interface Extra { color: number; text: string; wide?: boolean }
@@ -21,6 +23,11 @@ const rect = (x: number, y: number, x2: number, y2: number, color: string, alpha
   type: 'rect', attrs: { x: Math.min(x, x2), y: Math.min(y, y2), width: Math.abs(x2 - x), height: Math.abs(y2 - y) }, styles: { style: 'stroke_fill', color: color + alpha, borderColor: color, borderSize: 1 },
 });
 
+/** Kerzen, deren Mitte im Bild ist. getVisibleRange nennt links auch solche, die schon aus dem Bild sind. */
+export function inView(chart: Chart): Candle[] {
+  const { from, to } = chart.getVisibleRange(), width = chart.getSize('candle_pane', 'main')?.width ?? 0;
+  return (chart.getDataList() as Candle[]).slice(from, to).filter((_, i) => { const { x = -1 } = chart.convertToPixel({ dataIndex: from + i }, { paneId: 'candle_pane' }) as { x?: number }; return x >= 0 && x <= width; });
+}
 /** So viel Platz brauchen oben links die Werte der Durchschnitte und die der Kerze unter dem Fadenkreuz. Das Kreuz kennt nur der innere Speicher des Baukastens. */
 function legendHeight(chart: Chart): number {
   const values = chart.getIndicators({ paneId: 'candle_pane' }).reduce((n, i) => n + i.figures.length, 0), narrow = (chart.getSize('candle_pane', 'main')?.width ?? 0) < 290;
@@ -329,5 +336,23 @@ export function register(): void {
     }],
   });
   registerIndicator<{ k?: number; d?: number }, number>({ name: 'STOCH', shortName: 'Stoch', precision: 1, calcParams: [14, 3, 3], calc: (d, i) => stochastic(d as Candle[], i.calcParams), figures: [line('k', 'K'), line('d', 'D')] });
+  // Volumen-Profil: liegt hinter den Kerzen und beginnt am linken Rand. convertToPixel des Baukastens rundet, deshalb hier die eigene Rechnung.
+  registerIndicator<object, number>({
+    name: 'VP', shortName: '', zLevel: -1, figures: [], calc: (d) => d.map(() => ({})),
+    draw: ({ ctx, chart, bounding: { width, height }, yAxis }) => {
+      const list = inView(chart), { from, to } = yAxis.getRange(), y = (price: number) => (1 - (price - from) / (to - from)) * height;
+      const span = Math.max(...list.map((c) => c.high)) - Math.min(...list.map((c) => c.low)), p = list.length ? profile(slices(list, context.fine, context.minutes), stepFor((to - from) / height, span, 10 ** -context.tick)) : null;
+      if (!p) return true;
+      const scale = (width * WIDEST) / p.rows.reduce((a, b) => Math.max(a, b)), edge = (i: number) => y(p.low + i * p.step);
+      ctx.beginPath();
+      ctx.moveTo(0, edge(0));
+      p.rows.forEach((v, i) => { ctx.lineTo(v * scale, edge(i)); ctx.lineTo(v * scale, edge(i + 1)); });
+      ctx.lineTo(0, edge(p.rows.length));
+      ctx.closePath();
+      ctx.fillStyle = `${context.dim}59`;
+      ctx.fill();
+      return true;
+    },
+  });
   registerIndicator<{ atr?: number }, number>({ name: 'ATR', shortName: 'ATR', calcParams: [14], calc: (d, i) => atrLine(d as Candle[], i.calcParams), figures: [line('atr', 'ATR')] });
 }

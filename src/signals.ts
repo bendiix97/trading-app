@@ -1,6 +1,6 @@
 // Bausteine für Kerzen: geschlossene Kerzen, EMA, ATR. Kein Zugriff auf Anzeige oder Netz.
 
-export interface Bar { t: number; o: number; h: number; l: number; c: number; v: number } // t: Beginn in Sekunden
+export interface Bar { t: number; o: number; h: number; l: number; c: number; v: number; a?: number } // t: Beginn in Sekunden, a: Durchschnittspreis
 export const HOUR = 3600;
 
 const GRACE = 300;
