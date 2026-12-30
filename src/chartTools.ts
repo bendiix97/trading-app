@@ -1,7 +1,9 @@
 // Reine Rechen- und Prüfregeln für den Chart. Kein Zugriff auf Anzeige oder Netz.
 import { MIN_CRV, pct, perCoin, type Fees, type Side } from './calc';
+import { readPlace, type Place } from './chartBar';
 import { COINS, type Coin } from './coins';
 import { ema, type Bar } from './signals';
+import { dec } from './format';
 
 export type Candle = { timestamp: number; open: number; high: number; low: number; close: number; volume: number }; // Beginn in Millisekunden
 export const toCandle = (b: Bar): Candle => ({ timestamp: b.t * 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
@@ -23,24 +25,52 @@ export const INDICATORS = {
 } as const;
 export type IndicatorId = keyof typeof INDICATORS;
 export const MAX_BELOW = 3;
-/** points: wie oft man tippt, 0 heißt mit dem Finger ziehen. */
+/** points: wie oft man tippt, 0 heißt mit dem Finger ziehen, Infinity so oft man will. */
 export const TOOLS = {
   long: { name: 'Long', points: 1 }, short: { name: 'Short', points: 1 },
   segment: { name: 'Trendlinie', points: 2 }, rayLine: { name: 'Strahl', points: 2 }, straightLine: { name: 'Gerade', points: 2 },
   horizontalStraightLine: { name: 'Waagerechte Linie', points: 1 }, horizontalRayLine: { name: 'Waagerechter Strahl', points: 1 },
   verticalStraightLine: { name: 'Senkrechte Linie', points: 1 }, parallelStraightLine: { name: 'Kanal', points: 3 },
-  fib: { name: 'Fibonacci', points: 2 }, box: { name: 'Rechteck', points: 2 }, measure: { name: 'Messen', points: 2 },
-  brush: { name: 'Stift', points: 0 }, note: { name: 'Text', points: 1 },
+  arrow: { name: 'Pfeil', points: 2 }, path: { name: 'Pfad', points: Infinity },
+  fib: { name: 'Fibonacci', points: 2 }, fibExtension: { name: 'Fib-Erweiterung', points: 3 }, measure: { name: 'Messen', points: 2 },
+  box: { name: 'Rechteck', points: 2 }, circle: { name: 'Kreis', points: 2 }, brush: { name: 'Stift', points: 0 }, note: { name: 'Text', points: 1 },
 } as const;
 export type Tool = keyof typeof TOOLS;
+export const MAX_PATH = 30;
+/** So stehen die Werkzeuge im Blatt. */
+export const GROUPS: { name: string; tools: Tool[] }[] = [
+  { name: 'Long und Short', tools: ['long', 'short'] },
+  { name: 'Fibonacci und Messen', tools: ['fib', 'fibExtension', 'measure'] },
+  { name: 'Linien', tools: ['segment', 'rayLine', 'straightLine', 'horizontalStraightLine', 'horizontalRayLine', 'verticalStraightLine', 'parallelStraightLine'] },
+  { name: 'Pfeile, Formen und Text', tools: ['arrow', 'path', 'box', 'circle', 'brush', 'note'] },
+];
+/** Magnet: Eröffnung, Hoch, Tief oder Schluss der Kerze, wenn einer davon höchstens so nah ist wie reach. y rechnet Preis in Bildpunkte um. */
+export function magnet(at: number, c: Pick<Candle, 'open' | 'high' | 'low' | 'close'> | undefined, y: (price: number) => number, reach = 8): number | null {
+  if (!c) return null;
+  const near = [c.high, c.low, c.close, c.open].map((v) => ({ v, d: Math.abs(y(v) - at) })).sort((a, b) => a.d - b.d)[0]!;
+  return near.d <= reach ? near.v : null;
+}
+const SIDE = 2; // so viele Kerzen links und rechts dürfen nicht höher oder tiefer sein
+/** Magnet beim Zielen: erst die Kerze unter dem Kreuz, dazu Hochs und Tiefs in der Nähe. Die ziehen von weiter weg, bis reach Bildpunkte. x und y rechnen in Bildpunkte um. */
+export function pull(at: { x: number; y: number }, index: number, bars: readonly Pick<Candle, 'open' | 'high' | 'low' | 'close'>[], x: (index: number) => number, y: (price: number) => number, reach: number): { index: number; price: number } | null {
+  const own = magnet(at.y, bars[index], y), wide = Math.ceil(reach / Math.max(1, Math.abs(x(1) - x(0))));
+  let best = own === null ? null : { index, price: own }, score = own === null ? 1 : Math.abs(y(own) - at.y) / 8;
+  const offer = (i: number, price: number) => { const s = Math.hypot(x(i) - at.x, y(price) - at.y) / reach; if (s < score) { score = s; best = { index: i, price }; } };
+  if (reach) for (let i = Math.max(0, index - wide); i <= Math.min(bars.length - 1, index + wide); i++) {
+    const bar = bars[i]!, near = bars.slice(Math.max(0, i - SIDE), i + SIDE + 1);
+    if (near.every((b) => b.high <= bar.high)) offer(i, bar.high);
+    if (near.every((b) => b.low >= bar.low)) offer(i, bar.low);
+  }
+  return best;
+}
 export const isPosition = (t: string): t is Side => t === 'long' || t === 'short';
 
 /** Auswahl über dem Chart, immer nur eine. */
-export const VIEWS = { aus: { name: 'Aus', frame: null, small: 'Nur der Chart' }, trend: { name: 'Trendfolge', frame: '1T', small: 'Tageschart (1T)' }, linien: { name: 'Linien von gestern', frame: '15m', small: 'Nur für Bitcoin, 15 Minuten' } } as const;
+export const VIEWS = { aus: { name: 'Aus', frame: null, small: 'Nur der Chart' }, trend: { name: 'Trendfolge', frame: null, small: 'Auf allen Zeiteinheiten' }, linien: { name: 'Linien von gestern', frame: '15m', small: 'Nur für Bitcoin, 15 Minuten' } } as const;
 export type View = keyof typeof VIEWS;
 export const viewFits = (v: View, coin: Coin) => v !== 'linien' || coin === 'btc';
 
-export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[]; view: View }
+export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[]; view: View; bar: Place; details: boolean; magnet: boolean } // details: Feld bei Long und Short ganz aufgeklappt
 const known = <T extends string>(set: object, v: unknown): v is T => typeof v === 'string' && Object.hasOwn(set, v);
 const list = <T>(v: unknown, ok: (x: unknown) => boolean, fallback: T[]): T[] => (Array.isArray(v) ? [...new Set(v.filter(ok))] as T[] : fallback);
 export function readSettings(raw: unknown): Settings {
@@ -52,18 +82,21 @@ export function readSettings(raw: unknown): Settings {
     indicators: list<IndicatorId>(r.indicators, (i) => known(INDICATORS, i), ['VOL']).filter((i) => !INDICATORS[i].below || ++below <= MAX_BELOW),
     hidden: r.hidden === true, view: known<View>(VIEWS, r.view) ? r.view : r.lines === true ? 'linien' : 'aus', // lines: so hieß es vor der Auswahl
     favorites: list<Tool>(r.favorites, (t) => known(TOOLS, t), ['long', 'short', 'segment', 'horizontalStraightLine', 'fib']),
+    bar: readPlace(r.bar),
+    details: r.details === true, magnet: r.magnet !== false,
   };
 }
 
 export const COLORS = 5;
 export interface Mark { t: number; v: number }
-export interface Drawing { id: string; tool: Tool; points: Mark[]; color: number; text: string }
+export interface Drawing { id: string; tool: Tool; points: Mark[]; color: number; text: string; wide?: boolean } // wide: Fibonacci bis zum rechten Rand
 export function isDrawing(x: unknown): x is Drawing {
   const d = x as Drawing;
   if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !known(TOOLS, d.tool) || !Array.isArray(d.points) || typeof d.text !== 'string') return false;
   if (!Number.isInteger(d.color) || d.color < 0 || d.color >= COLORS) return false;
-  const n = isPosition(d.tool) ? 3 : TOOLS[d.tool].points;
-  if (n ? d.points.length !== n : d.points.length < 2) return false;
+  if (d.wide !== undefined && typeof d.wide !== 'boolean') return false;
+  const n = isPosition(d.tool) ? 3 : TOOLS[d.tool].points, has = d.points.length;
+  if (n === Infinity ? has < 2 || has > MAX_PATH : n ? has !== n : has < 2) return false;
   if (!d.points.every((p) => p && Number.isFinite(p.t) && Number.isFinite(p.v))) return false;
   return !isPosition(d.tool) || sidesOk(d.tool, d.points[0]!.v, d.points[1]!.v, d.points[2]!.v);
 }
@@ -79,6 +112,10 @@ export function position(side: Side, entry: number, stop: number, target: number
   const net = (Math.abs(target - entry) - openFee - target * pct(fees.target)) / loss;
   return { stopPct: (stop / entry - 1) * 100, targetPct: (target / entry - 1) * 100, crv: Math.abs(target - entry) / Math.abs(entry - stop), net, ok: net >= MIN_CRV - 1e-6 };
 }
+
+export const ratio = (n: number) => (n > 0 ? `1 : ${dec(Math.floor(n * 100 + 1e-9) / 100)}` : 'kein Gewinn');
+/** Passt 1 : 2 nach Gebühren? */
+export const netText = (p: { net: number; ok: boolean }) => `netto ${ratio(p.net)} ${p.ok ? '✓' : '✗'}`;
 
 /** Liest eine Live-Nachricht (Kraken WebSocket v2, Kanal „ohlc“). Fremdes oder Unmögliches ergibt eine leere Liste. */
 export function readLive(message: unknown, pair: string, minutes: number): Candle[] {

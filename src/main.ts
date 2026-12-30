@@ -1,23 +1,29 @@
 import './style.css';
 import { mountCalculator } from './calculator';
+import { berlinDay, type Trade } from './journal';
 import { mountJournal } from './journalView';
 import { openPrices } from './livePrices';
 import { priceCard, renderMarket } from './market';
 import { renderNews } from './news';
 import { moreHtml, rulesHtml } from './more';
-import type { Coin, Currency } from './coins';
+import { COINS, type Coin, type Currency } from './coins';
 import { forgetOld, showSchool } from './schoolView';
 import { renderLage } from './lageView';
 import { currency, needTrend, onChange, putPrices, refresh, showCalculator, showLage } from './store';
 import { settleTrend, trendOpen } from './trendJournal';
+import { day } from './statsView';
+import { clock } from './format';
+import { checkVersion, reloadApp, STAND } from './version';
 
 const TITLES: Record<string, string> = { markt: 'Markt', chart: 'Chart', lage: 'Lage', rechner: 'Trade-Check', journal: 'Journal', mehr: 'Mehr', regelwerk: 'Regelwerk', news: 'Kalender', schule: 'Chart-Schule' };
 // Bereiche heißen „v-…“, damit der Browser bei #regelwerk nicht selbst dorthin springt.
 const view = (id: string) => document.getElementById(id)!;
 view('v-mehr').innerHTML = moreHtml;
 view('v-regelwerk').innerHTML = rulesHtml;
-const { show: showJournal, toTests, watch: watchJournal, changed: journalChanged } = mountJournal(view('v-journal'));
-const { update: updateCalculator, take, trend: openTrend } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
+const { show: showJournal, toTests, toTrade, watch: watchJournal, changed: journalChanged } = mountJournal(view('v-journal'), (t) => { review = t; location.hash = 'chart'; });
+let review: Trade | null = null, coin: Coin | null = null; // diesen Trade oder Coin zeigt der Chart beim Öffnen
+document.addEventListener('click', (e) => { coin = ((e.target as Element).closest<HTMLElement>('a[data-coin]')?.dataset.coin as Coin | undefined) ?? null; });
+const { update: updateCalculator, take, trend: openTrend, setAccount } = mountCalculator(view('v-rechner'), (kind) => { showJournal(kind); location.hash = 'journal'; });
 
 declare global { interface Window { theme: { readonly choice: string; set(next: string): void } } } // public/theme.js
 const themeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]')];
@@ -29,6 +35,7 @@ const currencyButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-
 const paintCurrency = () => currencyButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.currency === currency.value)));
 currencyButtons.forEach((b) => { b.onclick = () => { currency.set(b.dataset.currency as Currency); paintCurrency(); }; });
 paintCurrency();
+onChange(paintCurrency); // auch der Chart stellt um
 
 const button = view('refresh') as HTMLButtonElement;
 /** Neu zeichnen, ohne aufgeklappte Bereiche zuzuklappen. */
@@ -47,9 +54,15 @@ function watchPrices(): void {
 }
 const drawn = new Map<string, string>(); // zuletzt gezeichnete Kurskarten
 function paintPrices(): void {
-  for (const [name, coin] of [['Bitcoin', 'btc'], ['Ethereum', 'eth']] as const) {
-    const old = view('v-markt').querySelector(`[data-price=${coin}]`), html = priceCard(name, coin, Date.now());
-    if (old && drawn.get(coin) !== html) { old.outerHTML = html; drawn.set(coin, html); }
+  for (const coin of Object.keys(COINS) as Coin[]) {
+    const old = view('v-markt').querySelector(`[data-price=${coin}]`), html = priceCard(coin, Date.now());
+    if (!old || drawn.get(coin) === html) continue;
+    // Die Karte selbst bleibt stehen, sonst geht ein Tipp verloren
+    const next = document.createElement('template');
+    next.innerHTML = html;
+    old.className = next.content.firstElementChild!.className;
+    old.innerHTML = next.content.firstElementChild!.innerHTML;
+    drawn.set(coin, html);
   }
 }
 function paint(): void {
@@ -75,7 +88,8 @@ function route(): void {
   for (const key of Object.keys(TITLES)) view(`v-${key}`).hidden = key !== id;
   view('title').textContent = TITLES[id]!;
   button.hidden = id !== 'markt';
-  view('currency').hidden = !['markt', 'chart', 'lage', 'rechner'].includes(id);
+  view('currency').hidden = !['markt', 'lage', 'rechner'].includes(id); // im Chart steht sie bei Coin und Zeiteinheit
+  document.body.classList.toggle('on-chart', id === 'chart'); // dort ohne Kopfzeile, der Platz gehört den Kerzen
   const tab = ['regelwerk', 'news', 'schule'].includes(id) ? 'mehr' : id;
   document.querySelectorAll('nav a').forEach((a, i) => {
     if (a.getAttribute('href') !== `#${tab}`) return a.removeAttribute('aria-current');
@@ -92,16 +106,6 @@ function route(): void {
   if (id === 'rechner') updateCalculator();
   scrollTo(0, 0);
 }
-/** Vom neuen Signal im Chart direkt zum Übernehmen im Tab „Lage“ */
-function toTake(coin: Coin): void {
-  addEventListener('hashchange', () => {
-    const box = view('v-lage').querySelector<HTMLDetailsElement>(`[data-k="trend-${coin}"]`);
-    if (!box) return;
-    box.open = true;
-    (box.querySelector('[data-take]') ?? box).scrollIntoView({ block: 'center' });
-  }, { once: true });
-  location.hash = 'lage';
-}
 // Der Chart ist groß und wird erst geladen, wenn man ihn öffnet.
 let chart: Promise<typeof import('./chartView')> | null = null;
 async function showChart(open: boolean): Promise<void> {
@@ -109,30 +113,39 @@ async function showChart(open: boolean): Promise<void> {
   if (!open && !chart) return;
   if (!chart) root.innerHTML = '<p>Chart wird geladen …</p>';
   try {
-    const m = await (chart ??= import('./chartView').then((c) => { c.mountChart(root, (idea) => { take(idea); location.hash = 'rechner'; }, () => { addEventListener('hashchange', toTests, { once: true }); location.hash = 'journal'; }, toTake); return c; }));
+    const m = await (chart ??= import('./chartView').then((c) => {
+      c.mountChart(root, {
+        check: (idea) => { take(idea); location.hash = 'rechner'; },
+        tests: () => { addEventListener('hashchange', toTests, { once: true }); location.hash = 'journal'; },
+        journal: () => { showJournal('uebung'); location.hash = 'journal'; },
+        account: setAccount,
+        trade: (id) => { addEventListener('hashchange', () => toTrade(id), { once: true }); location.hash = 'journal'; },
+      });
+      return c;
+    }));
+    if (open && coin) m.showCoin(coin);
+    if (open && review) m.showTrade(review);
+    if (open) review = coin = null;
     m.setOpen(!root.hidden && document.visibilityState === 'visible');
   } catch (e) {
     console.warn('Chart', e);
     chart = null;
+    if (open) void checkVersion(newVersion, 'chart'); // nach einem Update fehlt die alte Datei auf dem Server
     root.innerHTML = '<div class="card warn"><b>Der Chart konnte nicht geladen werden.</b><p>Prüf deine Verbindung.</p><button type="button" class="button">Neu laden</button></div>';
-    root.querySelector('button')!.onclick = () => location.reload();
+    root.querySelector('button')!.onclick = reloadApp;
   }
 }
 document.addEventListener('visibilitychange', () => void showChart(!view('v-chart').hidden));
 // Eine App auf dem Home-Bildschirm lädt beim Zurückkehren nicht neu. Deshalb selbst nach einer neuen Version schauen.
-let lastCheck = 0;
-const mine = [...document.querySelectorAll('script[src*="assets/"],link[href*="assets/"]')].map((e) => (e.getAttribute('src') ?? e.getAttribute('href')!).split('/').at(-1)!);
-async function checkVersion(): Promise<void> {
-  if (!import.meta.env.PROD || !navigator.onLine || Date.now() - lastCheck < 60_000) return;
-  lastCheck = Date.now();
-  try {
-    const res = await fetch('./', { cache: 'no-cache' });
-    const html = await res.text();
-    if (res.ok && html.includes('id="v-markt"') && mine.some((f) => !html.includes(f))) view('update').hidden = false;
-  } catch { /* offline: beim nächsten Mal */ }
-}
-view('update').onclick = () => location.reload();
-const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); void checkVersion(); watchJournal(); } };
+const newVersion = () => { view('update').hidden = false; };
+view('update').onclick = reloadApp;
+if (STAND) view('stand').textContent = `Version vom ${day(berlinDay(STAND))}, ${clock(STAND, STAND)}`;
+view('search').onclick = async () => {
+  view('stand').textContent = 'Wird geprüft …';
+  const r = await checkVersion(newVersion, 'knopf');
+  view('stand').textContent = r === 'gleich' ? 'Du hast die neueste Version.' : r === 'neu' ? 'Neue Version gefunden, sie wird geladen.' : 'Gerade nicht erreichbar. Versuch es später noch einmal.';
+};
+const wake = () => { if (document.visibilityState === 'visible') { paint(); void refresh(); void checkVersion(newVersion); watchJournal(); } };
 view('v-lage').addEventListener('click', (e) => {
   const c = (e.target as Element).closest<HTMLElement>('[data-take]')?.dataset.take;
   if (c === 'btc' || c === 'eth') { openTrend(c); location.hash = 'rechner'; }

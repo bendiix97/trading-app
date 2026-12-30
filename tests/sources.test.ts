@@ -2,25 +2,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { change24h, last24h, fetchJson, fetchPatiently, freshness, isDue, parsers, SOURCES, unused } from '../src/sources';
 
 const now = Date.UTC(2026, 11, 26, 10, 41);
-const ticker = { error: [], result: { XXBTZEUR: { c: ['45821.6', '1'], o: '46599.9' }, XETHZEUR: { c: ['1464.78', '1'], o: '1484.73' } } };
+const ticker = { error: [], result: { XXBTZEUR: { c: ['45821.6', '1'], o: '46599.9' }, XETHZEUR: { c: ['1464.78', '1'], o: '1484.73' }, SOLEUR: { c: ['56.24', '1'] } } };
 
 describe('Parser', () => {
-  it('Kraken-Kurse', () => expect(parsers.ticker(ticker)).toEqual({ btc: 45821.6, eth: 1464.78 }));
+  it('Kraken-Kurse', () => expect(parsers.ticker('eur')(ticker)).toEqual({ btc: 45821.6, eth: 1464.78, sol: 56.24 }));
   it('Dollar-Kurse sind eigene Paare, kein Ersatz durch Euro', () => {
-    expect(parsers.tickerUsd({ error: [], result: { XXBTZUSD: { c: ['49310.7'] }, XETHZUSD: { c: ['1577.7'] } } })).toEqual({ btc: 49310.7, eth: 1577.7 });
-    expect(() => parsers.tickerUsd(ticker)).toThrow();
+    expect(parsers.ticker('usd')({ error: [], result: { XXBTZUSD: { c: ['49310.7'] }, XETHZUSD: { c: ['1577.7'] }, SOLUSD: { c: ['60.5'] } } })).toEqual({ btc: 49310.7, eth: 1577.7, sol: 60.5 });
+    expect(() => parsers.ticker('usd')(ticker)).toThrow();
   });
-  it('Solana-Kurs, fremdes Paar fällt auf', () => {
-    expect(parsers.tickerSol('eur')({ error: [], result: { SOLEUR: { c: ['56.24', '1'] } } })).toEqual({ sol: 56.24 });
-    expect(() => parsers.tickerSol('eur')(ticker)).toThrow();
-  });
+  it('fehlt ein Coin, gilt keiner', () => expect(() => parsers.ticker('eur')({ error: [], result: { ...ticker.result, SOLEUR: undefined } })).toThrow());
   it('Handelsvorgaben je Coin, fehlt einer: Fehler', () => {
     const p = (ordermin: string) => ({ ordermin, margin_stop: 40 });
     const result = { XXBTZEUR: p('0.00006'), XETHZEUR: p('0.002'), SOLEUR: p('0.05'), XXBTZUSD: p('0.00006'), XETHZUSD: p('0.002'), SOLUSD: p('0.05') };
     expect(parsers.limits({ error: [], result }).sol.usd).toEqual({ minVolume: 0.05, marginStop: 40 });
     expect(() => parsers.limits({ error: [], result: { ...result, SOLEUR: undefined } })).toThrow();
   });
-  it('Kraken-Fehler trotz Status 200', () => expect(() => parsers.ticker({ error: ['EGeneral:Too many requests'] })).toThrow());
+  it('Kraken-Fehler trotz Status 200', () => expect(() => parsers.ticker('eur')({ error: ['EGeneral:Too many requests'] })).toThrow());
   it('Kerzen: Zeit und Eröffnung', () =>
     expect(parsers.candles({ error: [], result: { XXBTZEUR: [[100, '5', '6', '4', '5.5', '5', '1', 1]], last: 100 } })).toEqual([[100, 5]]));
   it('Marktkapitalisierung', () =>
@@ -33,11 +30,11 @@ describe('Parser', () => {
     expect(parsers.altSeason({ data: { altcoin_index: 37, snapshot_time: '2026-12-26T10:36:40Z' } }).value).toBe(37));
   it.each([null, {}, { data: null }, { data: { value: null } }, { data: { value: 130, update_time: '2026-12-26T10:38:10Z' } },
     { data: { value: 12, update_time: 'kaputt' } }, '<html>'])('lehnt Unsinn ab: %j', (j) => {
-    const { bars, futures, tickerSol, ...rest } = parsers;
-    for (const p of [...Object.values(rest), tickerSol('usd'), bars('btc', 'eur'), bars('sol', 'usd'), futures('btc'), futures('eth')]) expect(() => p(j)).toThrow();
+    const { bars, futures, ticker: prices, ...rest } = parsers;
+    for (const p of [...Object.values(rest), prices('usd'), prices('eur'), bars('btc', 'eur'), bars('sol', 'usd'), futures('btc'), futures('eth')]) expect(() => p(j)).toThrow();
   });
   it('lehnt Kurs 0 und leeren Kurs ab', () => {
-    for (const c of ['0', '', 'NaN']) expect(() => parsers.ticker({ error: [], result: { ...ticker.result, XXBTZEUR: { c: [c] } } })).toThrow();
+    for (const c of ['0', '', 'NaN']) expect(() => parsers.ticker('eur')({ error: [], result: { ...ticker.result, XXBTZEUR: { c: [c] } } })).toThrow();
   });
 });
 
@@ -125,7 +122,7 @@ describe('Währung', () => {
   it('geladen wird nur die gewählte', () => {
     const ids = Object.keys(SOURCES);
     const eur = ids.filter((i) => !unused('eur', i)), usd = ids.filter((i) => !unused('usd', i));
-    for (const i of ['ticker', 'tickerSol', 'btcCandles', 'eth1d']) { expect(eur).toContain(i); expect(usd).not.toContain(i); expect(usd).toContain(`${i}Usd`); expect(eur).not.toContain(`${i}Usd`); }
+    for (const i of ['ticker', 'solCandles', 'btcCandles', 'eth1d']) { expect(eur).toContain(i); expect(usd).not.toContain(i); expect(usd).toContain(`${i}Usd`); expect(eur).not.toContain(`${i}Usd`); }
     for (const i of ['limits', 'btcFutures', 'global', 'fearGreed', 'calendar']) { expect(eur).toContain(i); expect(usd).toContain(i); }
   });
   it('Adresse passt zu Coin und Währung', () => { expect(SOURCES.sol1hUsd.url).toContain('pair=SOLUSD&interval=60'); expect(SOURCES.btc1d.url).toContain('pair=XBTEUR&interval=1440'); });

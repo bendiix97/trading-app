@@ -6,7 +6,7 @@ import { DAY, follow, fundingOf, type Position, type Trend, type TrendCoin } fro
 
 export type Kind = 'uebung' | 'echt';
 export interface Exit { price: number; order: 'limit' | 'market'; date: string; at: number; rulesKept: boolean | null; feeling: string; auto?: { minutes: number; both: boolean }; trend?: { how: 'stop' | 'trail'; funding: number; missing: number } } // rulesKept null: noch nicht beantwortet · auto: von der App in Kerzen dieser Länge gefunden · trend: Ende eines Trendfolge-Trades, Funding in Dollar je Coin (positiv: gezahlt), fehlende Stunden
-export interface Watch { filled: number | null; until: number } // Übung: Einstieg erreicht um, geprüft bis
+export interface Watch { filled: number | null; until: number; seen?: [number, number] | null } // Übung: Einstieg erreicht um, geprüft bis · seen: tiefster und höchster Kurs in den Kerzen zwischen Einstieg und Ausstieg. null: noch keine ganze Kerze, fehlt: nicht von Anfang an beobachtet
 export interface Trade {
   coin?: Coin; currency?: Currency; // fehlen bei älteren Trades: Bitcoin in Euro
   id: string; kind: Kind; mode: Mode; side: Side; date: string; createdAt: number; updatedAt: number;
@@ -15,6 +15,8 @@ export interface Trade {
   reason: string; ruleBreak: boolean; // schon beim Eintragen gesperrt
   exit: Exit | null;
   watch?: Watch;
+  manual?: { at: number; planned: number }; // Übung selbst gestartet: Zeitpunkt und geplanter Einstieg
+  tag?: string; // eigenes Stichwort des Nutzers, danach teilt die Statistik auf
   trend?: { t: number }; // Übung Trendfolge: Beginn der Einstiegskerze (Sekunden)
 }
 
@@ -92,6 +94,14 @@ export function settle(t: Trade, data: Trend, now: number): Trade | null {
 
 const isNum = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 const isPrice = (v: unknown) => isNum(v, 1e-9, 1e12);
+export const TAG_MAX = 30;
+/** Stichwort aufgeräumt: ohne überflüssige Leerzeichen, in der Schreibweise, die es schon gibt. Leer: keines. */
+export function cleanTag(text: string, known: string[]): string | undefined {
+  const tag = text.replace(/\s+/g, ' ').trim().slice(0, TAG_MAX).trim(), low = tag.toLocaleLowerCase('de');
+  return known.find((k) => k.toLocaleLowerCase('de') === low) ?? (tag || undefined);
+}
+/** Alle vergebenen Stichwörter, zuletzt eingetragene Trades zuerst. */
+export const tagsOf = (trades: readonly Trade[]): string[] => [...new Set([...trades].sort((a, b) => b.createdAt - a.createdAt).flatMap((t) => t.tag ?? []))];
 const isText = (v: unknown) => typeof v === 'string' && v.length <= 1000;
 export const isDay = (v: unknown): v is string =>
   typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
@@ -111,7 +121,10 @@ export function isTrade(t: any): t is Trade {
     && (t.side === 'long' ? t.stop < t.entry && (t.trend || t.target > t.entry) : t.stop > t.entry && (t.trend || t.target < t.entry))
     && !!t.fees && ['entry', 'stop', 'target', 'open'].every((k) => isNum(t.fees[k], 0, 5))
     && isText(t.reason) && typeof t.ruleBreak === 'boolean' && validExit(t.exit, t.date, t.trend !== undefined)
-    && (t.watch === undefined || (!!t.watch && isNum(t.watch.until, 1, 1e14) && (t.watch.filled === null || isNum(t.watch.filled, 1, 1e14))));
+    && (t.tag === undefined || (typeof t.tag === 'string' && t.tag.length <= TAG_MAX && t.tag !== '' && t.tag === t.tag.trim()))
+    && (t.manual === undefined || (!!t.manual && isNum(t.manual.at, 1, 1e14) && isPrice(t.manual.planned) && t.kind === 'uebung' && !!t.watch))
+    && (t.watch === undefined || (!!t.watch && isNum(t.watch.until, 1, 1e14) && (t.watch.filled === null || isNum(t.watch.filled, 1, 1e14))
+      && (t.watch.seen == null || (Array.isArray(t.watch.seen) && t.watch.seen.length === 2 && t.watch.seen.every(isPrice) && t.watch.seen[0] <= t.watch.seen[1]))));
 }
 
 export interface JournalFile { app: 'trade-check'; version: 1; goal: number; trades: Trade[]; tests?: Retest[] } // tests: Retest-Tests, fehlen in älteren Sicherungen

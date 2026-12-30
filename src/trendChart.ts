@@ -1,62 +1,37 @@
-// „Trendfolge“ im Chart: was gerade zählt. Alle Regeln kommen aus trend.ts, hier wird nur ausgewählt, was gezeigt werden darf. Kein Zugriff auf Anzeige oder Netz.
+// „Trendfolge“ im Chart: nur Durchschnitt, Hoch und Tief aus abgeschlossenen Tagen. Keine Einstiege, keine Richtung, keine Signale (Entscheidung des Nutzers). Kein Zugriff auf Anzeige oder Netz.
 import type { Candle } from './chartTools';
-import type { Coin } from './coins';
-import type { Side } from './calc';
 import type { Bar } from './signals';
-import { DAY, facts, isTrendCoin, standing, strategy, type Closed, type Facts, type Position, type Trend } from './trend';
+import { DAY, facts } from './trend';
 
+const SETTLE = 10_000; // so lange nach 0 Uhr UTC gilt eine Tageskerze noch nicht als fertig
 /** ok: gestern (UTC) ist da. late: genau gestern fehlt noch. none: keine oder ältere Daten. */
 export type Fresh = 'ok' | 'late' | 'none';
 export const yesterday = (now: number) => Math.floor(now / 1000 / DAY) * DAY - DAY;
 export const freshness = (last: number | undefined, now: number): Fresh => (last === yesterday(now) ? 'ok' : last === yesterday(now) - DAY ? 'late' : 'none');
 
-/** Marken für den nächsten Tagesschluss, nur aus abgeschlossenen Tagen (die letzte Kerze zählt mit). */
-export interface Marks { high20: number; low20: number; ema200: number; side: Side | null } // side: auf welcher Seite der EMA200 der letzte Schluss lag
-export interface TrendView {
-  fresh: Fresh;
-  last: Bar; // letzte abgeschlossene Tageskerze
-  next: number; // Beginn der Tageskerze, für deren Schluss die Marken gelten (Sekunden)
-  position: Position | null;
-  isNew: boolean; // Einstieg zum letzten Tagesschluss, gilt bis zum nächsten
-  ended: Closed | null; // Trade, der zum letzten Tagesschluss oder am letzten Tag endete
-  touched: boolean; // Not-Stop heute von der laufenden Kerze berührt
-  r: number | null; // Stand zum letzten Tagesschluss vor Kosten
-  steps: [t: number, price: number][]; // 10-Tage-Marke je Tag seit dem Einstieg, zuletzt für den nächsten Tagesschluss
-  marks: Marks | null;
-}
+export type Steps = [t: number, price: number][]; // Wert ab diesem Zeitpunkt (ms)
+/** Jeder Tag zeigt nur, was beim Tagesbeginn schon feststand. Der letzte Wert gilt für den laufenden Tag. */
+export interface Levels { high20: Steps; low20: Steps; ema200: Steps }
+export interface TrendView { fresh: Fresh; last: Bar; levels: Levels | null } // last: letzte abgeschlossene Tageskerze. levels nur, wenn nichts fehlt
 
-const kept = new WeakMap<Trend, Partial<Record<Coin, { all: (Facts | null)[]; done: Closed[] }>>>(); // nur neu rechnen, wenn neue Kerzen da sind
-export function played(data: Trend, coin: Coin): { all: (Facts | null)[]; done: Closed[] } {
-  const own = kept.get(data) ?? {};
-  kept.set(data, own);
-  return (own[coin] ??= (() => { const all = facts(data.coins[coin]); return { all, done: strategy(data.coins[coin], all).done }; })());
-}
-/** Die 10-Tage-Marke, die am Tag i zählt. Long: Tief, Short: Hoch der 10 Tage davor, wie in trend.ts. */
-function steps(p: Position, bars: Bar[], all: (Facts | null)[], next: number): [number, number][] {
-  const from = bars.findIndex((b) => b.t === p.t) + 1, long = p.side === 'long';
-  return [...bars.slice(from).map((b, i): [number, number] => [b.t, long ? all[from + i]!.low10 : all[from + i]!.high10]), [bars.at(-1)!.t + DAY, next]];
-}
-
-export function trendView(data: Trend, coin: Coin, now: number, live: Candle | null): TrendView {
-  const bars = data.coins[coin], last = bars.at(-1)!, fresh = freshness(last.t, now), { all, done } = played(data, coin), s = standing(data, coin, now), p = s.position;
-  const today = live && live.timestamp / 1000 === yesterday(now) + DAY ? live : null;
-  const end = done.at(-1), ok = fresh === 'ok', window = bars.slice(-20);
+const kept = new WeakMap<Bar[], { count: number; levels: Levels }>(); // nur neu rechnen, wenn neue Kerzen da sind
+function levelsOf(bars: Bar[]): Levels {
+  const all = facts(bars).filter((f) => f !== null), last = bars.slice(-20), next = (bars.at(-1)!.t + DAY) * 1000;
   return {
-    fresh, last, next: last.t + DAY, position: fresh === 'none' ? null : p, isNew: ok && s.fresh !== null, ended: ok && end?.out === last.t ? end : null,
-    touched: fresh !== 'none' && !!p && !!today && (p.side === 'long' ? today.low <= p.stop : today.high >= p.stop),
-    r: ok && p && p.t !== last.t ? ((last.c - p.entry) * (p.side === 'long' ? 1 : -1)) / Math.abs(p.entry - p.stop) : null,
-    steps: ok && p ? steps(p, bars, all, s.exit!) : [],
-    marks: ok && !p ? { high20: Math.max(...window.map((b) => b.h)), low20: Math.min(...window.map((b) => b.l)), ema200: s.facts.ema200, side: last.c > s.facts.ema200 ? 'long' : last.c < s.facts.ema200 ? 'short' : null } : null,
+    high20: [...all.map((f): [number, number] => [f.t * 1000, f.high20]), [next, Math.max(...last.map((b) => b.h))]],
+    low20: [...all.map((f): [number, number] => [f.t * 1000, f.low20]), [next, Math.min(...last.map((b) => b.l))]],
+    ema200: all.map((f) => [(f.t + DAY) * 1000, f.ema200]),
   };
 }
-
-/** Wie es um eine eigene Übung zum Trade nach den Regeln steht. own: offene Übung bei diesem Coin. had: dieser Einstieg steht schon im Journal. */
-export type Mine = 'keine' | 'offen' | 'war' | 'neu' | 'verpasst' | 'stop' | 'ohne';
-export function mine(v: Pick<TrendView, 'position' | 'isNew' | 'touched'>, coin: Coin, own: boolean, had: boolean): Mine {
-  if (own) return 'offen';
-  if (!isTrendCoin(coin)) return 'ohne';
-  if (!v.position) return 'keine';
-  return had ? 'war' : !v.isNew ? 'verpasst' : v.touched ? 'stop' : 'neu';
+/** all: Tageskerzen, die letzte darf noch laufen. known: Stand der Daten in ms. Nur was da schon geschlossen war, zählt. null: zu wenig Kerzen. */
+export function trendView(all: Bar[], now: number, known = Infinity): TrendView | null {
+  const bars = all.filter((b) => (b.t + DAY) * 1000 + SETTLE <= known), last = bars.at(-1);
+  if (bars.length <= 200) return null;
+  const fresh = freshness(last!.t, now), old = kept.get(all);
+  if (fresh !== 'ok') return { fresh, last: last!, levels: null };
+  const levels = old?.count === bars.length ? old.levels : levelsOf(bars);
+  kept.set(all, { count: bars.length, levels });
+  return { fresh, last: last!, levels };
 }
 
 /** Kerzen für den Chart: abgeschlossene Tage aus der Datei, dahinter live gesehene. Fehlendes bleibt weg. */
@@ -64,3 +39,16 @@ export function dayCandles(bars: Bar[], live: Candle[], now: number): Candle[] {
   const last = bars.at(-1)!.t * 1000;
   return [...bars.map((b) => ({ timestamp: b.t * 1000, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v })), ...live.filter((c) => c.timestamp > last && c.timestamp <= now).sort((a, b) => a.timestamp - b.timestamp)];
 }
+
+/** Preisbereich so weiten, dass nahe Marken ins Bild passen. Für die nächste Marke dürfen die Kerzen bis auf 30 % der Höhe schrumpfen, für weitere nur bis auf die Hälfte. */
+export function widen(low: number, high: number, groups: [number, number][]): [number, number] {
+  let a = low, b = high;
+  const span = ([x, y]: [number, number]) => Math.max(high, y) - Math.min(low, x);
+  for (const [i, [x, y]] of [...groups].sort((p, q) => span(p) - span(q)).entries()) {
+    const from = Math.min(a, x), to = Math.max(b, y);
+    if ((high - low) / (to - from) >= (i ? 0.5 : 0.3)) [a, b] = [from, to];
+  }
+  return [a, b];
+}
+/** Der Wert, der kurz vor einem Zeitpunkt galt. null: damals gab es noch keinen. */
+export const valueAt = (list: Steps, time: number): number | null => list.filter(([t]) => t < time).at(-1)?.[1] ?? null;

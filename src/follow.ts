@@ -19,34 +19,46 @@ export function stitch(pieces: Piece[]): Step[] {
   return all;
 }
 
+const widen = (seen: [number, number] | null, b: Bar): [number, number] => (seen ? [Math.min(seen[0], b.l), Math.max(seen[1], b.h)] : [b.l, b.h]);
+/** Holt „seen“ für einen fertigen Trade nach. Es zählen nur Kerzen, die ganz zwischen Einstieg und Ausstieg liegen. undefined: So weit reichen die Kerzen nicht zurück. */
+export function seenBetween(steps: Step[], from: number, to: number): [number, number] | null | undefined {
+  if (!steps.length || steps[0]!.t * 1000 > from) return undefined;
+  return steps.filter((b) => b.t * 1000 > from && b.t * 1000 + b.minutes * 60_000 <= to).reduce(widen, null as [number, number] | null);
+}
+
 export const startOf = (t: Trade) => t.watch?.until ?? t.createdAt;
 
 export function follow(t: Trade, steps: Step[]): Followed {
   const old = t.watch ?? { filled: null, until: t.createdAt };
   const goal = t.target!; // ohne Ziel (Trendfolge) prüft trendJournal.ts
   const unclear: Followed = { watch: old, hit: null, unclear: true };
-  const from = startOf(t), long = t.side === 'long';
+  const from = startOf(t), long = t.side === 'long', born = t.manual?.at ?? t.createdAt;
   if (!steps.length || steps[0]!.t * 1000 > from) return unclear; // der Anfang fehlt
-  let filled = old.filled;
+  let { filled, seen } = old;
+  const watch = (until: number): Watch => ({ filled, until, ...(seen === undefined ? {} : { seen }) });
   for (let i = 0; i < steps.length; i++) {
     const b = steps[i]!, start = b.t * 1000;
     if (start + b.minutes * 60_000 <= from) continue;
-    const early = start < t.createdAt; // die Kerze enthält auch Kurse von vor dem Eintragen
+    const early = start < born; // die Kerze enthält auch Kurse von vor dem Eintragen oder Starten
     const before = early ? b.o : steps[i - 1]?.c ?? b.o;
     if (filled === null) {
       if (Math.min(b.l, before) > t.entry || Math.max(b.h, before) < t.entry) continue;
       if (early && b.minutes > 5) return unclear;
       filled = Math.max(start, t.createdAt);
+      seen = null;
     }
     const stop = long ? b.l <= t.stop : b.h >= t.stop;
     const target = long ? b.h >= goal : b.l <= goal;
-    if (!stop && !target) continue;
+    if (!stop && !target) {
+      if (seen !== undefined && start > filled) seen = widen(seen, b); // die Kerze mit dem Einstieg enthält auch Kurse von davor
+      continue;
+    }
     if (early) return unclear;
-    if (start <= filled) { // Einstieg in derselben Kerze: zählt nur, was sicher danach kam
+    if (!t.manual && start <= filled) { // Einstieg in derselben Kerze: zählt nur, was sicher danach kam
       const sure = stop ? (long ? before >= t.entry : before <= t.entry) : (long ? before <= t.entry : before >= t.entry);
       if (!sure) return unclear;
     }
-    return { watch: { filled, until: Math.max(from, start) }, hit: { how: stop ? 'stop' : 'target', at: start, minutes: b.minutes, both: stop && target }, unclear: false };
+    return { watch: watch(Math.max(from, start)), hit: { how: stop ? 'stop' : 'target', at: start, minutes: b.minutes, both: stop && target }, unclear: false };
   }
-  return { watch: { filled, until: Math.max(from, steps.at(-1)!.t * 1000) }, hit: null, unclear: false };
+  return { watch: watch(Math.max(from, steps.at(-1)!.t * 1000)), hit: null, unclear: false };
 }

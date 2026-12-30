@@ -1,4 +1,5 @@
 import { age, bigUsd, clock, DASH, dec, esc, eur, signedPct, usd } from './format';
+import { COINS, type Coin } from './coins';
 import { change24h, last24h, SOURCES, type Candle, type SourceId } from './sources';
 import { lightCard } from './news';
 import { stoppedSince } from './linien';
@@ -22,10 +23,11 @@ function sparkline(list: Candle[], current: number, money: typeof eur): string {
   const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
   const pts = values.map((v, i) => [(i / (values.length - 1)) * 300, 58 - ((v - min) / span) * 52] as const);
   const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
-  return `<svg class="spark" viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="Letzte 24 Stunden: Tief ${money(min, 0)}, Hoch ${money(max, 0)}"><path class="area" d="${line}L300 64L0 64Z"/><path class="line" d="${line}"/></svg>`;
+  return `<svg class="spark" viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="Letzte 24 Stunden: Tief ${money(min, max < 1000 ? 2 : 0)}, Hoch ${money(max, max < 1000 ? 2 : 0)}"><path class="area" d="${line}L300 64L0 64Z"/><path class="line" d="${line}"/></svg>`;
 }
 
-export function priceCard(name: string, coin: 'btc' | 'eth', now: number): string {
+export function priceCard(coin: Coin, now: number): string {
+  const { name, symbol } = COINS[coin];
   const dollar = currency.value === 'usd', money = dollar ? usd : eur;
   const v = get(dollar ? 'tickerUsd' : 'ticker', now);
   const c = get(`${coin}Candles${dollar ? 'Usd' : ''}`, now);
@@ -33,10 +35,10 @@ export function priceCard(name: string, coin: 'btc' | 'eth', now: number): strin
   // Alter Kurs gegen neue Kerze wäre falsch: immer zum Zeitpunkt des Kurses vergleichen.
   const ch = p !== null && c.data && v.time !== null ? change24h(p, c.data, v.time) : null;
   const cls = ch === null || ch === 0 ? '' : ch > 0 ? 'up' : 'down';
-  return `<section class="card coin ${v.status}" data-price="${coin}"><h2>${name} <span>${coin.toUpperCase()}</span>${badge(v)}</h2>
+  return `<a class="card coin ${v.status}" href="#chart" data-price="${coin}" data-coin="${coin}"><h2>${name} <span>${symbol}</span><b aria-hidden="true">›</b>${badge(v)}</h2>
     <div class="quote"><div>${big(p === null ? DASH : money(p))}<div class="change ${cls}">${ch === null ? DASH : signedPct(ch)} <span>24 Std.</span></div></div>
     <div class="${cls}">${ch === null || !c.data ? '' : sparkline(last24h(c.data, v.time!), p!, money)}</div></div>
-    <small>${isLive(now) ? 'Kraken · live' : meta('ticker', v, now)}${p !== null && ch === null ? ' · Vergleich mit gestern fehlt' : ''}</small></section>`;
+    <small>${isLive(now) ? 'Kraken · live' : meta('ticker', v, now)}${p !== null && ch === null ? ' · Vergleich mit gestern fehlt' : ''}</small></a>`;
 }
 
 const FNG: Record<string, string> = {
@@ -68,7 +70,7 @@ export function renderMarket(now = Date.now()): string {
   const alt = a.data?.value ?? null;
   const bar = (n: number) => `<progress max="100" value="${n}"></progress>`;
   const stopped = stoppedSince(get('linien', now).data, now);
-  return `${stopped ? `<section class="card">${stoppedHtml(stopped, now)}</section>` : ''}<a class="plain" href="#news">${lightCard(now, true)}</a>${priceCard('Bitcoin', 'btc', now)}${priceCard('Ethereum', 'eth', now)}
+  return `${stopped ? `<section class="card">${stoppedHtml(stopped, now)}</section>` : ''}<a class="plain" href="#news">${lightCard(now, true)}</a>${(Object.keys(COINS) as Coin[]).map((c) => priceCard(c, now)).join('')}
   <div class="tiles">
     ${tile('Angst & Gier', 'fearGreed', f, now, f.data ? `<div class="gaugebox">${gauge(f.data.value)}${big(dec(f.data.value, 0))}<b>${FNG[f.data.label.toLowerCase()] ?? esc(f.data.label)}</b></div>` : big(DASH))}
     ${tile('Altcoin-Saison', 'altSeason', a, now, alt === null ? big(DASH) : `${big(`${dec(alt, 0)} <span>von 100</span>`)}${bar(alt)}<b>${alt >= 75 ? 'Altcoins vorn' : alt <= 25 ? 'Bitcoin vorn' : 'Ausgeglichen'}</b>`)}

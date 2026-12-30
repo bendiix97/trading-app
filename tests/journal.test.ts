@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTrade } from '../src/calc';
-import { berlinDay, coinOf, fromFile, isDay, isTrade, journalLocks, keptRules, merge, monthGoal, resultAt, resultOf, stats, toFile, type Trade } from '../src/journal';
+import { berlinDay, cleanTag, coinOf, fromFile, isDay, isTrade, journalLocks, keptRules, merge, monthGoal, resultAt, resultOf, stats, tagsOf, toFile, type Trade } from '../src/journal';
 
 const fees = { entry: 0.4, stop: 0.8, target: 0.4, open: 0 };
 let n = 0;
@@ -64,6 +64,20 @@ describe('Sperren', () => {
     expect(berlinDay(Date.UTC(2026, 11, 26, 22, 59))).toBe('2026-12-26');
     expect(berlinDay(Date.UTC(2026, 11, 26, 23, 1))).toBe('2026-12-27');
     expect(berlinDay(Date.UTC(2026, 6, 1, 22, 1))).toBe('2026-07-02');
+  });
+});
+
+describe('Stichwort', () => {
+  it('räumt auf und übernimmt die Schreibweise, die es schon gibt', () => {
+    expect(cleanTag('  Aus   bruch ', [])).toBe('Aus bruch');
+    expect(cleanTag('ÜBERSCHLAG', ['Überschlag'])).toBe('Überschlag');
+    expect(cleanTag('   ', ['x'])).toBeUndefined();
+    expect(cleanTag('a'.repeat(29) + ' bcd', [])).toBe('a'.repeat(29));
+  });
+  it('Liste ohne Doppelte, neueste zuerst', () => expect(tagsOf([make({ tag: 'A', createdAt: 1 }), make({ tag: 'B', createdAt: 2 }), make({ createdAt: 3 }), make({ tag: 'A', createdAt: 4 })])).toEqual(['A', 'B']));
+  it('gehört zur Sicherung und wird geprüft', () => {
+    expect(fromFile(toFile(6, [make({ tag: 'Ausbruch' })])).trades[0]!.tag).toBe('Ausbruch');
+    for (const tag of ['', ' x', 'a'.repeat(31), 5, null]) expect(isTrade({ ...make(), tag })).toBe(false);
   });
 });
 
