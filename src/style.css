@@ -395,7 +395,7 @@ body:not(.full) .with-foot #lines-jump{display:none} /* dort führt „Footprint
 #p-saved:empty{display:none}
 #p-saved{margin:8px 0 0}
 /* Sehr kleine Handys: Chart nicht unter 230 px, dann lässt sich die Seite etwas schieben. */
-@media (max-height:540px){body:not(.full) #v-chart{height:auto;margin-bottom:0}body:not(.full) #v-chart:not(.with-lines,.with-foot) .chart-box{flex:none;height:290px}}
+@media (max-height:540px) and (max-width:559px){body:not(.full) #v-chart{height:auto;margin-bottom:0}body:not(.full) #v-chart:not(.with-lines,.with-foot) .chart-box{flex:none;height:290px}}
 /* Journal: fertige Trades als Zeilen, Verlauf und Aufteilung */
 details>summary>strong{margin-left:auto;margin-right:10px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
 details>summary>strong.up{color:var(--up)}details>summary>strong.down{color:var(--down)}
@@ -426,3 +426,109 @@ details>summary>strong.up{color:var(--up)}details>summary>strong.down{color:var(
 /* Übung aus dem Journal über dem Chart */
 #review{flex:1;min-width:0;display:flex;align-items:center;gap:10px;font-size:13px;line-height:15px;font-weight:600}
 #review span{flex:1;min-width:0}
+
+/* Handy im Querformat: wenig Höhe, viel Breite. Die Menüleiste steht links, der Chart bekommt die ganze Höhe, alles andere zwei Spalten.
+   Nach der Breite gefragt und nicht nach „quer“: Mit offener Tastatur gilt sonst auch ein Handy im Hochformat als quer. */
+@media (min-width:560px) and (max-height:500px){
+:root{--left:max(8px,env(safe-area-inset-left));--side:calc(var(--left) + 74px);--right:max(14px,env(safe-area-inset-right));--low:calc(env(safe-area-inset-bottom)*.6)}
+body{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+main{max-width:none;margin:0;padding:4px var(--right) 4px var(--side)}
+header{position:relative;min-height:52px;padding:env(safe-area-inset-top) var(--right) 0 calc(var(--side) + 4px)}
+header::before{content:none}
+h1{font-size:25px;margin:4px 0}
+#offline{margin-inline:var(--side) var(--right)}
+#update{top:8px;width:auto;max-width:none;display:block;margin-inline:var(--side) var(--right);min-width:calc(100% - var(--side) - var(--right))}
+nav{left:var(--left);right:auto;top:8px;bottom:calc(8px + var(--low));width:62px;margin:0;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);border-radius:31px}
+nav a{min-height:0;gap:1px;font-size:10.5px;line-height:1.3;border-radius:26px}
+#pill{right:5px;bottom:auto;width:auto;height:calc((100% - 10px)/6);border-radius:26px;transform:translateY(calc(var(--i,0)*100%))}
+.cols,#v-markt,#v-lage,#v-rechner,#v-mehr,#v-regelwerk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:start}
+.cols,.plain,#v-lage>.fine{grid-column:1/-1}
+.back{position:absolute;top:env(safe-area-inset-top);right:calc(var(--right) + 4px);min-height:52px}
+main h2:first-child,.back+h2{margin-top:4px}
+.cols h3:first-child{margin-top:4px}
+.grid{align-items:end}
+/* Markt: alles möglichst auf einen Blick */
+#v-markt{grid-template-columns:repeat(6,minmax(0,1fr))}
+#v-markt>*{grid-column:span 6}
+#v-markt>.coin{grid-column:span 2;padding:11px 14px}
+#v-markt>.links,#v-markt>.help{grid-column:span 3}
+#v-markt .quote{grid-template-columns:minmax(0,1fr);gap:4px}
+#v-markt .coin .big{font-size:clamp(18px,2.9vw,27px)}
+#v-markt .coin .change{font-size:clamp(13px,1.8vw,16px);white-space:nowrap}
+#v-markt .coin .spark{height:34px}
+#v-markt .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+#v-markt .tile{padding:11px 12px}
+#v-markt .tile .big{font-size:clamp(17px,2.5vw,24px)}
+#v-rechner>.switch button{font-size:14px;padding-inline:4px}
+#v-rechner .cols>:last-child{position:sticky;top:8px}
+@media (min-width:760px){
+#v-lage{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lage .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;padding:9px 0}
+.lage .row span{display:contents}
+.lage{padding-inline:13px}
+.lage .row b{grid-column:1/-1;font-size:14px}
+.lage .row strong{max-width:none;font-size:15px}
+#v-lage>.help{grid-column:1/-1}
+}
+#v-mehr{align-items:stretch}
+#v-regelwerk>.back+.card{grid-row:1/span 2}
+/* Chart: eine Zeile oben, der Rest gehört den Kerzen */
+.on-chart{padding-bottom:0}
+.on-chart main{padding-block:0}
+.on-chart header{display:block;min-height:0}
+#v-chart{--room:calc(100dvh - 6px - var(--note,0px) - env(safe-area-inset-top) - var(--low));height:var(--room);min-height:0;margin:6px 0 0}
+#chart-top{position:relative;flex-wrap:nowrap;gap:12px;padding-right:50px}
+#chart-top>.chart-row{position:static;flex:0 1 auto}
+#chart-top>#lines-row{position:relative;flex:1 1 auto}
+#chart-full{position:absolute;top:0;right:0}
+#pick-menu{width:min(440px,calc(100vw - var(--side) - var(--right)))}
+.with-foot .chart-box,.with-lines .chart-box{height:calc(var(--room) - 50px)}
+.with-lines:not(.with-foot) #lines-card,.with-foot #foot-card{margin-top:8px}
+#foot-card{scroll-margin-bottom:12px}
+@media (max-width:640px){#chart-top{gap:6px}#chart-pair{display:none}#chart-top .chart-info{margin:0}.chart-info b{font-size:15px}#chart-pick{padding:4px 10px;font-size:14px}#lines-row>.drop,#lines-row>#foot-jump{padding:0 9px;font-size:12px}#lines-row{gap:4px}}
+#chart-bar.drawing{width:min(460px,calc(100% - 16px))}
+body.full #v-chart{height:var(--room);margin:6px 0 0}
+/* Feld zur gewählten Zeichnung: eine Zeile über dem Kopf, damit die Kerzen frei bleiben */
+#selected{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;left:calc(var(--side) - 6px);right:calc(var(--right) - 6px);max-width:none;padding:4px 8px;border-radius:26px}
+body.full #selected{--side:max(14px,env(safe-area-inset-left))}
+#selected h2{display:contents;font-size:16px}
+#selected .also{order:7;margin:0}
+#selected h2 .round:first-of-type{margin:0}
+#selected .round{order:8}
+#selected .colors,#selected>.actions,#selected>.input,#selected .three-in{flex:1;order:2;margin:0}
+#selected .actions button{white-space:nowrap;padding-inline:12px}
+#selected p{min-height:0;margin:0}
+#selected .three-in{flex:1 1 270px;align-items:end}
+#selected label{font-size:12px;line-height:1.2}
+#selected .three-in~#p-text{order:9;flex:1 1 100%}
+#selected:has(.three-in) .also,#selected .three-in~.actions{order:10;flex:1 1 auto}
+#selected .also{min-height:40px}
+#selected .three-in~.actions button{width:auto;min-height:40px}
+#selected #p-info,#selected #p-saved{order:11;flex:1 1 100%;margin:0}
+#selected #p-info:empty{display:none}
+#selected #p-info p{margin:0 0 2px 6px}
+/* Long und Short schmal: Text und Warnung zwischen Name und Knöpfen */
+#selected.compact{display:grid;grid-template-columns:auto minmax(0,1fr) repeat(4,auto);gap:0}
+#selected.compact :is(#p-more,#p-log,#p-test,.round){grid-row:1/3;min-height:44px;margin:0 0 0 8px;white-space:nowrap}
+#selected.compact #p-more{grid-column:1;margin:0}
+#selected.compact #p-text{grid-area:1/2;align-self:end;margin:0 0 0 6px}
+#selected.compact #p-info{grid-area:2/2;align-self:start}
+#selected.compact #p-text:not(:has(~#p-info>p)){grid-row:1/3;align-self:center}
+#selected.compact :is(#p-text,#p-info p){font-size:12.5px;line-height:1.25}
+#selected.compact #p-test{grid-column:3}
+#selected.compact #p-log{grid-column:4;padding-inline:16px}
+#selected.compact .round{grid-column:5}
+#selected.compact .round~.round{grid-column:6}
+#selected.compact #p-info:has(label),#selected.compact #p-saved{grid-area:4/1/auto/-1;margin:4px 0}
+@media (max-width:700px){#selected .actions button,#selected .also{padding-inline:7px;font-size:13px}#selected>.actions{gap:4px}#selected.compact :is(#p-text,#p-info){grid-column:1/-1;margin-left:6px}#selected.compact #p-text,#selected.compact #p-text:not(:has(~#p-info>p)){grid-row:3}#selected.compact #p-info{grid-row:4;margin-left:0}#selected.compact #p-log{grid-column:2/5}}
+/* Blätter: zwei Spalten */
+dialog{max-width:720px;max-height:calc(100dvh - 14px);padding-top:12px}
+#sheet[open]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;align-content:start}
+#sheet>*{grid-column:1/-1}
+#sheet>.check,#sheet>.tool,#sheet>.chips,#sheet>h3:has(+.chips){grid-column:auto}
+#sheet>h3:has(+.chips){grid-row:2;margin-top:4px}
+#sheet>.chips{grid-row:3}
+.chips button{min-width:46px;padding-inline:8px}
+@media (max-width:640px){.chips button{min-width:44px;padding-inline:4px}}
+#sheet>.check:nth-last-child(-n+4){border-bottom:1px solid var(--line)}
+}

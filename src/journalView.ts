@@ -233,13 +233,13 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
       <div class="switch kind" role="group" aria-label="Art der Trades"><button type="button" data-kind="uebung" ${pressed(kind === 'uebung')}>Übung</button><button type="button" data-kind="echt" ${pressed(kind === 'echt')}>Echt</button></div>
       ${journal.problem ? `<section class="card warn"><b>⚠ ${esc(journal.problem)}</b></section>` : ''}
       ${message ? `<section class="card" role="status"><p>${esc(message)}</p></section>` : ''}
-      ${open.map(tradeCard).join('')}
+      <div class="cols"><div>${open.map(tradeCard).join('')}
       ${backup.due ? `<section class="card save"><p>${backup.count === 1 ? '1 Eintrag' : `${backup.count} Einträge`} noch nicht gesichert.</p><button type="button" data-act="export">Jetzt sichern</button></section>` : ''}
       <section class="card"><h2>Ziel für diesen Monat</h2><div class="big ${cls(goal.sum)}">${inR(goal.sum)} <span>von +${dec(journal.goal, 1, 0)}R</span></div>
         <progress max="100" value="${width}"></progress>
         <p>${goal.reached ? '✓ Ziel erreicht, ohne Regelbruch.' : goal.breaks ? `${goal.breaks === 1 ? '1 Regelbruch' : `${goal.breaks} Regelbrüche`} in diesem Monat. Das Ziel gilt nur ohne Regelbruch.` : 'Bisher kein Regelbruch in diesem Monat.'}</p>
         <label class="field"><span>Mein Ziel im Monat</span><div class="input"><input id="goal" inputmode="decimal" autocomplete="off" value="${dec(journal.goal, 1, 0)}"><i>R</i></div></label></section>
-      ${statsHtml(own, own.filter(keptRules), kind, fold)}
+      ${statsHtml(own, own.filter(keptRules), kind, fold)}</div><div>
       ${done.length ? `<h3>Abgeschlossen</h3>${done.map((m, i) => `<details class="card month" ${fold(m.month, !i)}><summary><span>${monthName.format(Date.parse(m.month))}<small>${count(m.trades.length)}${m.breaks ? `, ${m.breaks === 1 ? '1 Regelbruch' : `${m.breaks} Regelbrüche`}` : ''}</small></span><strong class="${cls(m.sum)}">${inR(m.sum)}</strong></summary>${m.trades.map((t) => doneRow(t)).join('')}</details>`).join('')}` : ''}
       ${kind === 'uebung' ? `<section class="card"><h2>Trendfolge (Übung)</h2>${four.count ? `
         ${statRow('Abgeschlossene Trades', String(four.count), `${four.wins} Gewinner`)}
@@ -252,7 +252,7 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
         <p><b>Letzte Sicherung: ${journal.lastBackup ? age(journal.lastBackup, now) : 'noch nie'}</b>${journal.lastBackup && backup.count ? `<br>${entries(backup.count)} seitdem dazugekommen oder geändert.` : ''}</p>
         <button type="button" class="button ghost" data-act="export" ${journal.trades.length || journal.tests.length ? '' : 'disabled'}>Als Datei sichern</button>
         <label class="button ghost filebutton">Sicherung laden<input type="file" id="import" accept=".json,application/json"></label>
-        <small>Beim Laden kommen Trades dazu. Gelöscht wird nichts.</small></section>`;
+        <small>Beim Laden kommen Trades dazu. Gelöscht wird nichts.</small></section></div></div>`;
     preview();
     connect();
     connectDays();

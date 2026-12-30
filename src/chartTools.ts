@@ -26,6 +26,8 @@ export const INDICATORS = {
 } as const;
 export type IndicatorId = keyof typeof INDICATORS;
 export const MAX_BELOW = 3;
+/** Höhe eines Felds unter den Kerzen. Zusammen nie die halbe Höhe, quer höchstens ein Fünftel je Feld. */
+export const paneHeight = (width: number, height: number, count: number) => Math.round(Math.min(90, (height * 0.45) / count, width > height * 1.2 ? height * 0.2 : Infinity));
 /** points: wie oft man tippt, 0 heißt mit dem Finger ziehen, Infinity so oft man will. */
 export const TOOLS = {
   long: { name: 'Long', points: 1 }, short: { name: 'Short', points: 1 },

@@ -1,7 +1,7 @@
 import { netText } from '../src/chartTools';
 import { describe, expect, it } from 'vitest';
 import { computeTrade, targetForRule, type Fees, type Side } from '../src/calc';
-import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle, magnet, pull, GROUPS, TOOLS, MAX_PATH } from '../src/chartTools';
+import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle, magnet, pull, GROUPS, TOOLS, MAX_PATH, paneHeight } from '../src/chartTools';
 import { atr, ema } from '../src/signals';
 
 // Zweite Rechnung zum Vergleich: Abstand des MACD (12/26) zu seiner Signallinie (9)
@@ -159,4 +159,9 @@ describe('Werkzeuge', () => {
     expect([d, { ...d, wide: true }, { ...d, wide: 'ja' }].map(isDrawing)).toEqual([true, true, false]);
   });
   it('Magnet ist an, bis man ihn ausschaltet', () => expect([null, { magnet: false }, { magnet: 'x' }].map((r) => readSettings(r).magnet)).toEqual([true, false, true]));
+});
+
+describe('Höhe der Felder unter den Kerzen', () => {
+  it('hoch: 90, bei mehreren zusammen höchstens knapp die Hälfte', () => expect([paneHeight(390, 598, 1), paneHeight(390, 598, 3), paneHeight(304, 290, 1), paneHeight(304, 290, 2)]).toEqual([90, 90, 90, 65]));
+  it('quer bleibt mehr für die Kerzen', () => expect([paneHeight(698, 333, 1), paneHeight(698, 333, 2), paneHeight(698, 333, 3)]).toEqual([67, 67, 50]));
 });

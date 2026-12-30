@@ -14,7 +14,7 @@ import { finer } from './profile';
 import { fineCandles } from './profileFeed';
 import { formName, gaps, linesNow, type Gap, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
 import { context, type Dot, inView, plus, register, roundTick, type Extra, type Level, type NewsDrawing, type Reviewed, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
-import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, GROUPS, isPosition, MAX_BELOW, MAX_PATH, position, pull, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
+import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, GROUPS, isPosition, MAX_BELOW, MAX_PATH, paneHeight, position, pull, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
 import { COINS, type Coin, type Currency } from './coins';
 import { inR } from './balance';
 import { resultOf, type Trade } from './journal';
@@ -177,7 +177,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   /** Die Kerzen behalten immer mehr als die halbe Höhe. */
   function fitPanes(): void {
     const below = settings.hidden || viewOn() ? [] : settings.indicators.filter((i) => INDICATORS[i].below);
-    for (const id of below) chart.setPaneOptions({ id: `pane-${id}`, minHeight: 30, height: Math.round(Math.min(90, (canvas.clientHeight * 0.45) / below.length)) });
+    for (const id of below) chart.setPaneOptions({ id: `pane-${id}`, minHeight: 30, height: paneHeight(canvas.clientWidth, canvas.clientHeight, below.length) });
   }
 
   // ---- Zeichnungen ----

@@ -244,3 +244,8 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - An und aus im Blatt „Indikatoren“, die Wahl bleibt gemerkt. Das Auge blendet es mit den anderen Indikatoren aus. Bei „Linien“ und „Trendfolge“ ist es wie alle Indikatoren nicht zu sehen. Es lässt sich nicht antippen und stört weder Wischen noch Zeichnen.
   - Kraken nennt je Kerze nur Menge und Durchschnittspreis, nicht die Menge je Preis. Die App nimmt deshalb feinere Kerzen, als der Chart zeigt (15 Minuten: 1 oder 5 Minuten), und verteilt die Menge jeder Kerze so, dass ihr Durchschnittspreis genau herauskommt. Verglichen mit allen einzelnen Trades aus 11 Stunden (Bitcoin in Euro, 30.12.2026, Stufen von 50 €) lagen 94 % der Menge in der richtigen Stufe, mit 5 oder 15 Minuten 89 %. Kraken gibt von jeder Art nur die letzten 720 Kerzen heraus, weiter zurück wird es gröber. Fällt der Abruf aus, zählen die Kerzen im Chart. Das Blatt nennt es „geschätzt“.
   - Keine Markierungen für POC, VAH oder VAL und keine Deutung.
+- Querformat auf dem Handy (31.12.2026, Wunsch des Nutzers):
+  - Die Menüleiste steht links senkrecht statt unten. Der Chart hat eine Zeile oben und füllt den Rest. Nichts liegt unter der Leiste, der Kamera oder dem Balken unten.
+  - Das Feld zu einer gewählten Zeichnung ist eine Zeile über dem Chartkopf. Bei Long und Short stehen Ergebnis und Warnung zwischen Name und Knöpfen. Felder unter den Kerzen sind höchstens ein Fünftel der Höhe hoch.
+  - Alle anderen Bereiche haben zwei Spalten. Markt zeigt die drei Kurse und die vier Werte nebeneinander, Lage die drei Coins (auf schmalen Handys zwei). Im Rechner bleibt das Ergebnis rechts stehen, während links getippt wird. „Zurück“ steht oben rechts.
+  - Hochformat, Tablet und Computer sind unverändert.
