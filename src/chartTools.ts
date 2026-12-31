@@ -10,11 +10,11 @@ export const toCandle = (b: Bar): Candle => ({ timestamp: b.t * 1000, open: b.o,
 
 export const FRAMES = { '1m': 1, '5m': 5, '15m': 15, '1h': 60, '4h': 240, '1T': 1440, '1W': 10080 } as const; // Minuten
 export type Frame = keyof typeof FRAMES;
-/** Knöpfe „1 Tag“ und „2 Tage“: So viel Zeit füllt den Chart, bis zum neuesten Kurs. */
-export type Days = 1 | 2;
+/** Knöpfe „1 Tag“ und „2 Tage“: So viel Zeit füllt den Chart, bis zum neuesten Kurs. „Vortag“: nur der Tag davor. */
+export type Days = 1 | 2 | 'vortag';
 export const DENSE = 0.5; // Kerzenabstand, bis zu dem man noch etwas erkennt, wie bei TradingView
 const GAP = 12, WIDEST = 50; // frei neben der letzten Kerze · breiteste Kerze, die der Baukasten zulässt
-const barsIn = (frame: Frame, days: Days) => (days * 1440) / FRAMES[frame];
+const barsIn = (frame: Frame, days: Days) => ((days === 2 ? 2 : 1) * 1440) / FRAMES[frame];
 export function daysView(frame: Frame, days: Days, width: number): { bar: number; gap: number } {
   const n = barsIn(frame, days), bar = Math.min(WIDEST, (width - GAP) / n);
   return { bar, gap: width - n * bar };
@@ -23,6 +23,17 @@ export function daysView(frame: Frame, days: Days, width: number): { bar: number
 export function daysFrame(frame: Frame, days: Days, width: number): Frame {
   const fits = (f: Frame) => barsIn(f, days) >= 12 && barsIn(f, days) <= 700 && daysView(f, days, width).bar >= DENSE;
   return fits(frame) ? frame : FRAMES[frame] > 60 ? '1h' : fits('5m') ? '5m' : '15m';
+}
+const german24 = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'medium' });
+/** 0 Uhr deutscher Zeit an dem Tag, zu dem t gehört, auch rund um die Zeitumstellung. */
+export function midnight(t: number): number {
+  const ahead = (x: number) => Date.parse(`${german24.format(x).replace(' ', 'T')}Z`) - Math.floor(x / 1000) * 1000, day = Math.floor((t + ahead(t)) / 86_400_000) * 86_400_000;
+  return day - ahead(day - ahead(t));
+}
+/** Der Vortag von 0 bis 24 Uhr deutscher Zeit, wie die Zeitachse. Ergebnis: Platz der ersten und der letzten Kerze. */
+export function dayBefore(list: { timestamp: number }[], now: number): [number, number] | null {
+  const end = midnight(now), start = midnight(end - 1), from = list.findIndex((c) => c.timestamp >= start), next = list.findIndex((c) => c.timestamp >= end), to = (next < 0 ? list.length : next) - 1;
+  return from >= 0 && to >= from && list[0]!.timestamp <= start ? [from, to] : null;
 }
 export const AVERAGES = [9, 20, 50, 100, 200];
 export const INDICATORS = {

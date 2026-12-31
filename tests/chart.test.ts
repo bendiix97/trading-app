@@ -1,7 +1,7 @@
 import { netText } from '../src/chartTools';
 import { describe, expect, it } from 'vitest';
 import { computeTrade, targetForRule, type Fees, type Side } from '../src/calc';
-import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle, magnet, pull, GROUPS, TOOLS, MAX_PATH, paneHeight, daysFrame, daysView, FRAMES, type Frame } from '../src/chartTools';
+import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle, magnet, pull, GROUPS, TOOLS, MAX_PATH, paneHeight, dayBefore, daysFrame, daysView, FRAMES, type Frame } from '../src/chartTools';
 import { atr, ema } from '../src/signals';
 
 // Zweite Rechnung zum Vergleich: Abstand des MACD (12/26) zu seiner Signallinie (9)
@@ -192,7 +192,41 @@ describe('1 Tag und 2 Tage auf einen Blick', () => {
   it('sehr schmal: 2 Tage in 5 Minuten wären zu dicht', () => {
     expect([daysFrame('5m', 2, 270), daysFrame('1m', 2, 270), daysFrame('5m', 1, 270)]).toEqual(['15m', '15m', '5m']);
   });
-  it('die Wahl bleibt gemerkt, Unsinn im Speicher zählt nicht', () => {
-    expect([1, 2, 0, 3, '1', null, undefined].map((days) => readSettings({ days }).days)).toEqual([1, 2, 0, 0, 0, 0, 0]);
+  it('1 Tag und 2 Tage bleiben gemerkt, der Vortag nicht: Die App startet immer beim neuesten Kurs', () => {
+    expect([1, 2, 'vortag', 0, 3, '1', null, undefined].map((days) => readSettings({ days }).days)).toEqual([1, 2, 0, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe('Vortag', () => {
+  const H1 = 3_600_000, candles = (from: number, count: number, minutes: number) => Array.from({ length: count }, (_, i) => ({ timestamp: from + i * minutes * 60_000 }));
+  const day = Date.UTC(2026, 11, 30, 23); // 31.12.2026, 0 Uhr in Deutschland
+  it('von 0 bis 24 Uhr deutscher Zeit, wie die Zeitachse im Chart', () => {
+    const list = candles(day - 72 * H1, 3 * 96 + 50, 15), [from, to] = dayBefore(list, day + 12.4 * H1)!;
+    expect([list[from]!.timestamp, list[to]!.timestamp, to - from + 1]).toEqual([day - 24 * H1, day - 15 * 60_000, 96]);
+  });
+  it('kurz vor und kurz nach Mitternacht, auch wenn der neue Tag noch keine Kerze hat', () => {
+    const list = candles(day - 48 * H1, 48, 60);
+    expect(dayBefore(list, day + 5000)).toEqual([24, 47]);
+    expect(dayBefore(list, day - 5000)).toEqual([0, 23]);
+  });
+  it('im Sommer beginnt der Tag eine Stunde früher, an den Tagen der Zeitumstellung hat er 23 oder 25 Stunden', () => {
+    const hours = (now: number) => { const list = candles(now - 80 * H1, 81, 60), [from, to] = dayBefore(list, now)!; return [new Date(list[from]!.timestamp).toISOString(), to - from + 1]; };
+    expect(hours(Date.UTC(2026, 6, 15, 9))).toEqual(['2026-07-13T22:00:00.000Z', 24]);
+    expect(hours(Date.UTC(2026, 2, 30, 9))).toEqual(['2026-03-28T23:00:00.000Z', 23]);
+    expect(hours(Date.UTC(2026, 9, 26, 9))).toEqual(['2026-10-24T22:00:00.000Z', 25]);
+    expect(hours(Date.UTC(2026, 2, 29, 9))).toEqual(['2026-03-27T23:00:00.000Z', 24]);
+  });
+  it('fehlen Kerzen, zählen nur die vorhandenen', () => {
+    const list = candles(day - 48 * H1, 72, 60).filter((_, i) => i !== 30 && i !== 31);
+    expect(dayBefore(list, day + 24 * H1 - 1)).toEqual([24, 45]);
+  });
+  it('ohne den ganzen Vortag: nichts, statt eines halben Tages', () => {
+    expect(dayBefore(candles(day - 12 * H1, 48, 30), day + 1000)).toBeNull();
+    expect(dayBefore([], day)).toBeNull();
+    expect(dayBefore(candles(day, 4, 60), day + 4 * H1)).toBeNull();
+    expect(dayBefore(candles(day - 216 * H1, 24, 60), day + 1000)).toBeNull();
+  });
+  it('gleiche Zeiteinheiten wie bei 1 Tag', () => {
+    for (const frame of Object.keys(FRAMES) as Frame[]) for (const width of [270, 330, 700]) expect(daysFrame(frame, 'vortag', width)).toBe(daysFrame(frame, 1, width));
   });
 });
