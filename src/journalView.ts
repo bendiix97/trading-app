@@ -127,9 +127,10 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
         ${t.exit!.auto || way ? `<small>${foundText(t)}${way ? ' Unterwegs zählen nur ganze Kerzen zwischen Einstieg und Ausstieg.' : ''}</small>` : ''}
         ${t.exit!.rulesKept === null && !t.ruleBreak ? (editing ? '' : '<div class="field"><span>Alle Regeln eingehalten?</span><div class="switch"><button type="button" data-answer="1">Ja</button><button type="button" data-answer="0">Nein</button></div></div>')
           : `<p class="${keptRules(t) ? 'up' : 'down'}">${keptRules(t) ? '✓ Regeln eingehalten' : '✕ Regel gebrochen'}</p>`}${t.exit!.feeling ? `<p>Gefühl: ${esc(t.exit!.feeling)}</p>` : ''}`
-        : t.ruleBreak ? `<p class="down">✕ ${t.manual ? 'Zählt als Regelbruch' : 'War beim Eintragen gesperrt'}</p>` : ''}
-      ${!res && !editing ? `<div data-live>${liveHtml(t)}</div>${t.kind === 'echt' || t.watch?.filled ? '' : `<button type="button" class="button main" data-act="start" ${offerOf(t)?.trade ? '' : 'disabled'}>Jetzt selbst starten</button>`}` : ''}
+        : t.ruleBreak ? `<p class="down">✕ ${t.manual || t.since ? 'Zählt als Regelbruch' : 'War beim Eintragen gesperrt'}</p>` : ''}
+      ${!res && !editing ? `<div data-live>${liveHtml(t)}</div>${t.kind === 'echt' || t.watch?.filled || t.since ? '' : `<button type="button" class="button main" data-act="start" ${offerOf(t)?.trade ? '' : 'disabled'}>Jetzt selbst starten</button>`}` : ''}
       ${t.manual ? `<small>Selbst gestartet: ${when(t.manual.at, Date.now())}. Geplant war der Einstieg bei ${money(t.manual.planned, coin.digits)}.</small>` : ''}
+      ${t.since ? `<small>Nachträglich eingetragen: ${when(t.createdAt, Date.now())}. Zählt ab ${when(t.since, Date.now())}.</small>` : ''}
       ${t.reason ? `<p>Grund: ${esc(t.reason)}</p>` : ''}
       ${editing ? '' : tagHtml(t)}
       ${editing ? form(t, draft!) : `<div class="actions">${t.kind === 'uebung' || !t.exit ? '<button type="button" class="wide" data-act="chart">Im Chart zeigen</button>' : ''}<button type="button" data-act="edit">${res ? 'Bearbeiten' : t.kind === 'uebung' ? 'Selbst beenden' : 'Abschließen'}</button><button type="button" data-act="delete">Löschen</button></div>`}`;
@@ -142,7 +143,7 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
   /** Fertig: eine Zeile, antippen zeigt den Rest. Unter einem Monat reicht das Datum ohne Jahr. */
   function doneRow(t: Trade, year = false): string {
     const { r } = resultOf(t)!;
-    return `<details class="done" data-trade="${t.id}" ${fold(t.id, draft?.id === t.id)}><summary><span>${coinOf(t).name} ${sideOf(t)}<small>${day(t.exit!.date).slice(0, year ? 10 : 6)}, ${modeOf(t)}${t.tag ? `, ${esc(t.tag)}` : ''}${keptRules(t) ? '' : ', <b class="down">Regelbruch</b>'}</small></span><strong class="${cls(r)}">${inR(r)}</strong></summary>${tradeBody(t)}</details>`;
+    return `<details class="done" data-trade="${t.id}" ${fold(t.id, draft?.id === t.id)}><summary><span>${coinOf(t).name} ${sideOf(t)}<small>${day(t.exit!.date).slice(0, year ? 10 : 6)}, ${modeOf(t)}${t.since ? ', nachträglich' : ''}${t.tag ? `, ${esc(t.tag)}` : ''}${keptRules(t) ? '' : ', <b class="down">Regelbruch</b>'}</small></span><strong class="${cls(r)}">${inR(r)}</strong></summary>${tradeBody(t)}</details>`;
   }
 
   function preview(): void {
@@ -171,7 +172,13 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
       if (t && start) start.disabled = !offerOf(t)?.trade;
     });
   }
-  const got = (changed: boolean) => { waiting ||= changed; repaint(); };
+  let lookFor: string | null = null; // gerade nachgetragen: Das Ergebnis zeigen, sobald es da ist, außer der Nutzer tippt inzwischen selbst
+  root.addEventListener('pointerdown', () => { lookFor = null; });
+  const got = (changed: boolean) => {
+    waiting ||= changed;
+    repaint();
+    if (lookFor && !root.hidden && journal.trades.some((t) => t.id === lookFor && t.exit)) toTrade(lookFor);
+  };
   const check = () => void watchTrades(() => draft?.id ?? null, got).then(() => catchUp(got));
   /** Live-Kurse nur, solange das Journal sichtbar ist und dort ein Trade offen ist. */
   const followed = () => journal.trades.filter((t) => t.kind === kind && !t.trend && !t.exit);
@@ -387,6 +394,7 @@ export function mountJournal(root: HTMLElement, toChart: (t: Trade) => void): { 
   const toTrade = (id: string) => {
     const t = journal.trades.find((x) => x.id === id);
     if (!t) return;
+    lookFor = t.since && !t.exit ? id : null;
     if (t.exit) { folds.set(t.exit.date.slice(0, 7), true); folds.set(id, true); }
     render(t.kind);
     root.querySelector(`[data-trade="${id}"]`)?.scrollIntoView();

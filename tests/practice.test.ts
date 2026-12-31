@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeTrade } from '../src/calc';
 import { isTrade, resultAt, type Trade } from '../src/journal';
 import type { Drawing, Tool } from '../src/chartTools';
-import { matchTools, practice, startNow, toolTrade, type Plan } from '../src/practice';
+import { matchTools, pastStart, practice, startNow, toolTrade, type Plan } from '../src/practice';
 
 const NOW = Date.parse('2026-12-27T12:00:00Z');
 const free = { entry: 0, stop: 0, target: 0, open: 0 }, perp = { entry: 0.05, stop: 0.05, target: 0.02, open: 0 };
@@ -126,5 +126,57 @@ describe('Werkzeug im Chart und Übung bleiben gleich', () => {
     const a = started(50200), b = saved(plan(), { id: 'zweite' }), all = { 'btc-usd': [tool([50000, 49500, 51500])] };
     expect(toolTrade([a, b], 'btc', 'usd', 'long', [50000, 49500, 51500])).toBe(b);
     expect(matchTools(all, [a, b])).toBe(false);
+  });
+});
+
+describe('Trade nachtragen', () => {
+  const H = 3_600_000, c = (i: number, low: number, high: number) => ({ timestamp: NOW + i * H, open: low, high, low, close: high, volume: 1 });
+  const candles = [c(-4, 49000, 49500), c(-3, 49400, 50100), c(-2, 50000, 50600), c(-1, 50500, 50900), c(0, 50700, 50800)], now = NOW + H / 2;
+  it('fragt nur, wenn die Kerze fertig ist und der Kurs seitdem am Einstieg war', () => {
+    const ask = (at: number | undefined, entry: number, t = now) => pastStart(candles, 60, at, entry, t);
+    expect(ask(NOW - 3 * H, 50000)).toBe(NOW - 3 * H);
+    expect(ask(NOW - 4 * H, 50750)).toBe(NOW - 4 * H);
+    expect(ask(NOW - 2 * H, 49900)).toBeNull(); // seitdem nicht mehr erreicht
+    expect(ask(NOW - 3 * H, 51000)).toBeNull(); // noch nie erreicht
+    expect(ask(NOW, 50750)).toBeNull(); // laufende Kerze
+    expect(ask(NOW, 50750, NOW + H)).toBe(NOW);
+    expect(ask(NOW + H, 50750)).toBeNull(); // rechts vom letzten Kurs
+    expect(ask(undefined, 50000)).toBeNull();
+    expect(ask(NOW - 2.5 * H, 50000)).toBe(NOW - 2.5 * H); // in einer feineren Zeiteinheit gesetzt
+    expect(pastStart([], 60, NOW - H, 50000, now)).toBeNull();
+  });
+  const since = NOW - 30 * H; // 26.12. 7 Uhr deutscher Zeit
+  it('bekommt Datum und Beginn von damals', () => {
+    const p = practice(plan(), [], NOW, since), t = saved(plan(), p.trade!);
+    expect(p.trade).toMatchObject({ date: '2026-12-26', since, ruleBreak: false, exit: null });
+    expect(isTrade(t)).toBe(true);
+    expect(practice(plan(), [], NOW).trade).not.toHaveProperty('since');
+  });
+  it('Regeln gelten für den Zeitpunkt von damals, nicht für heute', () => {
+    const loss = (at: number, over: Partial<Trade> = {}) => closed(49500, { createdAt: at - H, watch: { filled: at - H, until: at }, exit: { price: 49500, order: 'market', date: new Date(at + H).toISOString().slice(0, 10), at, rulesKept: true, feeling: '', auto: { minutes: 1, both: false } }, ...over });
+    const breaks = (list: Trade[]) => practice(plan(), list, NOW, since).breaks;
+    expect(breaks([loss(NOW - H), loss(NOW - 2 * H), saved(plan({ entry: 50001 }))])).toEqual([]); // alles erst später
+    expect(breaks([loss(since - H)])).toEqual([]);
+    expect(breaks([loss(since - H), loss(since - 3 * H)]).join()).toContain('2 Verluste');
+    expect(breaks([loss(since - H), loss(since + 3 * H)])).toHaveLength(0);
+    expect(breaks([loss(since + H, { createdAt: since - H, watch: { filled: since - H, until: since } })]).join()).toContain('offen');
+    expect(breaks([saved(plan({ entry: 50001 }), { createdAt: since - H })]).join()).toContain('offen'); // bis heute offen
+    expect(breaks([loss(since - 30 * H), loss(since - 31 * H)])).toEqual([]); // am Tag davor
+    expect(practice(plan(), [loss(since - H), loss(since - 3 * H)], NOW, since).trade!.ruleBreak).toBe(true);
+  });
+  it('selbst eingetragenes Ende an einem früheren Tag: Uhrzeit unbekannt, also keine Behauptung', () => {
+    const old = closed(49500, { createdAt: since - 5 * H, exit: { price: 49500, order: 'market', date: '2026-12-26', at: NOW, rulesKept: true, feeling: '' } });
+    expect(practice(plan(), [old, old], NOW, since).breaks).toEqual([]);
+  });
+  it('Trendfolge und echte Trades zählen nicht mit', () => {
+    const other = saved(plan({ entry: 50001 }), { createdAt: since - H });
+    expect(practice(plan(), [{ ...other, kind: 'echt' }, { ...other, trend: { t: 1 }, target: null }], NOW, since).breaks).toEqual([]);
+  });
+  it('derselbe Trade geht nicht zweimal', () => {
+    const t = saved(plan(), { ...practice(plan(), [], NOW, since).trade!, exit: { price: 51500, order: 'limit', date: '2026-12-26', at: since + H, rulesKept: null, feeling: '' } });
+    expect(practice(plan(), [t], NOW, since)).toMatchObject({ trade: null, twin: t, problem: 'Dieser Trade steht schon im Journal.' });
+    expect(practice(plan(), [t], NOW, since + H)).toMatchObject({ twin: null, problem: '' });
+    expect(practice(plan({ stop: 49400 }), [t], NOW, since).problem).toBe('');
+    expect(practice(plan(), [t], NOW).problem).toBe('');
   });
 });

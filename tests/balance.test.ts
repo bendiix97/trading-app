@@ -211,3 +211,18 @@ describe('Bilanz der Trendfolge', () => {
     expect(n.money).toBeCloseTo(-2 * 100 * 0.0007, 9);
   });
 });
+
+describe('Nachgetragene Übung', () => {
+  const plain = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/[\s\u00a0]+/g, ' ');
+  it('ohne Einstieg: sagt seit wann, bietet keinen Start zum Kurs von jetzt', () => {
+    const t = trade({ createdAt: NOW, since: NOW - 3_600_000 }), text = plain(openHtml(t, look(50400), live(50400), NOW, true, startOffer(t, look(50400), live(50400), [], NOW)));
+    expect(startOffer(t, look(50400), live(50400), [], NOW)).toBeNull();
+    expect(text).toMatch(/Seit .*Uhr war der Kurs noch nicht am Einstieg/);
+    expect(text).not.toContain('Startest du selbst');
+  });
+  it('wartet, obwohl der Kurs schon am Ziel vorbei ist: sagt, wie man nachträgt', () => {
+    const t = trade(), far = t.target! + 100;
+    expect(plain(openHtml(t, look(far), live(far), NOW, true, startOffer(t, look(far), live(far), [], NOW)))).toContain('Gab es den Trade schon?');
+    expect(plain(openHtml(t, look(50400), live(50400), NOW, true, startOffer(t, look(50400), live(50400), [], NOW)))).not.toContain('Gab es den Trade schon?');
+  });
+});

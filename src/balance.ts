@@ -1,6 +1,6 @@
 // Bilanz eines offenen Trades beim aktuellen Kurs: Rechnung und Text. Kein Zugriff auf Netz oder Speicher.
 import { COINS, pairOf } from './coins';
-import { age, dec, moneyIn } from './format';
+import { age, clock, dec, moneyIn } from './format';
 import type { Candle } from './chartTools';
 import { coinOf, positionOf, resultAt, type Trade } from './journal';
 import { startNow, type Start } from './practice';
@@ -39,11 +39,11 @@ export function reached(t: Trade, look: Look, price: number): 'entry' | 'stop' |
 }
 /** Was passiert, wenn die wartende Übung jetzt startet. null: läuft schon, oder der Kurs ist gerade nicht sicher bekannt. */
 export function startOffer(t: Trade, look: Look, live: Live | undefined, trades: readonly Trade[], now: number): Start | null {
-  return t.kind !== 'uebung' || t.trend || t.exit || t.watch?.filled || look.state !== 'ok' || !isFresh(live, now) || now - look.time! > OLD || reached(t, look, live.price) ? null : startNow(t, live.price, trades, now);
+  return t.kind !== 'uebung' || t.trend || t.exit || t.since !== undefined || t.watch?.filled || look.state !== 'ok' || !isFresh(live, now) || now - look.time! > OLD || reached(t, look, live.price) ? null : startNow(t, live.price, trades, now);
 }
 function startText(s: Start | null): string {
   if (!s) return '';
-  if (!s.trade) return '<p class="warnt">Starten geht gerade nicht: Der Kurs liegt nicht zwischen Stop und Ziel.</p>';
+  if (!s.trade) return '<p class="warnt">Starten geht gerade nicht: Der Kurs liegt nicht zwischen Stop und Ziel.</p><p>Gab es den Trade schon? Lösch diese Übung und tipp im Chart das Werkzeug an. Beginnt es links an der Kerze von damals, kannst du den Trade nachträglich eintragen.</p>';
   return `<p>Startest du selbst, zählt der Kurs von jetzt als Einstieg. Nach Gebühren sind das ${s.net > 0 ? `<b class="${s.net < 2 - 1e-6 ? 'down' : 'up'}">1\u00a0:\u00a0${dec(Math.floor(s.net * 100 + 1e-6) / 100)}</b>` : '<b class="down">kein Gewinn am Ziel</b>'}.${s.breaks.length ? ` <span class="warnt">Zählt als Regelbruch. ${s.breaks.join(' ')}</span>` : ''}</p>`;
 }
 const REACHED = { entry: 'Einstieg erreicht', stop: 'Stop erreicht', target: 'Ziel erreicht' };
@@ -68,7 +68,7 @@ export function openHtml(t: Trade, look: Look, live: Live | undefined, now: numb
   if (!t.watch?.filled) {
     const gap = t.entry - price;
     return `<div class="balance"><small>Kurs jetzt</small><div class="big">${money(price, digits)}</div></div>
-      <p>Wartet auf den Einstieg.${gap ? ` Dafür muss der Kurs noch ${money(Math.abs(gap), digits)} (${dec((Math.abs(gap) / price) * 100)}\u00a0%) ${gap > 0 ? 'steigen' : 'fallen'}.` : ''} Die Bilanz beginnt mit dem Einstieg.</p>${startText(start)}<small>${source}</small>`;
+      <p>${t.since === undefined ? 'Wartet auf den Einstieg.' : `Seit ${clock(t.since, now)} war der Kurs noch nicht am Einstieg.`}${gap ? ` Dafür muss der Kurs noch ${money(Math.abs(gap), digits)} (${dec((Math.abs(gap) / price) * 100)}\u00a0%) ${gap > 0 ? 'steigen' : 'fallen'}.` : ''} Die Bilanz beginnt mit dem Einstieg.</p>${startText(start)}<small>${source}</small>`;
   }
   return balanceHtml(t, price, source);
 }

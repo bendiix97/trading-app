@@ -1,13 +1,13 @@
 // Übung direkt vom Long- oder Short-Werkzeug im Chart, und wartende Übung selbst starten. Checkliste und Begründung gibt es nur im Rechner (Entscheidung des Nutzers), alle anderen Regeln gelten. Kein Zugriff auf Anzeige, Speicher oder Netz.
 import { computeTrade, MAX_LEVERAGE, MIN_CRV, pct, perCoin, perpLiquidation, type Fees, type Mode, type Side } from './calc';
-import { isPosition, type Drawing } from './chartTools';
+import { isPosition, type Candle, type Drawing } from './chartTools';
 import { COINS, type Coin, type Currency } from './coins';
-import { berlinDay, journalLocks, type Trade } from './journal';
+import { berlinDay, journalLocks, pastLocks, type Trade } from './journal';
 
 export interface Plan { coin: Coin; currency: Currency; mode: Mode; side: Side; entry: number; stop: number; target: number; fees: Fees; account: number | null; riskPct: number | null; minVolume: number | null }
 /** needsAccount: Ohne Kontostand gibt es keine Menge. problem: Grund, warum es gar nicht geht. known: steht schon als offene Übung im Journal.
- *  breaks: weitere Gründe für einen Regelbruch neben 1 : 2 (crvBad). */
-export interface Practice { trade: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'> | null; needsAccount: boolean; problem: string; known: boolean; crvBad: boolean; breaks: string[] }
+ *  breaks: weitere Gründe für einen Regelbruch neben 1 : 2 (crvBad). twin: derselbe Trade, schon nachgetragen. */
+export interface Practice { trade: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'> | null; needsAccount: boolean; problem: string; known: boolean; twin: Trade | null; crvBad: boolean; breaks: string[] }
 
 type Prices = readonly number[]; // Einstieg, Stop, Ziel
 /** Die offene Übung zu einem Werkzeug im Chart: gleiche Preise, so genau wie das Journal sie zeigt. Nach einem eigenen Start zählt auch der geplante Einstieg. */
@@ -30,14 +30,24 @@ export function matchTools(all: Record<string, Drawing[]>, trades: readonly Trad
   return changed;
 }
 
-export function practice(p: Plan, trades: readonly Trade[], now: number): Practice {
+/** Kann der Trade schon passiert sein? at: linke Kante des Werkzeugs, minutes: Länge der Kerzen. Ihre Kerze ist fertig, und seitdem war der Kurs am Einstieg. Sonst null. */
+export function pastStart(candles: readonly Candle[], minutes: number, at: number | undefined, entry: number, now: number): number | null {
+  const long = minutes * 60_000, since = at === undefined ? [] : candles.filter((c) => c.timestamp + long > at);
+  if (!since.length || since[0]!.timestamp + long > now) return null;
+  return Math.min(...since.map((c) => c.low)) <= entry && Math.max(...since.map((c) => c.high)) >= entry ? at! : null;
+}
+
+/** since: Beginn eines Trades, der nachgetragen wird. Die Regeln gelten dann für den Zeitpunkt von damals. */
+export function practice(p: Plan, trades: readonly Trade[], now: number, since?: number): Practice {
   const { coin, currency, mode, side, entry, stop, target, fees: f } = p, info = COINS[coin], perp = mode === 'futures';
   const known = !!toolTrade(trades, coin, currency, side, [entry, stop, target]);
   // Hängt nicht vom Kontostand ab und steht deshalb schon da, bevor er eingetragen ist.
   const costs = Object.values(f).every((v) => v !== null) ? perCoin(entry, stop, f) : null;
   const crvBad = !!costs && (Math.abs(target - entry) - costs.openFee - target * pct(f.target)) / costs.loss < MIN_CRV - 1e-6;
-  const locks = journalLocks([...trades], 'uebung', berlinDay(now)), none = { trade: null, needsAccount: false, problem: '', known, crvBad, breaks: locks };
+  const locks = since === undefined ? journalLocks([...trades], 'uebung', berlinDay(now)) : pastLocks(trades, 'uebung', since), none = { trade: null, needsAccount: false, problem: '', known, twin: null, crvBad, breaks: locks };
   if (perp && currency === 'eur') return { ...none, problem: 'K-Perps gibt es nur in $.' };
+  const twin = since === undefined ? undefined : trades.find((t) => t.since === since && (t.coin ?? 'btc') === coin && (t.currency ?? 'eur') === currency && t.side === side && t.entry === entry && t.stop === stop && t.target === target);
+  if (twin) return { ...none, twin, problem: 'Dieser Trade steht schon im Journal.' };
   if (!p.account || !(p.account > 0)) return { ...none, needsAccount: true };
   const input = { account: p.account, riskPct: p.riskPct, side, mode, entry, stop, target, fees: f, minVolume: p.minVolume, tick: perp ? info.perpDigits : info.tick, ...(perp ? { lot: info.perpLot } : {}) };
   let check = computeTrade(input);
@@ -52,7 +62,7 @@ export function practice(p: Plan, trades: readonly Trade[], now: number): Practi
   const breaks = [...others, ...locks];
   return {
     ...none, breaks,
-    trade: { coin, currency, kind: 'uebung', mode, side, date: berlinDay(now), entry, stop, target, volume: r.volume, leverage: r.leverage, fees: { entry: f.entry!, stop: f.stop!, target: f.target!, open: f.open! }, reason: '', ruleBreak: crvBad || breaks.length > 0, exit: null },
+    trade: { coin, currency, kind: 'uebung', mode, side, date: berlinDay(since ?? now), ...(since === undefined ? {} : { since }), entry, stop, target, volume: r.volume, leverage: r.leverage, fees: { entry: f.entry!, stop: f.stop!, target: f.target!, open: f.open! }, reason: '', ruleBreak: crvBad || breaks.length > 0, exit: null },
   };
 }
 
