@@ -52,6 +52,9 @@ describe('Zoom mit zwei Fingern', () => {
     expect(40 * pinchFactor(40, 50, 300)).toBeCloseTo(50, 10);
     expect(2 * pinchFactor(2, 300, 50)).toBeCloseTo(1, 10);
     expect(pinchFactor(8, 0, 0)).toBe(1);
+    // „2 Tage“ zeigt Kerzen dichter, als Finger es dürfen: von dort ohne Sprung wieder auseinander, aber nicht noch enger
+    expect(0.55 * pinchFactor(0.55, 100, 120)).toBeCloseTo(0.66, 10);
+    expect(0.55 * pinchFactor(0.55, 120, 100)).toBeCloseTo(0.55, 10);
   });
 });
 

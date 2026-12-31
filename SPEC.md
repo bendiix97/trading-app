@@ -249,3 +249,9 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Das Feld zu einer gewählten Zeichnung ist eine Zeile über dem Chartkopf. Bei Long und Short stehen Ergebnis und Warnung zwischen Name und Knöpfen. Felder unter den Kerzen sind höchstens ein Fünftel der Höhe hoch.
   - Alle anderen Bereiche haben zwei Spalten. Markt zeigt die drei Kurse und die vier Werte nebeneinander, Lage die drei Coins (auf schmalen Handys zwei). Im Rechner bleibt das Ergebnis rechts stehen, während links getippt wird. „Zurück“ steht oben rechts.
   - Hochformat, Tablet und Computer sind unverändert.
+- **31.12.2026, „1 Tag“ und „2 Tage“ im Chart:** Zwei Knöpfe in der zweiten Zeile zeigen genau die letzten 24 oder 48 Stunden bis zum neuesten Kurs.
+  - Die Kerzengröße bleibt, wie sie ist: 5m, 15m und 1h gehen mit beiden, 4h mit „2 Tage“. Sonst wechselt der Chart auf die nächste passende: 1m auf 5m (Kraken liefert nur 720 Kerzen, das sind bei 1m 12 Stunden), 4h bei „1 Tag“ sowie 1T und 1W auf 1h.
+  - Nochmal tippen schaltet ab, die Kerzen sind dann wieder so breit wie vorher. Selbst zoomen schaltet auch ab. Wischen nicht: Dann sieht man einen Tag weiter hinten, ein Tipp auf den Knopf führt zurück nach vorn.
+  - Die Wahl gilt auch nach dem Wechsel von Coin oder Kerzengröße, nach dem Drehen und nach einem Neustart.
+  - Bei „Linien von gestern“, „Trendfolge“ und einem gezeigten Trade fehlen die Knöpfe, dort passt sich der Chart selbst ein.
+  - Neben den Knöpfen steht „Footprint ↓“ als Symbol, sonst reicht die Zeile nicht. Auf sehr schmalen Handys heißen die Knöpfe „24h“ und „48h“.

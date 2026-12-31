@@ -8,7 +8,7 @@ export type Sample = { x: number; t: number };
 
 // Werte wie in der offenen Chart-Bibliothek von TradingView (lightweight-charts): Haltezeit, Weg bis zum Ziehen, Ausrollen
 const HOLD = 240, SLIDE = 5, DECAY = 0.997, SLOW = 0.2, FAST = 7, STILL = 50;
-const BAR = { min: 1, max: 50 }; // Kerzenabstand, den der Baukasten zulässt
+const BAR = { min: 1, max: 50 }; // Kerzenabstand, den Finger einstellen können
 
 /** Tempo beim Loslassen in Bildpunkten je Millisekunde, aus den letzten 100 ms. 0, wenn der Finger vorher stand oder kaum lief. */
 export function speed(track: Sample[], now: number): number {
@@ -20,7 +20,7 @@ export function speed(track: Sample[], now: number): number {
 /** Wie weit der Chart t Millisekunden nach dem Loslassen gerollt ist. */
 export const rolled = (v: number, t: number): number => (v * (1 - DECAY ** t)) / -Math.log(DECAY);
 /** Zoom zweier Finger: Die Kerzen gehen genau so weit auseinander wie die Finger, bis zur Grenze des Baukastens. */
-export const pinchFactor = (bar: number, before: number, after: number): number => Math.max(BAR.min, Math.min(BAR.max, (bar * Math.max(after, 10)) / Math.max(before, 10))) / bar;
+export const pinchFactor = (bar: number, before: number, after: number): number => Math.max(Math.min(BAR.min, bar), Math.min(BAR.max, (bar * Math.max(after, 10)) / Math.max(before, 10))) / bar;
 /** Preisbereich um seine Mitte dehnen. Ein Zug über knapp die halbe Höhe verdoppelt ihn, egal wo man anfasst. */
 export function stretch(from: number, to: number, way: number, height: number): [number, number] {
   const middle = (from + to) / 2, half = ((to - from) / 2) * 2 ** Math.max(-3, Math.min(3, way / (height * 0.45)));

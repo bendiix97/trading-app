@@ -10,6 +10,20 @@ export const toCandle = (b: Bar): Candle => ({ timestamp: b.t * 1000, open: b.o,
 
 export const FRAMES = { '1m': 1, '5m': 5, '15m': 15, '1h': 60, '4h': 240, '1T': 1440, '1W': 10080 } as const; // Minuten
 export type Frame = keyof typeof FRAMES;
+/** Knöpfe „1 Tag“ und „2 Tage“: So viel Zeit füllt den Chart, bis zum neuesten Kurs. */
+export type Days = 1 | 2;
+export const DENSE = 0.5; // Kerzenabstand, bis zu dem man noch etwas erkennt, wie bei TradingView
+const GAP = 12, WIDEST = 50; // frei neben der letzten Kerze · breiteste Kerze, die der Baukasten zulässt
+const barsIn = (frame: Frame, days: Days) => (days * 1440) / FRAMES[frame];
+export function daysView(frame: Frame, days: Days, width: number): { bar: number; gap: number } {
+  const n = barsIn(frame, days), bar = Math.min(WIDEST, (width - GAP) / n);
+  return { bar, gap: width - n * bar };
+}
+/** Die Zeiteinheit bleibt, wenn der Zeitraum damit geht. 1m reicht bei Kraken nur 12 Stunden zurück, unter 12 Kerzen sieht man nichts mehr. */
+export function daysFrame(frame: Frame, days: Days, width: number): Frame {
+  const fits = (f: Frame) => barsIn(f, days) >= 12 && barsIn(f, days) <= 700 && daysView(f, days, width).bar >= DENSE;
+  return fits(frame) ? frame : FRAMES[frame] > 60 ? '1h' : fits('5m') ? '5m' : '15m';
+}
 export const AVERAGES = [9, 20, 50, 100, 200];
 export const INDICATORS = {
   VP: { name: 'Volumen-Profil', params: [], below: false },
@@ -73,7 +87,7 @@ export const VIEWS = { aus: { name: 'Aus', frame: null, small: 'Nur der Chart' }
 export type View = keyof typeof VIEWS;
 export const viewFits = (v: View, coin: Coin) => v !== 'linien' || coin === 'btc';
 
-export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[]; view: View; bar: Place; details: boolean; magnet: boolean } // details: Feld bei Long und Short ganz aufgeklappt
+export interface Settings { coin: Coin; frame: Frame; ema: number[]; sma: number[]; indicators: IndicatorId[]; hidden: boolean; favorites: Tool[]; view: View; bar: Place; details: boolean; magnet: boolean; days: Days | 0 } // details: Feld bei Long und Short ganz aufgeklappt
 const known = <T extends string>(set: object, v: unknown): v is T => typeof v === 'string' && Object.hasOwn(set, v);
 const list = <T>(v: unknown, ok: (x: unknown) => boolean, fallback: T[]): T[] => (Array.isArray(v) ? [...new Set(v.filter(ok))] as T[] : fallback);
 export function readSettings(raw: unknown): Settings {
@@ -86,7 +100,7 @@ export function readSettings(raw: unknown): Settings {
     hidden: r.hidden === true, view: known<View>(VIEWS, r.view) ? r.view : r.lines === true ? 'linien' : 'aus', // lines: so hieß es vor der Auswahl
     favorites: list<Tool>(r.favorites, (t) => known(TOOLS, t), ['long', 'short', 'segment', 'horizontalStraightLine', 'fib']),
     bar: readPlace(r.bar),
-    details: r.details === true, magnet: r.magnet !== false,
+    details: r.details === true, magnet: r.magnet !== false, days: r.days === 1 || r.days === 2 ? r.days : 0,
   };
 }
 

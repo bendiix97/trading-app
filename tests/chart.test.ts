@@ -1,7 +1,7 @@
 import { netText } from '../src/chartTools';
 import { describe, expect, it } from 'vitest';
 import { computeTrade, targetForRule, type Fees, type Side } from '../src/calc';
-import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle, magnet, pull, GROUPS, TOOLS, MAX_PATH, paneHeight } from '../src/chartTools';
+import { append, atrLine, bigNumber, german, isDrawing, macd, position, readLive, readSettings, stochastic, untilClose, type Candle, magnet, pull, GROUPS, TOOLS, MAX_PATH, paneHeight, daysFrame, daysView, FRAMES, type Frame } from '../src/chartTools';
 import { atr, ema } from '../src/signals';
 
 // Zweite Rechnung zum Vergleich: Abstand des MACD (12/26) zu seiner Signallinie (9)
@@ -164,4 +164,35 @@ describe('Werkzeuge', () => {
 describe('Höhe der Felder unter den Kerzen', () => {
   it('hoch: 90, bei mehreren zusammen höchstens knapp die Hälfte', () => expect([paneHeight(390, 598, 1), paneHeight(390, 598, 3), paneHeight(304, 290, 1), paneHeight(304, 290, 2)]).toEqual([90, 90, 90, 65]));
   it('quer bleibt mehr für die Kerzen', () => expect([paneHeight(698, 333, 1), paneHeight(698, 333, 2), paneHeight(698, 333, 3)]).toEqual([67, 67, 50]));
+});
+
+describe('1 Tag und 2 Tage auf einen Blick', () => {
+  const wide = 330; // Breite der Kerzen auf einem Handy im Hochformat
+  it('zeigt genau so viele Kerzen, wie der Zeitraum hat', () => {
+    for (const days of [1, 2] as const) for (const frame of ['5m', '15m', '1h'] as Frame[]) for (const width of [293, wide, 638, 752]) {
+      const { bar, gap } = daysView(frame, days, width);
+      expect((width - gap) / bar * FRAMES[frame]).toBeCloseTo(days * 1440, 6);
+      expect(gap).toBeCloseTo(12, 6);
+    }
+  });
+  it('bei wenigen Kerzen werden sie nicht breiter als erlaubt, rechts bleibt dann mehr frei', () => {
+    const { bar, gap } = daysView('4h', 2, 752);
+    expect(bar).toBe(50);
+    expect(gap).toBe(152);
+  });
+  it('die Zeiteinheit bleibt, wo es passt', () => {
+    for (const days of [1, 2] as const) for (const frame of ['5m', '15m', '1h'] as Frame[]) expect(daysFrame(frame, days, wide)).toBe(frame);
+    expect(daysFrame('4h', 2, wide)).toBe('4h');
+  });
+  it('sonst die nächste passende: 1m reicht nicht so weit zurück, darüber wären es zu wenige Kerzen', () => {
+    expect([1, 2].map((d) => daysFrame('1m', d as 1 | 2, wide))).toEqual(['5m', '5m']);
+    expect(daysFrame('4h', 1, wide)).toBe('1h');
+    expect((['1T', '1W'] as Frame[]).flatMap((f) => [daysFrame(f, 1, wide), daysFrame(f, 2, wide)])).toEqual(['1h', '1h', '1h', '1h']);
+  });
+  it('sehr schmal: 2 Tage in 5 Minuten wären zu dicht', () => {
+    expect([daysFrame('5m', 2, 270), daysFrame('1m', 2, 270), daysFrame('5m', 1, 270)]).toEqual(['15m', '15m', '5m']);
+  });
+  it('die Wahl bleibt gemerkt, Unsinn im Speicher zählt nicht', () => {
+    expect([1, 2, 0, 3, '1', null, undefined].map((days) => readSettings({ days }).days)).toEqual([1, 2, 0, 0, 0, 0, 0]);
+  });
 });
