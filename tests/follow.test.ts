@@ -98,3 +98,35 @@ describe('Wie weit ging es unterwegs?', () => {
     expect([w([98, 104]), w(null), w(undefined), w([104, 98]), w([1]), w('x'), w([-1, 5])]).toEqual([true, true, true, false, false, false, false]);
   });
 });
+
+describe('Nachgetragener Trade', () => {
+  const at = (i: number) => (T + i * 60) * 1000, late = (over: Partial<Trade> = {}) => short({ createdAt: at(500), since: at(2), ...over });
+  it('zählt ab dem Beginn der markierten Kerze, nicht ab dem Eintragen', () => {
+    const f = follow(late(), bars([[100, 106, 99, 104], flat, [97, 101, 96, 98], [98, 99, 93, 94], [94, 95, 89, 90], [90, 120, 90, 110]]));
+    expect(f).toMatchObject({ unclear: false, hit: { how: 'target', at: at(4), minutes: 1 }, watch: { filled: at(2), seen: [93, 99] } });
+  });
+  it('Long gespiegelt, Stop zuerst', () => {
+    const f = follow(make({ createdAt: at(500), since: at(1) }), bars([[100, 111, 94, 104], [104, 105, 99, 99], [99, 100, 95, 96], [96, 112, 96, 111]]));
+    expect(f).toMatchObject({ hit: { how: 'stop', at: at(2) }, watch: { filled: at(1) } });
+  });
+  it('Einstieg seitdem nie erreicht: wartet weiter', () => expect(follow(late(), bars([flat, flat, [97, 98, 96, 97], [97, 98, 89, 90]]))).toMatchObject({ hit: null, unclear: false, watch: { filled: null } }));
+  it('läuft noch: offen mit Einstieg von damals', () => expect(follow(late(), bars([flat, flat, flat, flat]))).toMatchObject({ hit: null, watch: { filled: at(2), seen: [99, 101] } }));
+  it('alte Trades mit groben Kerzen: der Beginn darf mitten in der Kerze liegen', () => {
+    const hour = bars([[97, 101, 96, 97], [97, 98, 89, 90]], 60);
+    expect(follow(late(), hour)).toMatchObject({ unclear: false, hit: { how: 'target', at: (T + 3600) * 1000, minutes: 60 }, watch: { filled: at(2) } });
+    expect(follow(late(), bars([[97, 101, 89, 97]], 60))).toMatchObject({ hit: null, unclear: true }); // Einstieg und Ziel in derselben Kerze
+  });
+  it('Stop oder Ziel in einer groben Kerze, die schon davor anfing: unklar, denn es kann vorher gewesen sein', () => {
+    expect(follow(late(), bars([[101, 102, 89, 90], [90, 91, 88, 89]], 60))).toMatchObject({ hit: null, unclear: true });
+    expect(follow(late(), bars([[99, 106, 97, 98], [98, 99, 89, 90]], 60))).toMatchObject({ hit: null, unclear: true });
+  });
+  it('so weit reichen die Kerzen nicht zurück: unklar statt geraten', () => expect(follow(late(), bars([flat, flat], 1, T + 180)).unclear).toBe(true));
+  it('macht nach der ersten Prüfung dort weiter', () => {
+    const t = late({ watch: follow(late(), bars([flat, flat, flat, flat])).watch });
+    expect(follow(t, bars([[100, 101, 89, 90]], 1, T + 180)).hit).toMatchObject({ how: 'target', at: at(3) });
+  });
+  it('Sicherung: nur bei Übungen und nur in der Vergangenheit', () => {
+    expect([late(), late({ since: at(500) }), late({ since: at(501) }), late({ since: 0 }), late({ kind: 'echt' }), late({ since: 'x' as never })].map(isTrade)).toEqual([true, true, false, false, false, false]);
+    expect(fromFile(toFile(6, [late()])).trades).toEqual([late()]);
+  });
+});

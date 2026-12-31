@@ -131,3 +131,11 @@ describe('Unterwegs', () => {
     expect(seenUntil({ ...done, exit: { ...done.exit!, auto: { minutes: 1, both: false } } }, '2026-12-01', 51000, 51000, at)).toEqual(without);
   });
 });
+
+describe('Nachgetragene Trades', () => {
+  it('eigene Zeile in der Aufteilung', () => {
+    const g = groups([withR(2, '2026-12-01'), withR(-1, '2026-12-02', { since: 1 }), withR(1, '2026-12-03', { since: 1 })]);
+    expect(g.map((x) => [x.name, x.rows.map((r) => [r.label, r.count, r.sum])])).toEqual([['Eingetragen', [['Vorher', 1, 2], ['Nachträglich', 2, 0]]]]);
+  });
+  it('im Chart beginnt er damals', () => expect(spanOf(make({ createdAt: 500, since: 5 }))).toEqual({ from: 5, to: null, exact: false }));
+});

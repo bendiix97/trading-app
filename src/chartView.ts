@@ -4,7 +4,7 @@ import { parseNumber, targetForRule, type Side } from './calc';
 import { chartTrade, savedAccount, type Idea } from './calculator';
 import { chartMarks } from './calendar';
 import { openBar } from './chartBar';
-import { practice, toolTrade, type Practice } from './practice';
+import { pastStart, practice, toolTrade, type Practice } from './practice';
 import { drawings as store, followJournal, keepDrawings } from './drawings';
 import { openFeed, type FeedState } from './chartFeed';
 import { footprintHelp, openFootprint } from './footprintView';
@@ -425,14 +425,29 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   }
   // ---- Übung ins Journal ----
   const TRADED = { spot: 'ohne Hebel', margin: 'mit Margin', futures: 'K-Perp' };
-  function practiceOf(o: Overlay<Extra>) {
+  /** Beginn an der linken Kante, wenn der Trade dort schon gewesen sein kann. */
+  const pastOf = (o: Overlay<Extra>) => pastStart(bars, FRAMES[settings.frame], Math.min(...o.points.map((p) => p.timestamp!)), prices(o)[0], Date.now());
+  function practiceOf(o: Overlay<Extra>, since?: number) {
     const [entry, stopAt, target] = prices(o), side = o.name as Side, coin = settings.coin, t = chartTrade(coin, cur(), side, futuresOn());
-    return practice({ coin, currency: cur(), side, entry, stop: stopAt, target, ...t, ...savedAccount(coin, cur(), t.mode) }, journal.trades, Date.now());
+    return practice({ coin, currency: cur(), side, entry, stop: stopAt, target, ...t, ...savedAccount(coin, cur(), t.mode) }, journal.trades, Date.now(), since);
   }
   const breakText = (p: Practice) => (p.crvBad || p.breaks.length ? `<p class="warnt">Zählt als Regelbruch. ${p.breaks.map(esc).join(' ')}</p>` : '');
-  function logPractice(o: Overlay<Extra>): void {
-    const info = panel.querySelector('#p-info')!, p = practiceOf(o), now = Date.now();
+  /** since: Beginn von damals, null: ab jetzt, fehlt: noch nicht gefragt. */
+  function logPractice(o: Overlay<Extra>, since?: number | null): void {
+    const info = panel.querySelector<HTMLElement>('#p-info')!, p = practiceOf(o, since ?? undefined), now = Date.now();
     if (p.known) { document.body.classList.remove('full'); go.journal(); return; }
+    const at = since === undefined ? pastOf(o) : null;
+    if (at !== null) { // Werkzeug beginnt links von jetzt, und der Kurs war seitdem am Einstieg: geplant oder schon vorbei?
+      const then = practiceOf(o, at);
+      if (then.twin) { document.body.classList.remove('full'); go.trade(then.twin.id); return; }
+      const from = clock(at, now), why = (x: Practice) => (x.breaks.length ? breakText(x) : '');
+      info.innerHTML = `<div id="p-past"><p>Seit ${from} war der Kurs schon am Einstieg. Gab es den Trade da schon?${p.crvBad && (settings.details || p.breaks.length) ? ' <span class="warnt">1 : 2 passt nicht, das zählt als Regelbruch.</span>' : ''}</p><div><div><button type="button" class="button main">Ja, ab ${from} eintragen</button>${why(then)}</div><div><button type="button">Nein, erst ab jetzt</button>${why(p)}</div></div></div>`;
+      info.dataset.of = JSON.stringify([at, prices(o)]);
+      const [yes, no] = info.querySelectorAll('button');
+      yes!.onclick = () => { info.innerHTML = ''; logPractice(o, at); };
+      no!.onclick = () => { info.innerHTML = ''; logPractice(o, null); };
+      return;
+    }
     if (p.needsAccount) {
       const c = cur();
       info.innerHTML = `${breakText(p)}<label>Dein Kontostand in ${c === 'usd' ? '$' : '€'}, für die Größe der Übung. Er bleibt auf diesem Gerät.<div class="input"><input id="p-account" inputmode="decimal" autocomplete="off" placeholder="z. B. 1000"></div></label><button type="button" id="p-account-ok">Speichern und eintragen</button>`;
@@ -442,22 +457,25 @@ export function mountChart(root: HTMLElement, go: Ways): void {
         if (!n || c !== cur()) { field.focus(); return; }
         go.account(c, field.value.trim());
         info.innerHTML = '';
-        logPractice(o);
+        logPractice(o, since);
       };
       field.focus();
       return;
     }
-    if (p.trade && !journal.put({ ...p.trade, id: crypto.randomUUID(), createdAt: now, updatedAt: now })) { info.innerHTML = `<p class="warnt">${esc(journal.problem)}</p>`; return; }
+    const id = crypto.randomUUID();
+    if (p.trade && !journal.put({ ...p.trade, id, createdAt: now, updatedAt: now })) { info.innerHTML = `<p class="warnt">${esc(journal.problem)}</p>`; return; }
+    if (p.trade?.since) { document.body.classList.remove('full'); go.trade(id); return; } // das Journal prüft sofort und zeigt das Ergebnis
     paintPanel();
   }
   /** short: schmales Feld, der Regelbruch wegen 1 : 2 steht dann schon in der Zeile darüber */
-  function paintPractice(p: Practice, short: boolean): void {
-    const log = panel.querySelector<HTMLButtonElement>('#p-log')!, info = panel.querySelector('#p-info')!;
+  function paintPractice(p: Practice, short: boolean, o: Overlay<Extra>): void {
+    const log = panel.querySelector<HTMLButtonElement>('#p-log')!, info = panel.querySelector<HTMLElement>('#p-info')!, at = p.known ? null : pastOf(o), twin = at === null ? null : practiceOf(o, at).twin, end = twin && resultOf(twin);
     for (const el of panel.querySelectorAll<HTMLInputElement>('.three-in input')) el.disabled = p.known;
-    log.textContent = p.known ? 'Im Journal ansehen' : 'Als Übung ins Journal';
+    log.textContent = p.known || twin ? 'Im Journal ansehen' : 'Als Übung ins Journal';
     log.disabled = !p.known && !!p.problem;
     if (info.querySelector('#p-account')) return; // gerade wird der Kontostand eingetippt
-    info.innerHTML = p.known && short ? '<p>Als Übung eingetragen, die Zeichnung ist jetzt fest.</p>' : p.known ? '<p>Als Übung eingetragen. Solange sie offen ist, bleibt die Zeichnung fest. Zum Ändern die Übung im Journal löschen.</p>' : p.problem ? `<p class="warnt">${esc(p.problem)}</p>` : short && !p.breaks.length ? '' : breakText(p);
+    if (info.querySelector('#p-past') && info.dataset.of === JSON.stringify([at, prices(o)])) return; // die Frage steht, solange die Zeichnung gleich bleibt
+    info.innerHTML = twin ? `<p>Nachträglich eingetragen${end ? `: <b class="${end.r < 0 ? 'down' : 'up'}">${inR(end.r)}</b> nach Gebühren` : ''}.</p>` : p.known && short ? '<p>Als Übung eingetragen, die Zeichnung ist jetzt fest.</p>' : p.known ? '<p>Als Übung eingetragen. Solange sie offen ist, bleibt die Zeichnung fest. Zum Ändern die Übung im Journal löschen.</p>' : p.problem ? `<p class="warnt">${esc(p.problem)}</p>` : short && !p.breaks.length ? '' : breakText(p);
   }
   function move(o: Overlay<Extra>, v: [number, number, number]): void {
     chart.overrideOverlay({ id: o.id, points: o.points.map((p, i) => ({ timestamp: p.timestamp, value: roundTick(v[i]!) })) });
@@ -484,7 +502,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     const rule = panel.querySelector<HTMLButtonElement>('#p-rule')!;
     rule.disabled = fixed || !t || t === v[2];
     rule.textContent = t ? `1 : 2 bei ${money(t, context.tick)}` : '1 : 2 nicht möglich';
-    paintPractice(p, short);
+    paintPractice(p, short, o);
   }
 
   // ---- Anzeige rundherum ----

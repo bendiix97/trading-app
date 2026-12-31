@@ -16,6 +16,7 @@ export interface Trade {
   exit: Exit | null;
   watch?: Watch;
   manual?: { at: number; planned: number }; // Übung selbst gestartet: Zeitpunkt und geplanter Einstieg
+  since?: number; // Übung nachgetragen: Beginn des Trades, vor dem Eintragen
   tag?: string; // eigenes Stichwort des Nutzers, danach teilt die Statistik auf
   trend?: { t: number }; // Übung Trendfolge: Beginn der Einstiegskerze (Sekunden)
 }
@@ -23,6 +24,9 @@ export interface Trade {
 const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
 /** Kalendertag in deutscher Zeit, z. B. 2026-12-26. */
 export const berlinDay = (t: number) => dayFormat.format(t);
+
+/** Ab hier zählt der Trade: Eintragen oder, wenn nachgetragen, der Beginn von damals. */
+export const bornOf = (t: Trade) => t.since ?? t.createdAt;
 
 /** funding: Dollar je Coin, positiv heißt gezahlt */
 export function resultAt(t: Trade, price: number, order: Exit['order'], funding = 0): { r: number; eur: number } {
@@ -66,6 +70,15 @@ export function journalLocks(trades: Trade[], kind: Kind, today: string): string
   const locks: string[] = [];
   if (mine.some((t) => !t.exit)) locks.push('Im Journal ist noch ein Trade offen. Schließ ihn erst ab.');
   if (mine.filter((t) => t.exit?.date === today && resultOf(t)!.r < 0).length >= 2) locks.push('Du hast heute schon 2 Verluste. Für heute ist Schluss.');
+  return locks;
+}
+
+/** Dieselben Regeln für einen nachgetragenen Trade, zum Zeitpunkt von damals. Hat der Nutzer ein Ende erst später eingetragen, ist nur der Tag bekannt, dann zählt es nicht. */
+export function pastLocks(trades: readonly Trade[], kind: Kind, at: number): string[] {
+  const day = berlinDay(at), mine = trades.filter((t) => t.kind === kind && !t.trend && bornOf(t) <= at), locks: string[] = [];
+  const sameDay = mine.filter((t) => t.exit?.date === day && (t.exit.auto || berlinDay(t.exit.at) === day));
+  if (mine.some((t) => !t.exit || t.exit.date > day) || sameDay.some((t) => t.exit!.at > at)) locks.push('Zu der Zeit war im Journal schon ein Trade offen.');
+  if (sameDay.filter((t) => t.exit!.at <= at && resultOf(t)!.r < 0).length >= 2) locks.push('An dem Tag gab es davor schon 2 Verluste.');
   return locks;
 }
 
@@ -122,6 +135,7 @@ export function isTrade(t: any): t is Trade {
     && !!t.fees && ['entry', 'stop', 'target', 'open'].every((k) => isNum(t.fees[k], 0, 5))
     && isText(t.reason) && typeof t.ruleBreak === 'boolean' && validExit(t.exit, t.date, t.trend !== undefined)
     && (t.tag === undefined || (typeof t.tag === 'string' && t.tag.length <= TAG_MAX && t.tag !== '' && t.tag === t.tag.trim()))
+    && (t.since === undefined || (isNum(t.since, 1, t.createdAt) && t.kind === 'uebung' && t.trend === undefined))
     && (t.manual === undefined || (!!t.manual && isNum(t.manual.at, 1, 1e14) && isPrice(t.manual.planned) && t.kind === 'uebung' && !!t.watch))
     && (t.watch === undefined || (!!t.watch && isNum(t.watch.until, 1, 1e14) && (t.watch.filled === null || isNum(t.watch.filled, 1, 1e14))
       && (t.watch.seen == null || (Array.isArray(t.watch.seen) && t.watch.seen.length === 2 && t.watch.seen.every(isPrice) && t.watch.seen[0] <= t.watch.seen[1]))));

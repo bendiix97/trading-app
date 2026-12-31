@@ -362,3 +362,10 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Die Zeiten rechnet die App nach der Uhr am Ort der Börse. Die USA stellen die Uhr an anderen Tagen um als Europa, dann öffnet New York einige Tage lang um 14:30 Uhr deutscher Zeit.
   - Feiertage und kürzere Tage stammen von den Seiten der drei Börsen (Tokio bis Ende 2027, London bis 1.1.2029, New York bis Ende 2029). Danach steht ein Strich statt einer geratenen Zeit.
   - Nur eine Uhr, keine Deutung und keine Mitteilung. Die Zeile nimmt dem Chart keine Höhe, die Werte der Durchschnitte rücken etwas nach unten.
+- **31.12.2026, Übung nachträglich eintragen (Wunsch des Nutzers):** Ein Trade, der schon war, lässt sich mit Long oder Short im Chart eintragen. Die App findet Einstieg und Ende selbst, das Journal zeigt die Bilanz sofort.
+  - Beginn ist die Kerze an der linken Kante des Werkzeugs. Ist sie fertig und war der Kurs seitdem am Einstieg, fragt „Als Übung ins Journal“: „Ja, ab 16:00 Uhr eintragen“ oder „Nein, erst ab jetzt“. Sonst gilt wie bisher: ab jetzt.
+  - Gezählt wird ab dieser Kerze mit denselben Regeln wie bei jeder Übung: erst der Einstieg, dann Stop oder Ziel, bei beidem in derselben Kerze der Stop. Läuft der Trade noch, geht es mit der Bilanz von jetzt weiter. Ist die Reihenfolge nicht sicher, sagt die App das. Je länger es her ist, desto gröber sind Krakens Kerzen.
+  - Datum und Regeln gelten für damals: Ein Regelbruch ist es, wenn 1 : 2 nicht passt, zu der Zeit ein anderer Trade im Journal offen war oder es an dem Tag davor schon 2 Verluste gab. Was heute offen ist, zählt nicht.
+  - Im Journal steht „nachträglich“ dabei, mit Uhrzeit des Eintragens und des Beginns. „Aufgeteilt“ in der Statistik trennt vorher und nachträglich eingetragene, weil man den Ausgang schon kannte.
+  - Dasselbe zweimal geht nicht. Das Werkzeug zeigt danach das Ergebnis und führt ins Journal.
+  - Nur für Übungen, nicht für echte Trades und nicht für die Trendfolge.
