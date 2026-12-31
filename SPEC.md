@@ -353,3 +353,12 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Die Wahl gilt auch nach dem Wechsel von Coin oder Kerzengröße, nach dem Drehen und nach einem Neustart.
   - Bei „Linien von gestern“, „Trendfolge“ und einem gezeigten Trade fehlen die Knöpfe, dort passt sich der Chart selbst ein.
   - Neben den Knöpfen steht „Footprint ↓“ als Symbol, sonst reicht die Zeile nicht. Auf sehr schmalen Handys heißen die Knöpfe „24h“ und „48h“.
+- **31.12.2026, „Vortag“ im Chart:** Dritter Knopf neben „1 Tag“ und „2 Tage“. Er zeigt nur den Vortag von 0 bis 24 Uhr deutscher Zeit, wie die Zeitachse (Vorgabe des Nutzers). „Linien von gestern“ und die Tageskerze laufen dagegen weiter von 0 bis 0 Uhr UTC.
+  - Kerzengrößen wie bei „1 Tag“. Nochmal tippen oder der Pfeil zum neuesten Kurs führen zurück, mit der Kerzenbreite von vorher. Wegwischen oder Zoomen schaltet den Knopf aus.
+  - Nach Mitternacht rückt der Vortag von selbst weiter. Nach einem Neustart beginnt der Chart beim neuesten Kurs.
+  - Für den Platz fehlt auf Handys der kleine Pfeil am Knopf „Anzeige“. Handys bis 380 Punkte Breite zeigen „24h“ und „48h“, die kleinsten lassen das Symbol für den Footprint weg.
+- **31.12.2026, Handelszeiten der Börsen im Chart (Wunsch des Nutzers):** Ganz oben im Chart steht eine kleine Zeile mit Tokio, London und New York. Gefüllter grüner Punkt: offen, mit Uhrzeit des Schlusses. Leerer Punkt: geschlossen, mit der nächsten Öffnung. In der letzten Stunde davor zählen die Minuten herunter. Alles in deutscher Zeit.
+  - Tippen öffnet die Übersicht: wie lange noch, Zeiten des Tages mit der Mittagspause in Tokio, der nächste Feiertag oder kürzere Tag, Quellen und Stand.
+  - Die Zeiten rechnet die App nach der Uhr am Ort der Börse. Die USA stellen die Uhr an anderen Tagen um als Europa, dann öffnet New York einige Tage lang um 14:30 Uhr deutscher Zeit.
+  - Feiertage und kürzere Tage stammen von den Seiten der drei Börsen (Tokio bis Ende 2027, London bis 1.1.2029, New York bis Ende 2029). Danach steht ein Strich statt einer geratenen Zeit.
+  - Nur eine Uhr, keine Deutung und keine Mitteilung. Die Zeile nimmt dem Chart keine Höhe, die Werte der Durchschnitte rücken etwas nach unten.
