@@ -14,7 +14,7 @@ import { finer } from './profile';
 import { fineCandles } from './profileFeed';
 import { formName, gaps, linesNow, type Gap, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
 import { context, type Dot, inView, plus, register, roundTick, type Extra, type Level, type NewsDrawing, type Reviewed, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
-import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, GROUPS, isPosition, MAX_BELOW, MAX_PATH, paneHeight, position, pull, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
+import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, GROUPS, isPosition, MAX_BELOW, MAX_PATH, DENSE, daysFrame, daysView, paneHeight, position, pull, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Days, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
 import { COINS, type Coin, type Currency } from './coins';
 import { inR } from './balance';
 import { resultOf, type Trade } from './journal';
@@ -45,7 +45,7 @@ const ICONS: Record<Tool, string> = {
 const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6';
 const POINTS: Partial<Record<Tool, string[]>> = { fib: ['Anfang', 'Ende'], fibExtension: ['Anfang', 'Ende', 'Ansatz'] }; // so heißen die Punkte beim Setzen
 type Point = { timestamp: number; value: number };
-const SIGNS = { down: 'M12 5v14M6 13l6 6 6-6', pen: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01', back: 'M15 5l-7 7 7 7', list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18', magnet: 'M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4' };
+const SIGNS = { foot: 'M3 5h7M3 10h7M3 15h7M3 20h7M17 5v14M13 15l4 4 4-4', down: 'M12 5v14M6 13l6 6 6-6', pen: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3', grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01', back: 'M15 5l-7 7 7 7', list: 'M3 17l5-6 4 3 8-9M3 21h18', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', now: 'M5 5l7 7-7 7M19 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', close: 'M6 6l12 12M18 6 6 18', magnet: 'M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4' };
 const round = (id: string, name: string, d: string, more = '') => `<button type="button" class="round" id="${id}" aria-label="${name}" ${more}>${svg(d)}</button>`;
 
 let shown: ((open: boolean) => void) | null = null, reviewed: ((t: Trade) => void) | null = null, wanted: ((c: Coin) => void) | null = null;
@@ -66,7 +66,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
         <p class="chart-info"><b id="chart-price"></b> <span id="chart-pair"></span><span id="chart-state"></span></p>${round('chart-full', 'Großansicht', SIGNS.full)}
         <div id="pick-menu" class="menu" hidden><div class="chart-row"><div class="switch" role="group" aria-label="Coin">${Object.entries(COINS).map(([id, c]) => `<button type="button" data-chart-coin="${id}" aria-label="${c.symbol}, ${c.name}">${c.symbol}</button>`).join('')}</div><div class="switch money" role="group" aria-label="Währung"><button type="button" data-chart-money="eur" aria-label="Euro">€</button><button type="button" data-chart-money="usd" aria-label="US-Dollar">$</button></div></div>
           <div class="switch" role="group" aria-label="Zeiteinheit">${Object.keys(FRAMES).map((f) => `<button type="button" data-frame="${f}">${f}</button>`).join('')}</div></div></div>
-      <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" class="drop" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${more}</button><div id="view-menu" class="menu" role="menu" aria-label="Anzeige im Chart" hidden></div><span id="lines-short" role="status"></span>${round('lines-jump', 'Einzelheiten unter dem Chart', SIGNS.down, 'hidden')}<button type="button" id="foot-jump">Footprint ↓</button>
+      <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" class="drop" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${more}</button><div id="view-menu" class="menu" role="menu" aria-label="Anzeige im Chart" hidden></div><div id="chart-days" class="switch" role="group" aria-label="Zeitraum"><button type="button" data-days="1" aria-label="Nur die letzten 24 Stunden zeigen"><span>1 Tag</span><i>24h</i></button><button type="button" data-days="2" aria-label="Nur die letzten 48 Stunden zeigen"><span>2 Tage</span><i>48h</i></button></div><span id="lines-short" role="status"></span>${round('lines-jump', 'Einzelheiten unter dem Chart', SIGNS.down, 'hidden')}<button type="button" id="foot-jump" aria-label="Zum Footprint"><span>Footprint ↓</span>${svg(SIGNS.foot)}</button>
         <div id="review" hidden>${round('review-back', 'Zurück zum Journal', SIGNS.back)}<span></span></div>
         <div id="chart-marks">${round('chart-indicators', 'Indikatoren wählen', SIGNS.list)}${round('chart-eye', 'Indikatoren zeigen', EYE)}</div>${round('review-close', 'Trade ausblenden', SIGNS.close, 'hidden')}</div></div>
     <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}<button type="button" id="chart-auto" aria-label="Höhe wieder automatisch anpassen" hidden><span>Auto</span></button>
@@ -80,7 +80,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   register();
   registerLocale('de-DE', { time: 'Zeit: ', open: 'O: ', high: 'H: ', low: 'T: ', close: 'S: ', volume: 'Vol: ', change: 'Änderung: ', turnover: 'Umsatz: ', second: 's', minute: 'm', hour: 'h', day: 'T', week: 'W', month: 'M', year: 'J' });
   const chart: Chart = init(canvas, {
-    locale: 'de-DE', timezone: 'Europe/Berlin', thousandsSeparator: { sign: '.', format: german }, decimalFold: { format: String }, hotkey: { enabled: false },
+    locale: 'de-DE', timezone: 'Europe/Berlin', thousandsSeparator: { sign: '.', format: german }, decimalFold: { format: String }, hotkey: { enabled: false }, layout: { barSpaceLimit: { min: DENSE } },
     formatter: {
       formatBigNumber: bigNumber,
       formatExtendText: ({ type, data }) => (type === 'last_price' ? untilClose((data as Candle | undefined)?.timestamp, FRAMES[settings.frame], Date.now()) : ''),
@@ -563,9 +563,9 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     $('#foot-card').hidden = $('#foot-jump').hidden = !foot;
     root.classList.toggle('with-foot', foot);
     root.classList.toggle('with-lines', view);
-    $('#chart-marks').hidden = view; // Linien und Trendfolge stehen für sich, ohne Indikatoren
+    $('#chart-marks').hidden = $('#chart-days').hidden = view; // Linien und Trendfolge stehen für sich, ohne Indikatoren
     if (fits !== was) {
-      if (fits) space = chart.getBarSpace().bar; else chart.setBarSpace(space);
+      if (!fits) chart.setBarSpace(space); else if (!settings.days) space = chart.getBarSpace().bar;
       chart.setOffsetRightDistance(48);
     }
     if (mode !== wasMode) { applyIndicators(); wasMode = mode; }
@@ -593,13 +593,49 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     if (futuresOn()) { futures = openFutures(updateLines); stop = () => { futures?.close(); futures = null; }; updateLines(); return; }
     const feed = openFeed({
       coin: settings.coin, currency: cur(), minutes: FRAMES[settings.frame], last: () => bars.at(-1)?.timestamp,
-      onAll: (list) => { bars = list; chart.resetData(); chart.scrollToRealTime(); feedProfile(); updateLines(); updateTrend(); drawReview(); aimReview(); },
+      onAll: (list) => { bars = list; chart.resetData(); chart.scrollToRealTime(); fixes = 0; applyDays(); feedProfile(); updateLines(); updateTrend(); drawReview(); aimReview(); },
       onNew: (list) => { for (const c of list) { if (c.timestamp === bars.at(-1)?.timestamp) bars[bars.length - 1] = c; else bars.push(c); push?.(c); } paintInfo(); updateLines(); updateTrend(); },
       onState: (s) => { state = s; paintInfo(); feedProfile(); }, // kommt alle 2 Sekunden
     });
     stop = () => { feed(); end(); };
     if (viewOn()) { void refresh(); updateLines(); updateTrend(); }
   }
+
+  // ---- 1 Tag, 2 Tage ----
+  let daysWidth = 0, fixes = 0; // dafür zuletzt eingestellt · wie oft nachgestellt
+  const paintDays = () => press('[data-days]', (b) => Number(b.dataset.days) === settings.days);
+  /** So viel Zeit füllt genau die Breite. Die Wahl gilt, bis man selbst zoomt oder eine Zeiteinheit nimmt, mit der es nicht geht. */
+  function applyDays(): void {
+    const width = chart.getSize('candle_pane', 'main')?.width ?? 0;
+    if (!settings.days || viewOn() || review || width < 60) return;
+    if (daysFrame(settings.frame, settings.days, width) !== settings.frame) { endDays(); chart.setBarSpace(space); return; }
+    const { bar, gap } = daysView(settings.frame, settings.days, width), back = !now.hidden; // back: man schaut gerade weiter zurück
+    daysWidth = width;
+    chart.setBarSpace(bar);
+    if (!back) { chart.setOffsetRightDistance(gap); chart.scrollToRealTime(); }
+  }
+  function endDays(): void {
+    settings.days = 0;
+    keep();
+    paintDays();
+  }
+  root.querySelectorAll<HTMLElement>('[data-days]').forEach((b) => { b.onclick = () => {
+    const days = Number(b.dataset.days) as Days, width = chart.getSize('candle_pane', 'main')?.width ?? 0;
+    touch.auto();
+    paintAuto();
+    if (settings.days === days && now.hidden) { endDays(); chart.setBarSpace(space); chart.setOffsetRightDistance(48); chart.scrollToRealTime(); return; } // weiter hinten im Chart: erst wieder nach vorn
+    if (!settings.days) space = chart.getBarSpace().bar;
+    settings.days = days;
+    const frame = daysFrame(settings.frame, days, width), other = frame !== settings.frame;
+    settings.frame = frame;
+    keep();
+    paintDays();
+    if (other) { load(); return; }
+    chart.scrollToRealTime();
+    now.hidden = true;
+    applyDays();
+  }; });
+  paintDays();
 
   // ---- Linien von gestern ----
   let futures: FuturesFeed | null = null, special = false, space = 10, fitted = false, drawnLevels = '', drawnGaps = '';
@@ -724,7 +760,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   /** Der Chart zeigt die Übung fest an, verschieben lässt sie sich hier nicht. */
   function drawReview(): void {
     chart.removeOverlay({ groupId: 'review' });
-    if (!review && spaceBefore !== null) { chart.setBarSpace(spaceBefore); spaceBefore = null; }
+    if (!review && spaceBefore !== null) { if (settings.days) applyDays(); else chart.setBarSpace(spaceBefore); spaceBefore = null; }
     const box = $('#review'), res = review && resultOf(review);
     box.hidden = $('#review-close').hidden = !review;
     root.classList.toggle('with-review', !!review); // der Trade steht dann statt der Anzeige in der Zeile
@@ -964,7 +1000,11 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   root.querySelectorAll<HTMLElement>('[data-chart-coin]').forEach((b) => { b.onclick = () => { settings.coin = b.dataset.chartCoin as Coin; keep(); closePick(true); load(); }; });
   root.querySelectorAll<HTMLElement>('[data-chart-money]').forEach((b) => { b.onclick = () => { closePick(true); currency.set(b.dataset.chartMoney as Currency); }; });
   root.querySelectorAll<HTMLElement>('[data-frame]').forEach((b) => { b.onclick = () => { settings.frame = b.dataset.frame as Frame; keep(); closePick(true); load(); }; });
-  chart.subscribeAction('onVisibleRangeChange', () => { now.hidden = !bars.length || chart.getVisibleRange().to >= bars.length; feedProfile(); });
+  chart.subscribeAction('onVisibleRangeChange', () => {
+    now.hidden = !bars.length || chart.getVisibleRange().to >= bars.length;
+    feedProfile();
+  });
+  chart.subscribeAction('onZoom', () => { if (settings.days && !viewOn() && !review) endDays(); });
 
   // Fast ohne Breite (anderer Tab, kurz beim Umbauen der Seite) verliert der Chart seine rechte Kante, deshalb dann nichts tun. Der Baukasten misst auch von sich aus nach.
   const tiny = () => !canvas.clientHeight || canvas.clientWidth < 100, resize = chart.resize.bind(chart);
@@ -977,7 +1017,10 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     const empty = Math.round(canvas.clientWidth * 0.5);
     chart.setMaxOffsetLeftDistance(empty);
     chart.setMaxOffsetRightDistance(empty);
+    fixes = 0;
   }).observe(canvas);
+  // Auch die Preisachse wird mal breiter, mal schmaler. Der Zeitraum soll trotzdem genau passen, höchstens ein paar Mal, damit nichts flackert.
+  new ResizeObserver(() => { if (chart.getSize('candle_pane', 'main')?.width !== daysWidth && fixes++ < 5) applyDays(); }).observe(chart.getDom('candle_pane', 'main')!);
   new MutationObserver(() => { paintTheme(); applyIndicators(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   onChange(() => { if (open && key !== spotKey()) load(); else if (open) { updateLines(); updateTrend(); drawNews(); } });
   needTrend(() => open && trendOn() && !euro());

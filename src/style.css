@@ -314,7 +314,16 @@ dialog h3{font-size:16px;margin:16px 0 2px}
 #lines-row>.drop,#lines-row>#foot-jump{padding:0 12px}
 #lines-row .round{width:36px;border-radius:16px}
 #lines-row .round svg,#lines-row>.drop svg{width:17px;height:17px}
-#lines-row>.drop::after,#lines-row>#foot-jump::after,#lines-row .round::after{content:'';position:absolute;inset:-6px -3px}
+#lines-row>.drop::after,#lines-row>#foot-jump::after,#lines-row .round::after,#chart-days button::after{content:'';position:absolute;inset:-6px -3px}
+#chart-days{flex:none;padding:2px;border-radius:16px}
+#chart-days button{position:relative;height:28px;min-height:28px;padding:0 8px;border-radius:14px;font-size:13px;white-space:nowrap}
+#chart-days i{display:none;font-style:normal}
+#chart-days button::after{inset:-8px 0}
+/* Steht der Zeitraum daneben, wird „Footprint ↓“ zum Symbol und die Anzeige zum ersten Wort, sonst reicht die Zeile nicht. */
+#foot-jump svg{display:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#chart-days:not([hidden])~#foot-jump{width:36px;padding:0;display:grid;place-items:center;border-radius:16px}
+#chart-days:not([hidden])~#foot-jump span,#lines-row:has(#chart-days:not([hidden])) #lines-switch i{display:none}
+#chart-days:not([hidden])~#foot-jump svg{display:block;width:18px;height:18px}
 #lines-switch.on{color:var(--accent);box-shadow:inset 0 0 0 1.5px currentColor}
 .drop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .drop[aria-expanded=true] svg{transform:rotate(180deg)}
@@ -364,7 +373,8 @@ body:not(.full) .with-foot #lines-jump{display:none} /* dort führt „Footprint
 .with-lines:not(.with-foot) #lines-card,.with-foot #foot-card{margin-top:74px} /* erst unter der Leiste, sonst scheint die Karte durch */
 #lines-card .line{display:inline-block;width:18px;height:3px;margin-right:10px;border-radius:2px;vertical-align:middle;background:#a26bff}
 #lines-card .poc{background:#ff9500}
-@media(max-width:350px){#lines-short{font-size:12px}#foot-card{padding:10px 8px}.f-row.head b{font-size:13px;white-space:nowrap}.f-row.head small{font-size:10px}.f-row{gap:0 5px;grid-template-columns:42px repeat(3,minmax(0,1fr))}.f-row small{font-size:11.5px}.f-row .c b{font-size:13px}#lines-row>.drop,#lines-row>#foot-jump{padding:0 10px}#chart-pick{padding:4px 10px;font-size:14px}#lines-switch i{display:none}.chart-info{font-size:11px;margin:0}.chart-info b{font-size:16px}#selected .actions button,#selected p{font-size:13px}.chart-row .switch button{font-size:13px}#v-chart{gap:4px}}
+@media(max-width:380px){#lines-row{gap:4px}}
+@media(max-width:350px){#chart-days span,#lines-row:has(#chart-days:not([hidden])) #lines-switch svg{display:none}#chart-days i{display:inline}#lines-short{font-size:12px}#foot-card{padding:10px 8px}.f-row.head b{font-size:13px;white-space:nowrap}.f-row.head small{font-size:10px}.f-row{gap:0 5px;grid-template-columns:42px repeat(3,minmax(0,1fr))}.f-row small{font-size:11.5px}.f-row .c b{font-size:13px}#lines-row>.drop,#lines-row>#foot-jump{padding:0 10px}#chart-pick{padding:4px 10px;font-size:14px}#lines-switch i{display:none}.chart-info{font-size:11px;margin:0}.chart-info b{font-size:16px}#selected .actions button,#selected p{font-size:13px}.chart-row .switch button{font-size:13px}#v-chart{gap:4px}}
 
 /* Chart-Schule */
 .lesson{min-height:58px;color:var(--text);text-decoration:none}
@@ -479,13 +489,14 @@ main h2:first-child,.back+h2{margin-top:4px}
 #v-chart{--room:calc(100dvh - 6px - var(--note,0px) - env(safe-area-inset-top) - var(--low));height:var(--room);min-height:0;margin:6px 0 0}
 #chart-top{position:relative;flex-wrap:nowrap;gap:12px;padding-right:50px}
 #chart-top>.chart-row{position:static;flex:0 1 auto}
-#chart-top>#lines-row{position:relative;flex:1 1 auto}
+#chart-top>#lines-row{position:relative;flex:1 0 auto}
+@media (max-width:760px){#chart-pair{display:none}#chart-top .chart-info{margin:0}.chart-info b{font-size:15px}#chart-pick{padding:4px 10px;font-size:14px}#chart-days span,#lines-row:has(#chart-days:not([hidden])) #lines-switch svg{display:none}#chart-days i{display:inline}}
 #chart-full{position:absolute;top:0;right:0}
 #pick-menu{width:min(440px,calc(100vw - var(--side) - var(--right)))}
 .with-foot .chart-box,.with-lines .chart-box{height:calc(var(--room) - 50px)}
 .with-lines:not(.with-foot) #lines-card,.with-foot #foot-card{margin-top:8px}
 #foot-card{scroll-margin-bottom:12px}
-@media (max-width:640px){#chart-top{gap:6px}#chart-pair{display:none}#chart-top .chart-info{margin:0}.chart-info b{font-size:15px}#chart-pick{padding:4px 10px;font-size:14px}#lines-row>.drop,#lines-row>#foot-jump{padding:0 9px;font-size:12px}#lines-row{gap:4px}}
+@media (max-width:640px){#chart-top{gap:6px}#chart-pick svg,#chart-days:not([hidden])~#foot-jump{display:none}#lines-row .round{width:32px}#lines-row>.drop,#lines-row>#foot-jump{padding:0 9px;font-size:12px}#lines-row{gap:4px}}
 #chart-bar.drawing{width:min(460px,calc(100% - 16px))}
 body.full #v-chart{height:var(--room);margin:6px 0 0}
 /* Feld zur gewählten Zeichnung: eine Zeile über dem Kopf, damit die Kerzen frei bleiben */
