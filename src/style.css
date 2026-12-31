@@ -230,6 +230,19 @@ p.up{color:var(--up)}p.down{color:var(--down)}
 .chart-info .bad{color:var(--warn);font-weight:600}
 .chart-box{position:relative;flex:1;min-height:0;margin:0 -8px}
 #chart-canvas{position:absolute;inset:0;z-index:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Handelszeiten: eine schmale Zeile ganz oben im Chart, darunter die Werte der Durchschnitte (MARKET_LINE) */
+#chart-markets{position:absolute;top:-4px;left:0;z-index:0;display:flex;gap:11px;max-width:100%;min-height:30px;padding:0 10px;align-items:center;overflow:hidden;background:none;box-shadow:none;border-radius:0;font-size:11px;font-weight:500;line-height:14px;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:380px){#chart-markets{gap:7px;font-size:10.5px}}
+#chart-markets i,.market i{display:inline-block;width:7px;height:7px;margin-right:4px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--dim)}
+#chart-markets .open{color:var(--text)}
+#chart-markets .open i,.market.open i{background:var(--up);box-shadow:none}
+#chart-markets .soon{color:var(--accent);font-weight:700}
+#chart-markets .soon i{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.market{padding:10px 0;border-bottom:1px solid var(--line)}
+.market h3{margin:0}
+.market i{width:9px;height:9px;margin-right:8px}
+.market p{margin:2px 0 0}
+.markets~.fine a{color:var(--accent)}
 /* Schwebende Werkzeugleiste, am Griff verschiebbar */
 #chart-bar{position:absolute;z-index:2;display:flex;align-items:center;max-width:calc(100% - 16px);height:48px;padding:0 4px 0 0;border-radius:24px;background:var(--bar);-webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);box-shadow:0 8px 24px -8px var(--shadow),inset 0 0 0 1px var(--line);transition:box-shadow .15s}
 #chart-bar.moving{box-shadow:0 14px 34px -6px var(--shadow),inset 0 0 0 1.5px var(--accent)}
@@ -537,6 +550,8 @@ body.full #selected{--side:max(14px,env(safe-area-inset-left))}
 @media (max-width:700px){#selected .actions button,#selected .also{padding-inline:7px;font-size:13px}#selected>.actions{gap:4px}#selected.compact :is(#p-text,#p-info){grid-column:1/-1;margin-left:6px}#selected.compact #p-text,#selected.compact #p-text:not(:has(~#p-info>p)){grid-row:3}#selected.compact #p-info{grid-row:4;margin-left:0}#selected.compact #p-log{grid-column:2/5}}
 /* Blätter: zwei Spalten */
 dialog{max-width:720px;max-height:calc(100dvh - 14px);padding-top:12px}
+.markets{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.market p:not(.fine){font-size:15px;line-height:1.35}
 #sheet[open]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;align-content:start}
 #sheet>*{grid-column:1/-1}
 #sheet>.check,#sheet>.tool,#sheet>.chips,#sheet>h3:has(+.chips){grid-column:auto}

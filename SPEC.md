@@ -259,3 +259,8 @@ Dunkles, aufgeräumtes Kartenlayout wie die CoinMarketCap-App, große Zahlen, ei
   - Kerzengrößen wie bei „1 Tag“. Nochmal tippen oder der Pfeil zum neuesten Kurs führen zurück, mit der Kerzenbreite von vorher. Wegwischen oder Zoomen schaltet den Knopf aus.
   - Nach Mitternacht rückt der Vortag von selbst weiter. Nach einem Neustart beginnt der Chart beim neuesten Kurs.
   - Für den Platz fehlt auf Handys der kleine Pfeil am Knopf „Anzeige“. Handys bis 380 Punkte Breite zeigen „24h“ und „48h“, die kleinsten lassen das Symbol für den Footprint weg.
+- **31.12.2026, Handelszeiten der Börsen im Chart (Wunsch des Nutzers):** Ganz oben im Chart steht eine kleine Zeile mit Tokio, London und New York. Gefüllter grüner Punkt: offen, mit Uhrzeit des Schlusses. Leerer Punkt: geschlossen, mit der nächsten Öffnung. In der letzten Stunde davor zählen die Minuten herunter. Alles in deutscher Zeit.
+  - Tippen öffnet die Übersicht: wie lange noch, Zeiten des Tages mit der Mittagspause in Tokio, der nächste Feiertag oder kürzere Tag, Quellen und Stand.
+  - Die Zeiten rechnet die App nach der Uhr am Ort der Börse. Die USA stellen die Uhr an anderen Tagen um als Europa, dann öffnet New York einige Tage lang um 14:30 Uhr deutscher Zeit.
+  - Feiertage und kürzere Tage stammen von den Seiten der drei Börsen (Tokio bis Ende 2027, London bis 1.1.2029, New York bis Ende 2029). Danach steht ein Strich statt einer geratenen Zeit.
+  - Nur eine Uhr, keine Deutung und keine Mitteilung. Die Zeile nimmt dem Chart keine Höhe, die Werte der Durchschnitte rücken etwas nach unten.

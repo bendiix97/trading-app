@@ -28,11 +28,12 @@ export function inView(chart: Chart): Candle[] {
   const { from, to } = chart.getVisibleRange(), width = chart.getSize('candle_pane', 'main')?.width ?? 0;
   return (chart.getDataList() as Candle[]).slice(from, to).filter((_, i) => { const { x = -1 } = chart.convertToPixel({ dataIndex: from + i }, { paneId: 'candle_pane' }) as { x?: number }; return x >= 0 && x <= width; });
 }
-/** So viel Platz brauchen oben links die Werte der Durchschnitte und die der Kerze unter dem Fadenkreuz. Das Kreuz kennt nur der innere Speicher des Baukastens. */
+export const MARKET_LINE = 16; // Zeile mit den Marktzeiten ganz oben im Chart
+/** So viel Platz brauchen oben links die Marktzeiten, die Werte der Durchschnitte und die der Kerze unter dem Fadenkreuz. Das Kreuz kennt nur der innere Speicher des Baukastens. */
 function legendHeight(chart: Chart): number {
   const values = chart.getIndicators({ paneId: 'candle_pane' }).reduce((n, i) => n + i.figures.length, 0), narrow = (chart.getSize('candle_pane', 'main')?.width ?? 0) < 290;
   const cross = chart.getStyles().candle.tooltip.showRule === 'follow_cross' && !!(chart as unknown as { getChartStore(): { getCrosshair(): { paneId?: string } } }).getChartStore().getCrosshair().paneId;
-  return Math.ceil(values / 3) * 20 + (cross ? (narrow ? 50 : 34) : 0);
+  return MARKET_LINE + Math.ceil(values / 3) * 20 + (cross ? (narrow ? 50 : 34) : 0);
 }
 const positionTool = (side: Side): OverlayTemplate => ({
   name: side, totalStep: 2, needDefaultPointFigure: true, needDefaultYAxisFigure: true,
@@ -165,7 +166,7 @@ custom.push({
     const l = overlay.extendData as Level, dy = l.place === 'above' ? -11 : l.place === 'below' ? 11 : 0;
     return [
       { type: 'line', ignoreEvent: true, attrs: { coordinates: [{ x: 0, y: a.y }, { x: bounding.width, y: a.y }] }, styles: { color: l.color, size: 2 } },
-      { ...label(l.place === 'on' ? 104 : 4, a.y + dy, `${l.name} ${dec(l.price, 0)}`, l.color) },
+      { ...label(l.place === 'on' ? 104 : 4, a.y < 0 ? a.y + dy : Math.max(MARKET_LINE + 10, a.y + dy), `${l.name} ${dec(l.price, 0)}`, l.color) },
     ];
   },
 }, {
@@ -273,7 +274,7 @@ custom.push({
     for (const o of chart.getOverlays({ groupId: 'mine' })) {
       const v = o.points[0]?.value;
       if (!o.visible || v === undefined || (o.name !== 'horizontalStraightLine' && o.name !== 'horizontalRayLine') || !see(v)) continue;
-      const at = y(v) > 24 ? y(v) - 12 : y(v) + 12;
+      const at = y(v) > MARKET_LINE + 24 ? y(v) - 12 : Math.max(MARKET_LINE + 11, y(v) + 12);
       if (width < 290) taken.push(at); // schmales Handy: nicht neben ein anderes Schild
       out.push({ type: 'text', ignoreEvent: true, attrs: { x: 5, y: at, text: `Deine Linie ${dec(v, digits)}`, align: 'left', baseline: 'middle' }, styles: { style: 'fill', color: (o.styles?.line as { color?: string } | undefined)?.color ?? context.text, backgroundColor: `${context.back}cc`, size: 12, weight: 600, borderSize: 0, borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 } });
     }
@@ -281,7 +282,7 @@ custom.push({
     const floor = Math.min(bounding.height, context.floor), low = floor - (past ? 64 : running ? 32 : 11); // zurückgeschoben steht unten rechts der Knopf zum neuesten Kurs
     // Schilder nie übereinander, nie außerhalb und nie auf dem Text unten
     const place = (m: TrendMark, wish: number[], text: string) => {
-      const free = (v: number) => v >= 11 && v <= low && taken.every((t) => Math.abs(t - v) >= 20);
+      const free = (v: number) => v >= MARKET_LINE + 11 && v <= low && taken.every((t) => Math.abs(t - v) >= 20);
       const at = wish.find(free) ?? Array.from({ length: 30 }, (_, i) => wish[0]! + (i % 2 ? -10 : 10) * (i >> 1)).find(free);
       if (at === undefined) return;
       taken.push(at);

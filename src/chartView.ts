@@ -12,8 +12,9 @@ import { openFutures, type FuturesFeed } from './futuresFeed';
 import { extension, include, retracement } from './fib';
 import { finer } from './profile';
 import { fineCandles } from './profileFeed';
+import { CHECKED, hoursOn, longText, MARKETS, nextSpecial, shortText, status } from './markets';
 import { formName, gaps, linesNow, type Gap, merge, PRODUCT, reason, stoppedSince, yesterday } from './linien';
-import { context, type Dot, inView, plus, register, roundTick, type Extra, type Level, type NewsDrawing, type Reviewed, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
+import { MARKET_LINE, context, type Dot, inView, plus, register, roundTick, type Extra, type Level, type NewsDrawing, type Reviewed, type TrendDrawing, type TrendMark, seen } from './chartOverlays';
 import { AVERAGES, bigNumber, COLORS, FRAMES, german, INDICATORS, isDrawing, GROUPS, isPosition, MAX_BELOW, MAX_PATH, DENSE, dayBefore, daysFrame, daysView, midnight, paneHeight, position, pull, ratio, readSettings, sidesOk, TOOLS, untilClose, viewFits, VIEWS, type Candle, type Days, type Drawing, type Frame, type IndicatorId, type Tool, type View } from './chartTools';
 import { COINS, type Coin, type Currency } from './coins';
 import { inR } from './balance';
@@ -69,7 +70,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
       <div class="chart-row" id="lines-row"><button type="button" id="lines-switch" class="drop" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu"><span></span>${more}</button><div id="view-menu" class="menu" role="menu" aria-label="Anzeige im Chart" hidden></div><div id="chart-days" class="switch" role="group" aria-label="Zeitraum"><button type="button" data-days="1" aria-label="Nur die letzten 24 Stunden zeigen"><span>1 Tag</span><i>24h</i></button><button type="button" data-days="2" aria-label="Nur die letzten 48 Stunden zeigen"><span>2 Tage</span><i>48h</i></button><button type="button" data-days="vortag" aria-label="Nur den Vortag zeigen, 0 bis 24 Uhr">Vortag</button></div><span id="lines-short" role="status"></span>${round('lines-jump', 'Einzelheiten unter dem Chart', SIGNS.down, 'hidden')}<button type="button" id="foot-jump" aria-label="Zum Footprint"><span>Footprint ↓</span>${svg(SIGNS.foot)}</button>
         <div id="review" hidden>${round('review-back', 'Zurück zum Journal', SIGNS.back)}<span></span></div>
         <div id="chart-marks">${round('chart-indicators', 'Indikatoren wählen', SIGNS.list)}${round('chart-eye', 'Indikatoren zeigen', EYE)}</div>${round('review-close', 'Trade ausblenden', SIGNS.close, 'hidden')}</div></div>
-    <div class="chart-box"><div id="chart-canvas"></div><div id="chart-mask" hidden></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}<button type="button" id="chart-auto" aria-label="Höhe wieder automatisch anpassen" hidden><span>Auto</span></button>
+    <div class="chart-box"><div id="chart-canvas"></div><button type="button" id="chart-markets"></button><div id="chart-mask" hidden></div>${round('chart-now', 'Zum neuesten Kurs', SIGNS.now, 'hidden')}<button type="button" id="chart-auto" aria-label="Höhe wieder automatisch anpassen" hidden><span>Auto</span></button>
       <div id="chart-bar"><button type="button" id="bar-grip"></button><div class="favs" role="group" aria-label="Favoriten"></div>${round('chart-undo', 'Rückgängig', SIGNS.undo)}${round('chart-tools', 'Alle Werkzeuge', SIGNS.pen)}<div id="chart-hint" hidden><span role="status"></span>${round('hint-magnet', 'Magnet', SIGNS.magnet)}${round('hint-back', 'Letzten Punkt zurück', SIGNS.undo)}<button type="button" id="hint-done">Fertig</button>${round('hint-stop', 'Abbrechen', SIGNS.close)}</div></div></div>
     <section class="card" id="foot-card" hidden><h2>Footprint<small><span class="down">links verkauft</span><br><span class="up">rechts gekauft</span></small><button type="button" class="round" id="foot-help" aria-label="So liest du den Footprint">?</button></h2><div id="foot-body"></div></section>
     <section class="card" id="lines-card" hidden></section>
@@ -134,7 +135,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
       candle: {
         bar: { upColor: up, downColor: down, noChangeColor: dim, upBorderColor: up, downBorderColor: down, noChangeBorderColor: dim, upWickColor: up, downWickColor: down, noChangeWickColor: dim },
         priceMark: { high: { show: false }, low: { show: false }, last: { upColor: up, downColor: down, noChangeColor: dim, text: { ...font, size: 12, color: back }, extendTexts: [{ ...font, show: true, size: 12, color: back, backgroundColor: null, position: 'below_price', updateInterval: 1000, style: 'fill', weight: 'normal', borderStyle: 'solid', borderDashedValue: [2, 2], borderSize: 0, borderColor: 'transparent', borderRadius: 2, paddingLeft: 4, paddingTop: 1, paddingRight: 4, paddingBottom: 4 }] } },
-        tooltip: { showRule: 'follow_cross', title: { show: false }, legend: { ...legend, defaultValue: DASH } },
+        tooltip: { showRule: 'follow_cross', offsetTop: 6 + MARKET_LINE, title: { show: false }, legend: { ...legend, defaultValue: DASH } },
       },
       indicator: {
         lines: colors.map((color) => ({ style: 'solid', smooth: false, size: 1.5, dashedValue: [2, 2], color })), bars: [{ style: 'fill', borderStyle: 'solid', borderSize: 1, borderDashedValue: [2, 2], upColor: `${up}99`, downColor: `${down}99`, noChangeColor: dim }],
@@ -528,6 +529,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   }
   function paintInfo(): void {
     drawNews();
+    paintMarkets();
     const last = bars.at(-1), now = Date.now(), el = $('#chart-state');
     $('#chart-price').textContent = last ? moneyIn(cur())(last.close, context.tick) : DASH;
     $('#chart-pair').textContent = futuresOn() ? COINS[settings.coin].future : `${COINS[settings.coin].symbol}/${cur().toUpperCase()}`;
@@ -535,6 +537,29 @@ export function mountChart(root: HTMLElement, go: Ways): void {
     el.className = state.live ? 'live' : bad ? 'bad' : '';
     const from = futuresOn() ? 'Kraken Futures' : 'Kraken';
     el.textContent = state.live ? `Live, ${from}` : bad ? (state.time ? `Veraltet, Stand ${clock(state.time, now)}` : `${from} nicht erreichbar`) : state.time ? `${from}, ${age(state.time, now)}` : 'Lädt …';
+  }
+
+  // ---- Handelszeiten der Aktienbörsen ----
+  function paintMarkets(): void {
+    const now = Date.now(), el = $('#chart-markets'), room = chart.getSize('candle_pane', 'main')?.width;
+    if (!room || !canvas.clientWidth) return;
+    const all = MARKETS.map((m) => { const s = status(m, now); return { m, s, ...shortText(s, now) }; });
+    const html = (tight: boolean) => all.map(({ m, s, text, soon }) => `<span class="${s?.open ? 'open' : soon ? 'soon' : ''}"><i></i>${room < 450 ? m.short : m.name} ${tight ? text.replace('ab ', '') : text}</span>`).join('');
+    const key = `${room} ${html(false)}`;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.innerHTML = html(false);
+    if (el.offsetWidth > room) el.innerHTML = html(true); // sonst läge das Ende auf der Preisachse
+    el.setAttribute('aria-label', `Handelszeiten: ${all.map(({ m, s, text }) => `${m.name} ${s ? `${s.open ? 'offen' : 'geschlossen, öffnet'} ${text}` : 'unbekannt'}`).join(', ')}`);
+  }
+  function marketSheet(): void {
+    const now = Date.now();
+    sheet.innerHTML = `<h2>Handelszeiten${round('sheet-close', 'Schließen', SIGNS.close)}</h2><div class="markets">${MARKETS.map((m) => {
+      const s = status(m, now), next = nextSpecial(m, now);
+      return `<div class="market ${s?.open ? 'open' : ''}"><h3><i></i>${m.name}</h3><p>${longText(s, now).replace(/(\d) /g, '$1&nbsp;')}</p>${s ? `<p class="fine">Handel ${hoursOn(m, s.at)} Uhr${next ? `<br>${next}` : ''}</p>` : ''}</div>`;
+    }).join('')}</div><p class="fine">Regulärer Handel an den Aktienbörsen, in deutscher Uhrzeit. Kryptowährungen werden immer gehandelt. Quellen: ${MARKETS.map((m) => `<a href="${m.source}" target="_blank" rel="noopener noreferrer">Börse ${m.name}</a>`).join(', ')}, Stand ${CHECKED}.</p>`;
+    sheet.onchange = null;
+    sheet.onclick = (e) => { if (e.target === sheet || (e.target as Element).closest('#sheet-close')) sheet.close(); };
   }
 
   // ---- Laden ----
@@ -1001,6 +1026,7 @@ export function mountChart(root: HTMLElement, go: Ways): void {
   });
   $('#chart-indicators').onclick = () => openSheet(indicatorSheet);
   $('#chart-tools').onclick = () => openSheet(toolSheet);
+  $('#chart-markets').onclick = () => openSheet(marketSheet);
   $('#chart-eye').onclick = () => { settings.hidden = !settings.hidden; keep(); applyIndicators(); };
   $('#chart-full').onclick = () => { press('#chart-full', () => document.body.classList.toggle('full')); };
   now.onclick = () => { if (settings.days === 'vortag' && !review) leaveDays(); else chart.scrollToRealTime(200); };
